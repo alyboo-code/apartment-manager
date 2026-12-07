@@ -1,0 +1,13 @@
+Synthetic-only console results transcribed from the 2026-12-07 run (no secrets, no real data).
+api pre (phase1-api-compat.js pre): 5/5 PASS; write with management -> PGRST204
+  "Could not find the 'management' column of 'rooms' in the schema cache"; row unchanged.
+migration (postgres role, BYPASSRLS, not superuser): INSERT 0 83 / INSERT 0 35 / ALTER TABLE x2 / DO / COMMIT
+rerun: ERROR: New column already exists: inspect drift; do not rerun or coerce
+pg_dump -Fc backup sha256 a30dcbbdb3bf5a7b1255b069abc572897fba435ad177007b642ab78da73271d1
+pg_restore into restore_test: exit 0, 0 errors; preverification output identical (lines 7+)
+drift 1 (payments policy USING true): ERROR: Owner-only RLS contract differs on payments; new columns 0
+drift 2 (rooms.data default {"x":1}): ERROR: rooms.data must remain nullable jsonb with literal {} default; new columns 0
+reverted drift: COMMIT
+api post: see api-post.out (15/15 after TASK-014 rework added the rent-held bill case)
+Note: trailing whitespace stripped from psql *.out files for git diff --check; content otherwise verbatim.
+The pre-migration API run was console-only (transcribed above); api-post.out is the 15/15 rerun.

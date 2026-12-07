@@ -558,3 +558,44 @@ unconfirmed-rental-date hold is not represented by approved app terms: null inva
 fallback. New fixture exposes this limitation; no readiness-only app fix authorized. Fresh reviewer must
 inspect private export/preview without copying private values into public evidence. TASK012 status-token
 mismatch also awaits reviewer-only bookkeeping correction on readiness branch, original9866484 unchanged.
+
+### TASK-014 — Unconfigured rental-date hold (2026-12-07)
+- npx playwright test tests/rental-hold.spec.js --workers=1: 7 passed.
+- npx playwright test --workers=1: 94 passed 0 failed (1.5m). Static server started manually
+  (py -m http.server 4173) because the config's python3 is a Windows Store alias on this PC.
+- tools/Check-DocsConsistency.ps1: no drift; tools/Verify-Decisions.ps1: 10/10 hold.
+Worked examples (December 2026, prev 100, curr 150 = 50 kWh, rate 22, 2 persons, water 0, WiFi 0):
+- Rent-bearing fixed 3750, rentalDay null: computeBill null; no bill; displays "Not configured". Before
+  the fix: legacy rent 3750/4500 and due the 5th were silently used.
+- Managed, terms []: null (held) for Dec 2026 and Mar 2027. Before: legacy rent 5000, due 5th.
+- Caretaker free rent, rentalDay null: rent 0 + electricity 50x22=1100 + water 0 + WiFi 0 + prev 0 =
+  totalDue 1100; rentalDue null; reading 2026-12-25; electricity deadline null.
+- Regular stay, free rent, rentalDay null: same 1100.
+- Reserved/vacant (R06/R03/R13/R14): null, not held, not shown in billing grid.
+- Historical Nov 2026 bill on an empty-terms room: computeBill returns the saved bill (totalDue 5750);
+  re-save leaves the stored row identical.
+- Legacy unmanaged room-1 Jul 2026: rent 5000 + 850 + 300 + 300 = 6450; due Aug 5, 2026 (unchanged).
+- Form: blank rental day saves terms rentalDay null from 2027-01; Dec 2026 still bills 3750 due
+  2026-12-05 under prior terms; Jan 2027 held. Day 40 still rejected.
+Non-production DB/API (docs/sql/nonprod/README.md): migration COMMIT; pre/post verification identical
+except new empty columns; rerun aborts; API pre 5/5, post 14/14; restore identical; two drift guards
+abort with zero columns. Not verified: hosted backup/PITR, real GoTrue/browser clients, stale queues.
+
+### TASK-014 review rework (2026-12-07)
+- npx playwright test --workers=1: 97 passed 0 failed (1.1m); rental-hold.spec.js 10/10.
+- Check-DocsConsistency: no drift; Verify-Decisions: 12/12; git diff --check: pass.
+- Non-production API post rerun on the same migrated stack: 15/15 (adds rent-held bill round-trip).
+Worked examples superseding the first R08 example (December 2026, 100 -> 150 = 50 kWh, rate 22, 2 persons):
+- R08 fixed 3750, rentalDay null, water 150/person, WiFi 300: electricity 1100 + water 300 + WiFi 300 +
+  prev 0 = totalDue 1700; rent held (stored 0, excluded, shown "Not configured (held)"); rentalDue null;
+  reading 2026-12-25. Saved, reloaded, recomputed: still 1700. Print shows held text, no 5th date.
+- R05 / R10 empty terms: no December bill (held card, skipped by Generate All and Quick Entry).
+- R07 only term from 2027-01 with null day: Dec 2026 legacy rent 3750 (pre-term, unchanged);
+  Jan 2027 rent held, electricity 1100, total 1100.
+- Dashboard pinned 2026-12-26: December notice lists R07 and R08, not R05/R10; Bills Generated 0/13.
+
+### TASK-014 re-review rework (2026-12-07)
+- npx playwright test --workers=1: 97 passed 0 failed (1.0m).
+- Mutation check: removing billingHeld() from renderNotices makes "rendered dashboard" fail; restored.
+- R08 December held bill (total 1700) in Bill Sheet: rent "Not configured", reference "Not configured
+  (held)", due "Rental due: Not configured", note "Rent totals exclude held rent". Print: no "no rent due".

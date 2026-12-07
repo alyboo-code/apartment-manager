@@ -1,0 +1,530 @@
+BEGIN
+SET
+ current_database | current_user |                                    version                                    |     transaction_timestamp
+------------------+--------------+-------------------------------------------------------------------------------+-------------------------------
+ postgres         | postgres     | PostgreSQL 17.12 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit | 2026-12-07 22:39:13.743021+00
+(1 row)
+
+ table_name  | column_name  | udt_name | is_nullable | column_default
+-------------+--------------+----------+-------------+-----------------
+ bills       | id           | text     | NO          |
+ bills       | user_id      | uuid     | YES         |
+ bills       | roomId       | text     | YES         |
+ bills       | period       | text     | YES         |
+ bills       | rent         | numeric  | YES         | 0
+ bills       | prevReading  | numeric  | YES         | 0
+ bills       | currReading  | numeric  | YES         | 0
+ bills       | kWh          | numeric  | YES         | 0
+ bills       | electricity  | numeric  | YES         | 0
+ bills       | persons      | int4     | YES         | 1
+ bills       | water        | numeric  | YES         | 0
+ bills       | wifi         | numeric  | YES         | 0
+ bills       | prevBalance  | numeric  | YES         | 0
+ bills       | carryIn      | numeric  | YES         | 0
+ bills       | extras       | jsonb    | YES         | '[]'::jsonb
+ bills       | totalDue     | numeric  | YES         | 0
+ bills       | paidAmount   | numeric  | YES         | 0
+ bills       | balance      | numeric  | YES         | 0
+ bills       | status       | text     | YES         | 'unpaid'::text
+ bills       | tenantName   | text     | YES         |
+ bills       | roomNumber   | text     | YES         |
+ bills       | createdAt    | int8     | YES         |
+ expenses    | id           | text     | NO          |
+ expenses    | user_id      | uuid     | YES         |
+ expenses    | date         | text     | YES         |
+ expenses    | description  | text     | YES         |
+ expenses    | category     | text     | YES         |
+ expenses    | amount       | numeric  | YES         | 0
+ expenses    | createdAt    | int8     | YES         |
+ maintenance | id           | text     | NO          |
+ maintenance | user_id      | uuid     | YES         |
+ maintenance | date         | text     | YES         |
+ maintenance | roomId       | text     | YES         |
+ maintenance | category     | text     | YES         |
+ maintenance | description  | text     | YES         |
+ maintenance | reportedBy   | text     | YES         |
+ maintenance | assignedTo   | text     | YES         |
+ maintenance | status       | text     | YES         | 'open'::text
+ maintenance | resolvedDate | text     | YES         |
+ maintenance | cost         | numeric  | YES         | 0
+ maintenance | notes        | text     | YES         |
+ maintenance | createdAt    | int8     | YES         |
+ mortgages   | id           | text     | NO          |
+ mortgages   | user_id      | uuid     | YES         |
+ mortgages   | date         | text     | YES         |
+ mortgages   | amount       | numeric  | YES         | 0
+ mortgages   | type         | text     | YES         |
+ mortgages   | notes        | text     | YES         |
+ mortgages   | createdAt    | int8     | YES         |
+ payments    | id           | text     | NO          |
+ payments    | user_id      | uuid     | YES         |
+ payments    | billId       | text     | YES         |
+ payments    | date         | text     | YES         |
+ payments    | amount       | numeric  | YES         | 0
+ payments    | mode         | text     | YES         |
+ payments    | notes        | text     | YES         |
+ payments    | createdAt    | int8     | YES         |
+ rooms       | id           | text     | NO          |
+ rooms       | user_id      | uuid     | YES         |
+ rooms       | number       | text     | YES         |
+ rooms       | tenant       | text     | YES         |
+ rooms       | type         | text     | YES         | 'regular'::text
+ rooms       | persons      | int4     | YES         | 1
+ rooms       | rent         | numeric  | YES         | 0
+ rooms       | wifi         | bool     | YES         | false
+ rooms       | active       | bool     | YES         |
+ rooms       | status       | text     | YES         | 'active'::text
+ rooms       | phone        | text     | YES         |
+ rooms       | email        | text     | YES         |
+ rooms       | moveIn       | text     | YES         |
+ rooms       | moveOut      | text     | YES         |
+ rooms       | idType       | text     | YES         |
+ rooms       | deposit      | numeric  | YES         | 0
+ rooms       | advance      | numeric  | YES         | 0
+ rooms       | depositDate  | text     | YES         |
+ rooms       | depositNotes | text     | YES         |
+ rooms       | ecName       | text     | YES         |
+ rooms       | ecRel        | text     | YES         |
+ rooms       | ecPhone      | text     | YES         |
+ rooms       | notes        | text     | YES         |
+ rooms       | data         | jsonb    | YES         | '{}'::jsonb
+ settings    | user_id      | uuid     | NO          |
+ settings    | config       | jsonb    | NO          | '{}'::jsonb
+(83 rows)
+
+ table_name  | owner_parameter_supplied | owner_rows | payment_total
+-------------+--------------------------+------------+---------------
+ bills       | t                        |         18 |
+ expenses    | t                        |          0 |
+ maintenance | t                        |          0 |
+ mortgages   | t                        |          0 |
+ payments    | t                        |          7 |         28250
+ rooms       | t                        |         21 |
+ settings    | t                        |          1 |
+(7 rows)
+
+    reference     | missing_global | cross_owner
+------------------+----------------+-------------
+ bills_room       |              0 |           0
+ payments_bill    |              8 |           0
+ maintenance_room |              0 |           0
+(3 rows)
+
+ all_rooms | nonempty_data_rows | null_data_rows
+-----------+--------------------+----------------
+        22 |                  9 |              1
+(1 row)
+
+   id   |               user_id                |                           data_sha256                            | data_is_sql_null
+--------+--------------------------------------+------------------------------------------------------------------+------------------
+ r01    | 11111111-1111-4111-8111-111111111111 | d87eb29e4bd6f3efb2d852c8baa5e0865320d6933a42865b71684f6dd2bdf268 | f
+ r02    | 11111111-1111-4111-8111-111111111111 | ac26075af99411fe9e7f5ae0b7c896efd8c1bc6cef14d6b61caf313dc34d5d8e | f
+ r03    | 11111111-1111-4111-8111-111111111111 | 86a745452ea3015bc961091ffafe2e9171f4b9666b6a73cdf6d64b6000837a07 | f
+ r04    | 11111111-1111-4111-8111-111111111111 | f56d77038fba8b1d79adfae36bbd70b700b835c5ffcb5e8184f5138a86c1d03d | f
+ r05    | 11111111-1111-4111-8111-111111111111 | 46a5b5cab7f45ba295c67e7e3b345f41b15765e878ffeadb8aa3afdd15d47caf | f
+ r06    | 11111111-1111-4111-8111-111111111111 | 486f412dba4bbb948acf2c3971ca8cd8245a33ddde19886232069832728b403f | f
+ r07    | 11111111-1111-4111-8111-111111111111 | 78b449a64e1a602458f08c6428ab06d947b0b6a6bb93fc3238e37ff0aa4bc06d | f
+ r08    | 11111111-1111-4111-8111-111111111111 | 49ff7865ca5014cc8f05c7e34167d521fa51fa4fba6ab903be88c065ce46e178 | f
+ r09    | 11111111-1111-4111-8111-111111111111 |                                                                  | t
+ r10    | 11111111-1111-4111-8111-111111111111 | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a | f
+ r11    | 11111111-1111-4111-8111-111111111111 | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a | f
+ r12    | 11111111-1111-4111-8111-111111111111 | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a | f
+ r13    | 11111111-1111-4111-8111-111111111111 | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a | f
+ r14    | 11111111-1111-4111-8111-111111111111 | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a | f
+ r15    | 11111111-1111-4111-8111-111111111111 | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a | f
+ r16    | 11111111-1111-4111-8111-111111111111 | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a | f
+ r17    | 11111111-1111-4111-8111-111111111111 | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a | f
+ r18    | 11111111-1111-4111-8111-111111111111 | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a | f
+ r19    | 11111111-1111-4111-8111-111111111111 | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a | f
+ r20    | 11111111-1111-4111-8111-111111111111 | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a | f
+ r21    | 11111111-1111-4111-8111-111111111111 | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a | f
+ b-room | 22222222-2222-4222-8222-222222222222 | ba15681d40dc8af3bc3f71358ce39913dbaa9d6f5b6cea01bcff96858e985a1d | f
+(22 rows)
+
+ table_name |               owner_id               | row_id |                       original_row_sha256
+------------+--------------------------------------+--------+------------------------------------------------------------------
+ bills      | 11111111-1111-4111-8111-111111111111 | bill1  | b9ae662f8cdd14cf5a86a3754cdec365dbda7d71627dc6b4b4dcd453104e0276
+ bills      | 11111111-1111-4111-8111-111111111111 | bill10 | 4a56997c3efdf568652c663707e8689f31787f8b9df60f84ed8ae49031a4c066
+ bills      | 11111111-1111-4111-8111-111111111111 | bill11 | 97440ab32a66e351ccfbbb954f8ebf6bf40b46dc0dca5b2100d2144812dfe894
+ bills      | 11111111-1111-4111-8111-111111111111 | bill12 | e15dcf1495f2b1a7e75352291bbf8dccb8538d67fdc62f7f59f64f7fc489d5f3
+ bills      | 11111111-1111-4111-8111-111111111111 | bill13 | aa536d21f11fc21f1b1d0f97eb71de22b256692543dab1eb2e7d22a929aedd4e
+ bills      | 11111111-1111-4111-8111-111111111111 | bill14 | c6c4ec123ee57c0d53e8c698fd808fec37fb240cf56a0f4382a4f65ea6333b2a
+ bills      | 11111111-1111-4111-8111-111111111111 | bill15 | 64cf7f2cf874af7db9b9c497b881a5379558d5d4da142aa15ea680e20d159a46
+ bills      | 11111111-1111-4111-8111-111111111111 | bill16 | 37174436a71676eb60332ac5171c6cddd8816ed4f69314fcba2fa02b2f7d3fc7
+ bills      | 11111111-1111-4111-8111-111111111111 | bill17 | 04c5954890b888c085c357c80b2be2ef940c266c4f2a53330f7cee36cfa5395e
+ bills      | 11111111-1111-4111-8111-111111111111 | bill18 | a7edcfa6ad2d2a427a4e54e72a1db5383e33b06d2a80261d51b961cf8dd55e98
+ bills      | 11111111-1111-4111-8111-111111111111 | bill2  | e01fb8be7c2366c2f20f895046c46c702d8a84d52d7fdde0b9256803a3705699
+ bills      | 11111111-1111-4111-8111-111111111111 | bill3  | b1484476cc8da8805d5a90d93ce68daf0c35c6c79db9639a600056d96d24fb1a
+ bills      | 11111111-1111-4111-8111-111111111111 | bill4  | ec8a568cc14fd6041d96f51a6e7bea80b69946feaa973e936f679909b21c2790
+ bills      | 11111111-1111-4111-8111-111111111111 | bill5  | 2650b3c094ed01b53edde6218eeb5bc15f2848597d1b85d6febd41149583eb31
+ bills      | 11111111-1111-4111-8111-111111111111 | bill6  | da3388462c13f2e3c8507caf1886e42d41c5744f731e23530ae725712a83b7fd
+ bills      | 11111111-1111-4111-8111-111111111111 | bill7  | d9988019037ccc4d64946be4583b77ca5e274ade8eeed7d2d30ec8488a4cbead
+ bills      | 11111111-1111-4111-8111-111111111111 | bill8  | 61b81f363b88427fb3835378b3a175f66780a7c747f2dc9fe379523a30aaba49
+ bills      | 11111111-1111-4111-8111-111111111111 | bill9  | 9dd0f77f3346c39e3f8ce4473a286a5e178d8c7cbdbdf0310987454fd899fd8a
+ payments   | 11111111-1111-4111-8111-111111111111 | pay1   | da020b9d74345782117abcc5f32094078aef922f94c95b10f55acf278fa453db
+ payments   | 11111111-1111-4111-8111-111111111111 | pay2   | 9d7d072157fc52f63439e37f367314350df10f38a7c313dff002d0d62e256347
+ payments   | 11111111-1111-4111-8111-111111111111 | pay3   | 1f2e19b3e2ab0a88c0322883ecc3f23fafb9bfd423488170edf172e7655ed5e8
+ payments   | 11111111-1111-4111-8111-111111111111 | pay4   | b7a5f091db3039ebb425a182388e240f65ed61fdf3bc3beec73e5b8cc7a9e5fe
+ payments   | 11111111-1111-4111-8111-111111111111 | pay5   | 88ec16aec66d9a911fa416a3ad28f3183614181de63348673b6068a3c14306d8
+ payments   | 11111111-1111-4111-8111-111111111111 | pay6   | 3beecb1829ebcc193db3687974328628fb6d5044a4d6c0accc23c377f10ef319
+ payments   | 11111111-1111-4111-8111-111111111111 | pay7   | 461ec450fda91eea4d1e8d4651521024223ba0a85df2ec0899761932b5fd29a4
+ payments   | 22222222-2222-4222-8222-222222222222 | orph1  | 4f6b5e1a6f6a1803a2b0bdaec8983779c007dcae7491b7655a1281ba1b04db14
+ payments   | 22222222-2222-4222-8222-222222222222 | orph2  | 1becc6754da86c1b8ba1833b149ff071fee52fd09b933b78b6b41e927e4ad9ac
+ payments   | 22222222-2222-4222-8222-222222222222 | orph3  | e16a23eb7682b903c80e30f701662955156c40339b9c04ffa787b58813430b8d
+ payments   | 22222222-2222-4222-8222-222222222222 | orph4  | 29fd0b1191a1160fe404fabed52551a54277db1128558976a74bb3d47f2b0ee1
+ payments   | 22222222-2222-4222-8222-222222222222 | orph5  | f007a230640368bf1c268887f975638756bbe29b7d202875cef3c5756e9071e8
+ payments   | 22222222-2222-4222-8222-222222222222 | orph6  | 056fe5e43a9e270a4c3995458775f484dae347171cd64f2789f8587e1e16274a
+ payments   | 22222222-2222-4222-8222-222222222222 | orph7  | e2a9118f766f7517bc2c72bc76ea62fe473588b33c4094b48102eb70eb4fe64c
+ rooms      | 11111111-1111-4111-8111-111111111111 | r01    | 82574f3b47f3e434d469c3407d7a0765061ceec4d06aa60dc0377dad20ed0147
+ rooms      | 11111111-1111-4111-8111-111111111111 | r02    | e4995e403c09c97be88e49977be5c57f4f55bff34c49aaa0b46ba6f654260c80
+ rooms      | 11111111-1111-4111-8111-111111111111 | r03    | 120c587d477b2a0ce704ec216f34c3097a9bca6432aaf528b2cd7a8299dec6cb
+ rooms      | 11111111-1111-4111-8111-111111111111 | r04    | 362224ffbbbc09203d6ee688d3b12aaed49bb6038010ccaabb7b25f6e2fb23b2
+ rooms      | 11111111-1111-4111-8111-111111111111 | r05    | c84b0aa4459c47a8e4db103af6f0dd3b38227c661abe453bbddbf04d8ac7007e
+ rooms      | 11111111-1111-4111-8111-111111111111 | r06    | 40a54ebfd2905dd417c2034cea25b9e8cd61e93ed9dc1c97432694619a91571a
+ rooms      | 11111111-1111-4111-8111-111111111111 | r07    | c840733926971b70343735558407dc0847ce94e41b9cdcfd08c405ec601067c3
+ rooms      | 11111111-1111-4111-8111-111111111111 | r08    | 3bc2ae4f6f9083b3a9ddf557164b3fd7372a2dc91978c45be5465061c16752d0
+ rooms      | 11111111-1111-4111-8111-111111111111 | r09    | 53f4e10970d570b38905c549ffee00e033705f21d3332557eed36cafa759fc75
+ rooms      | 11111111-1111-4111-8111-111111111111 | r10    | f6653e584004d52e7158eb47f1996c434430de73a3d0cfc3459ff9002c2b224d
+ rooms      | 11111111-1111-4111-8111-111111111111 | r11    | baf6b125b8eb4f94b3808717b25ef72b40ef4b5555f69ed1dbc9cc1c4188efbf
+ rooms      | 11111111-1111-4111-8111-111111111111 | r12    | 0301c12f0fd3377326889707083f67919d1f78578960a5341d24adcbe40a2c35
+ rooms      | 11111111-1111-4111-8111-111111111111 | r13    | f9f84dcd8b266804bf8ec2fab0397f65b30866f53026db4d2460b31cfd59d7d2
+ rooms      | 11111111-1111-4111-8111-111111111111 | r14    | 22acf853a39b23403d2b0e972348081532981c8183a82ee877ded85801baf478
+ rooms      | 11111111-1111-4111-8111-111111111111 | r15    | c5fcad8dea47a5f6b28ffc367a847e660cf0ecd56fc75274b27ad71354579f16
+ rooms      | 11111111-1111-4111-8111-111111111111 | r16    | bf8550d9b3d107dec32ddbda30c0c02878e25ff8a93526a01d9a8a7f7cb35e01
+ rooms      | 11111111-1111-4111-8111-111111111111 | r17    | 7b0b7dd21c092a8085f7ea43e09171b1a3106e382d8f46ed723b819d59180158
+ rooms      | 11111111-1111-4111-8111-111111111111 | r18    | dfd723c78c61a1b087d6e1a3507609fbbec52ba73ddd9ef511b0eb88a95e8650
+ rooms      | 11111111-1111-4111-8111-111111111111 | r19    | 87a514820b67f884df297a05cff4e2c2d38a8c210b2129b60fd41103471ff718
+ rooms      | 11111111-1111-4111-8111-111111111111 | r20    | b02b3ffa9af268d0a7a3ee2914cd22bb7459bb9afa98dba40c6f50abb6b2b29c
+ rooms      | 11111111-1111-4111-8111-111111111111 | r21    | 595601fc4075ba52acc2f9705f0ada8dc1afe38512e53116e3591d48fc377484
+ rooms      | 22222222-2222-4222-8222-222222222222 | b-room | 36a84015dbb3536c6f7775563bd6a0e4dd729d7505f6e449c2dd3b0eac8b42dc
+ settings   | 11111111-1111-4111-8111-111111111111 |        | a0493bca8f0c2a61900721f7de7ff3a860466cabc794db7bbf31b5fb02fee7e7
+(55 rows)
+
+   relname   |  owner   | relrowsecurity | relforcerowsecurity |                                                       relacl
+-------------+----------+----------------+---------------------+--------------------------------------------------------------------------------------------------------------------
+ bills       | postgres | t              | f                   | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+ expenses    | postgres | t              | f                   | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+ maintenance | postgres | t              | f                   | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+ mortgages   | postgres | t              | f                   | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+ payments    | postgres | t              | f                   | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+ rooms       | postgres | t              | f                   | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+ settings    | postgres | t              | f                   | {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+(7 rows)
+
+ schemaname |  tablename  |      policyname       | permissive |      roles      | cmd |          qual          |       with_check
+------------+-------------+-----------------------+------------+-----------------+-----+------------------------+------------------------
+ public     | bills       | owner_all_bills       | PERMISSIVE | {authenticated} | ALL | (user_id = auth.uid()) | (user_id = auth.uid())
+ public     | expenses    | owner_all_expenses    | PERMISSIVE | {authenticated} | ALL | (user_id = auth.uid()) | (user_id = auth.uid())
+ public     | maintenance | owner_all_maintenance | PERMISSIVE | {authenticated} | ALL | (user_id = auth.uid()) | (user_id = auth.uid())
+ public     | mortgages   | owner_all_mortgages   | PERMISSIVE | {authenticated} | ALL | (user_id = auth.uid()) | (user_id = auth.uid())
+ public     | payments    | owner_all_payments    | PERMISSIVE | {authenticated} | ALL | (user_id = auth.uid()) | (user_id = auth.uid())
+ public     | rooms       | owner_all_rooms       | PERMISSIVE | {authenticated} | ALL | (user_id = auth.uid()) | (user_id = auth.uid())
+ public     | settings    | owner_all_settings    | PERMISSIVE | {authenticated} | ALL | (user_id = auth.uid()) | (user_id = auth.uid())
+(7 rows)
+
+   relname   |   attname    | attacl
+-------------+--------------+--------
+ bills       | id           |
+ bills       | user_id      |
+ bills       | roomId       |
+ bills       | period       |
+ bills       | rent         |
+ bills       | prevReading  |
+ bills       | currReading  |
+ bills       | kWh          |
+ bills       | electricity  |
+ bills       | persons      |
+ bills       | water        |
+ bills       | wifi         |
+ bills       | prevBalance  |
+ bills       | carryIn      |
+ bills       | extras       |
+ bills       | totalDue     |
+ bills       | paidAmount   |
+ bills       | balance      |
+ bills       | status       |
+ bills       | tenantName   |
+ bills       | roomNumber   |
+ bills       | createdAt    |
+ expenses    | id           |
+ expenses    | user_id      |
+ expenses    | date         |
+ expenses    | description  |
+ expenses    | category     |
+ expenses    | amount       |
+ expenses    | createdAt    |
+ maintenance | id           |
+ maintenance | user_id      |
+ maintenance | date         |
+ maintenance | roomId       |
+ maintenance | category     |
+ maintenance | description  |
+ maintenance | reportedBy   |
+ maintenance | assignedTo   |
+ maintenance | status       |
+ maintenance | resolvedDate |
+ maintenance | cost         |
+ maintenance | notes        |
+ maintenance | createdAt    |
+ mortgages   | id           |
+ mortgages   | user_id      |
+ mortgages   | date         |
+ mortgages   | amount       |
+ mortgages   | type         |
+ mortgages   | notes        |
+ mortgages   | createdAt    |
+ payments    | id           |
+ payments    | user_id      |
+ payments    | billId       |
+ payments    | date         |
+ payments    | amount       |
+ payments    | mode         |
+ payments    | notes        |
+ payments    | createdAt    |
+ rooms       | id           |
+ rooms       | user_id      |
+ rooms       | number       |
+ rooms       | tenant       |
+ rooms       | type         |
+ rooms       | persons      |
+ rooms       | rent         |
+ rooms       | wifi         |
+ rooms       | active       |
+ rooms       | status       |
+ rooms       | phone        |
+ rooms       | email        |
+ rooms       | moveIn       |
+ rooms       | moveOut      |
+ rooms       | idType       |
+ rooms       | deposit      |
+ rooms       | advance      |
+ rooms       | depositDate  |
+ rooms       | depositNotes |
+ rooms       | ecName       |
+ rooms       | ecRel        |
+ rooms       | ecPhone      |
+ rooms       | notes        |
+ rooms       | data         |
+ settings    | user_id      |
+ settings    | config       |
+(83 rows)
+
+ table_name  | grantor  |    grantee    | privilege_type | is_grantable
+-------------+----------+---------------+----------------+--------------
+ bills       | postgres | anon          | DELETE         | NO
+ bills       | postgres | anon          | INSERT         | NO
+ bills       | postgres | anon          | REFERENCES     | NO
+ bills       | postgres | anon          | SELECT         | NO
+ bills       | postgres | anon          | TRIGGER        | NO
+ bills       | postgres | anon          | TRUNCATE       | NO
+ bills       | postgres | anon          | UPDATE         | NO
+ bills       | postgres | authenticated | DELETE         | NO
+ bills       | postgres | authenticated | INSERT         | NO
+ bills       | postgres | authenticated | REFERENCES     | NO
+ bills       | postgres | authenticated | SELECT         | NO
+ bills       | postgres | authenticated | TRIGGER        | NO
+ bills       | postgres | authenticated | TRUNCATE       | NO
+ bills       | postgres | authenticated | UPDATE         | NO
+ bills       | postgres | postgres      | DELETE         | YES
+ bills       | postgres | postgres      | INSERT         | YES
+ bills       | postgres | postgres      | REFERENCES     | YES
+ bills       | postgres | postgres      | SELECT         | YES
+ bills       | postgres | postgres      | TRIGGER        | YES
+ bills       | postgres | postgres      | TRUNCATE       | YES
+ bills       | postgres | postgres      | UPDATE         | YES
+ bills       | postgres | service_role  | DELETE         | NO
+ bills       | postgres | service_role  | INSERT         | NO
+ bills       | postgres | service_role  | REFERENCES     | NO
+ bills       | postgres | service_role  | SELECT         | NO
+ bills       | postgres | service_role  | TRIGGER        | NO
+ bills       | postgres | service_role  | TRUNCATE       | NO
+ bills       | postgres | service_role  | UPDATE         | NO
+ expenses    | postgres | anon          | DELETE         | NO
+ expenses    | postgres | anon          | INSERT         | NO
+ expenses    | postgres | anon          | REFERENCES     | NO
+ expenses    | postgres | anon          | SELECT         | NO
+ expenses    | postgres | anon          | TRIGGER        | NO
+ expenses    | postgres | anon          | TRUNCATE       | NO
+ expenses    | postgres | anon          | UPDATE         | NO
+ expenses    | postgres | authenticated | DELETE         | NO
+ expenses    | postgres | authenticated | INSERT         | NO
+ expenses    | postgres | authenticated | REFERENCES     | NO
+ expenses    | postgres | authenticated | SELECT         | NO
+ expenses    | postgres | authenticated | TRIGGER        | NO
+ expenses    | postgres | authenticated | TRUNCATE       | NO
+ expenses    | postgres | authenticated | UPDATE         | NO
+ expenses    | postgres | postgres      | DELETE         | YES
+ expenses    | postgres | postgres      | INSERT         | YES
+ expenses    | postgres | postgres      | REFERENCES     | YES
+ expenses    | postgres | postgres      | SELECT         | YES
+ expenses    | postgres | postgres      | TRIGGER        | YES
+ expenses    | postgres | postgres      | TRUNCATE       | YES
+ expenses    | postgres | postgres      | UPDATE         | YES
+ expenses    | postgres | service_role  | DELETE         | NO
+ expenses    | postgres | service_role  | INSERT         | NO
+ expenses    | postgres | service_role  | REFERENCES     | NO
+ expenses    | postgres | service_role  | SELECT         | NO
+ expenses    | postgres | service_role  | TRIGGER        | NO
+ expenses    | postgres | service_role  | TRUNCATE       | NO
+ expenses    | postgres | service_role  | UPDATE         | NO
+ maintenance | postgres | anon          | DELETE         | NO
+ maintenance | postgres | anon          | INSERT         | NO
+ maintenance | postgres | anon          | REFERENCES     | NO
+ maintenance | postgres | anon          | SELECT         | NO
+ maintenance | postgres | anon          | TRIGGER        | NO
+ maintenance | postgres | anon          | TRUNCATE       | NO
+ maintenance | postgres | anon          | UPDATE         | NO
+ maintenance | postgres | authenticated | DELETE         | NO
+ maintenance | postgres | authenticated | INSERT         | NO
+ maintenance | postgres | authenticated | REFERENCES     | NO
+ maintenance | postgres | authenticated | SELECT         | NO
+ maintenance | postgres | authenticated | TRIGGER        | NO
+ maintenance | postgres | authenticated | TRUNCATE       | NO
+ maintenance | postgres | authenticated | UPDATE         | NO
+ maintenance | postgres | postgres      | DELETE         | YES
+ maintenance | postgres | postgres      | INSERT         | YES
+ maintenance | postgres | postgres      | REFERENCES     | YES
+ maintenance | postgres | postgres      | SELECT         | YES
+ maintenance | postgres | postgres      | TRIGGER        | YES
+ maintenance | postgres | postgres      | TRUNCATE       | YES
+ maintenance | postgres | postgres      | UPDATE         | YES
+ maintenance | postgres | service_role  | DELETE         | NO
+ maintenance | postgres | service_role  | INSERT         | NO
+ maintenance | postgres | service_role  | REFERENCES     | NO
+ maintenance | postgres | service_role  | SELECT         | NO
+ maintenance | postgres | service_role  | TRIGGER        | NO
+ maintenance | postgres | service_role  | TRUNCATE       | NO
+ maintenance | postgres | service_role  | UPDATE         | NO
+ mortgages   | postgres | anon          | DELETE         | NO
+ mortgages   | postgres | anon          | INSERT         | NO
+ mortgages   | postgres | anon          | REFERENCES     | NO
+ mortgages   | postgres | anon          | SELECT         | NO
+ mortgages   | postgres | anon          | TRIGGER        | NO
+ mortgages   | postgres | anon          | TRUNCATE       | NO
+ mortgages   | postgres | anon          | UPDATE         | NO
+ mortgages   | postgres | authenticated | DELETE         | NO
+ mortgages   | postgres | authenticated | INSERT         | NO
+ mortgages   | postgres | authenticated | REFERENCES     | NO
+ mortgages   | postgres | authenticated | SELECT         | NO
+ mortgages   | postgres | authenticated | TRIGGER        | NO
+ mortgages   | postgres | authenticated | TRUNCATE       | NO
+ mortgages   | postgres | authenticated | UPDATE         | NO
+ mortgages   | postgres | postgres      | DELETE         | YES
+ mortgages   | postgres | postgres      | INSERT         | YES
+ mortgages   | postgres | postgres      | REFERENCES     | YES
+ mortgages   | postgres | postgres      | SELECT         | YES
+ mortgages   | postgres | postgres      | TRIGGER        | YES
+ mortgages   | postgres | postgres      | TRUNCATE       | YES
+ mortgages   | postgres | postgres      | UPDATE         | YES
+ mortgages   | postgres | service_role  | DELETE         | NO
+ mortgages   | postgres | service_role  | INSERT         | NO
+ mortgages   | postgres | service_role  | REFERENCES     | NO
+ mortgages   | postgres | service_role  | SELECT         | NO
+ mortgages   | postgres | service_role  | TRIGGER        | NO
+ mortgages   | postgres | service_role  | TRUNCATE       | NO
+ mortgages   | postgres | service_role  | UPDATE         | NO
+ payments    | postgres | anon          | DELETE         | NO
+ payments    | postgres | anon          | INSERT         | NO
+ payments    | postgres | anon          | REFERENCES     | NO
+ payments    | postgres | anon          | SELECT         | NO
+ payments    | postgres | anon          | TRIGGER        | NO
+ payments    | postgres | anon          | TRUNCATE       | NO
+ payments    | postgres | anon          | UPDATE         | NO
+ payments    | postgres | authenticated | DELETE         | NO
+ payments    | postgres | authenticated | INSERT         | NO
+ payments    | postgres | authenticated | REFERENCES     | NO
+ payments    | postgres | authenticated | SELECT         | NO
+ payments    | postgres | authenticated | TRIGGER        | NO
+ payments    | postgres | authenticated | TRUNCATE       | NO
+ payments    | postgres | authenticated | UPDATE         | NO
+ payments    | postgres | postgres      | DELETE         | YES
+ payments    | postgres | postgres      | INSERT         | YES
+ payments    | postgres | postgres      | REFERENCES     | YES
+ payments    | postgres | postgres      | SELECT         | YES
+ payments    | postgres | postgres      | TRIGGER        | YES
+ payments    | postgres | postgres      | TRUNCATE       | YES
+ payments    | postgres | postgres      | UPDATE         | YES
+ payments    | postgres | service_role  | DELETE         | NO
+ payments    | postgres | service_role  | INSERT         | NO
+ payments    | postgres | service_role  | REFERENCES     | NO
+ payments    | postgres | service_role  | SELECT         | NO
+ payments    | postgres | service_role  | TRIGGER        | NO
+ payments    | postgres | service_role  | TRUNCATE       | NO
+ payments    | postgres | service_role  | UPDATE         | NO
+ rooms       | postgres | anon          | DELETE         | NO
+ rooms       | postgres | anon          | INSERT         | NO
+ rooms       | postgres | anon          | REFERENCES     | NO
+ rooms       | postgres | anon          | SELECT         | NO
+ rooms       | postgres | anon          | TRIGGER        | NO
+ rooms       | postgres | anon          | TRUNCATE       | NO
+ rooms       | postgres | anon          | UPDATE         | NO
+ rooms       | postgres | authenticated | DELETE         | NO
+ rooms       | postgres | authenticated | INSERT         | NO
+ rooms       | postgres | authenticated | REFERENCES     | NO
+ rooms       | postgres | authenticated | SELECT         | NO
+ rooms       | postgres | authenticated | TRIGGER        | NO
+ rooms       | postgres | authenticated | TRUNCATE       | NO
+ rooms       | postgres | authenticated | UPDATE         | NO
+ rooms       | postgres | postgres      | DELETE         | YES
+ rooms       | postgres | postgres      | INSERT         | YES
+ rooms       | postgres | postgres      | REFERENCES     | YES
+ rooms       | postgres | postgres      | SELECT         | YES
+ rooms       | postgres | postgres      | TRIGGER        | YES
+ rooms       | postgres | postgres      | TRUNCATE       | YES
+ rooms       | postgres | postgres      | UPDATE         | YES
+ rooms       | postgres | service_role  | DELETE         | NO
+ rooms       | postgres | service_role  | INSERT         | NO
+ rooms       | postgres | service_role  | REFERENCES     | NO
+ rooms       | postgres | service_role  | SELECT         | NO
+ rooms       | postgres | service_role  | TRIGGER        | NO
+ rooms       | postgres | service_role  | TRUNCATE       | NO
+ rooms       | postgres | service_role  | UPDATE         | NO
+ settings    | postgres | anon          | DELETE         | NO
+ settings    | postgres | anon          | INSERT         | NO
+ settings    | postgres | anon          | REFERENCES     | NO
+ settings    | postgres | anon          | SELECT         | NO
+ settings    | postgres | anon          | TRIGGER        | NO
+ settings    | postgres | anon          | TRUNCATE       | NO
+ settings    | postgres | anon          | UPDATE         | NO
+ settings    | postgres | authenticated | DELETE         | NO
+ settings    | postgres | authenticated | INSERT         | NO
+ settings    | postgres | authenticated | REFERENCES     | NO
+ settings    | postgres | authenticated | SELECT         | NO
+ settings    | postgres | authenticated | TRIGGER        | NO
+ settings    | postgres | authenticated | TRUNCATE       | NO
+ settings    | postgres | authenticated | UPDATE         | NO
+ settings    | postgres | postgres      | DELETE         | YES
+ settings    | postgres | postgres      | INSERT         | YES
+ settings    | postgres | postgres      | REFERENCES     | YES
+ settings    | postgres | postgres      | SELECT         | YES
+ settings    | postgres | postgres      | TRIGGER        | YES
+ settings    | postgres | postgres      | TRUNCATE       | YES
+ settings    | postgres | postgres      | UPDATE         | YES
+ settings    | postgres | service_role  | DELETE         | NO
+ settings    | postgres | service_role  | INSERT         | NO
+ settings    | postgres | service_role  | REFERENCES     | NO
+ settings    | postgres | service_role  | SELECT         | NO
+ settings    | postgres | service_role  | TRIGGER        | NO
+ settings    | postgres | service_role  | TRUNCATE       | NO
+ settings    | postgres | service_role  | UPDATE         | NO
+(196 rows)
+
+  relation   |         conname          | contype | convalidated |                            definition
+-------------+--------------------------+---------+--------------+-------------------------------------------------------------------
+ bills       | bills_pkey               | p       | t            | PRIMARY KEY (id)
+ bills       | bills_user_id_fkey       | f       | t            | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+ expenses    | expenses_pkey            | p       | t            | PRIMARY KEY (id)
+ expenses    | expenses_user_id_fkey    | f       | t            | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+ maintenance | maintenance_pkey         | p       | t            | PRIMARY KEY (id)
+ maintenance | maintenance_user_id_fkey | f       | t            | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+ mortgages   | mortgages_pkey           | p       | t            | PRIMARY KEY (id)
+ mortgages   | mortgages_user_id_fkey   | f       | t            | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+ payments    | payments_pkey            | p       | t            | PRIMARY KEY (id)
+ payments    | payments_user_id_fkey    | f       | t            | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+ rooms       | rooms_pkey               | p       | t            | PRIMARY KEY (id)
+ rooms       | rooms_user_id_fkey       | f       | t            | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+ settings    | settings_pkey            | p       | t            | PRIMARY KEY (user_id)
+ settings    | settings_user_id_fkey    | f       | t            | FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+(14 rows)
+
+COMMIT

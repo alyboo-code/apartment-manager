@@ -1,0 +1,16 @@
+PASS owner read is scoped and complete — 21 rows
+PASS RLS hides other owner rows even when asked
+PASS post: select * exposes both new columns as null
+PASS post: opaque rooms.data preserved
+PASS post: new client writes unresolved management
+PASS post: rentalDay null round-trips exactly
+PASS post: empty-terms management accepted
+PASS post: old-client upsert omitting management keeps it
+PASS post: (limitation confirmed) stale loaded null overwrites newer management
+PASS post: free-rent bill with null rentalDue round-trips
+PASS post: rent-held bill (rentHeld true, rentalDue null) round-trips
+PASS post: insert claiming another owner is rejected — 42501
+PASS post: upsert onto another owner's id cannot take it over — 42501
+PASS post: cross-owner delete affects nothing
+PASS post: settings upsert (prospective Dec 2026 baseline) accepted
+ALL PASSED

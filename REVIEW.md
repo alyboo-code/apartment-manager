@@ -816,3 +816,239 @@ credential access, migration, account write, commit, push, merge or deployment o
 Reviewer edits are limited to this REVIEW.md entry and TASK-013 status. TASK-012 status is also
 reconciled from review to approved solely from its already recorded final local approval at9866484;
 that bookkeeping does not broaden its approval or alter its original commit/branch.
+
+## TASK-014 independent unconfigured rental-date hold review — 2026-12-07 — REWORK
+
+Fresh independent context, task-014 uncommitted working tree against 5e77765 plus untracked
+tests/rental-hold.spec.js and docs/sql/nonprod/*. Reviewed TASK-014, the CHANGELOG/TEST_REPORT
+entries, the full diff and the hold, display, save, recompute, payment, reminder, overdue, Quick
+Entry, Generate All, Bill Sheet and dashboard paths in index.html. No credentials, private data,
+docker containers, production access, commit, push, merge or deployment. Reviewer changes only
+this entry and the TASK-014 status line.
+
+What holds: rentalUnresolved()/billingHeld() correctly hold rent-bearing null-day terms and empty
+terms; the newest applicable term wins (an older day-configured term never leaks forward, a newer
+null-day term holds); saved bills bypass the hold and re-save unchanged; computeBill null is guarded
+in updateBillRow, saveSingleBill, saveQuickEntry/generateAllBills (saveBill(null) is a no-op) and
+renderBilling (held rooms return before preview use); generateAllBills skips rooms with no input;
+openQuickEntry excludes held rooms and lists them escaped in #qe-held. dueDateInfo().due null is
+only reached for arrangement bills, whose callers (payment modal, reminder, Bill Sheet) use
+dateLabel/badge; getOverdueBills excludes arrangement bills. arrangementOf accepts rentalDue null
+only for null-day no-rent terms. Rate recompute/repricedParts already exclude managed rooms.
+Legacy unmanaged arithmetic and due dates unchanged; reserved/vacant never billed. No change to
+persistUpsert/persistDelete, outbox, classifyWriteError, loadDB or auth; writes stay per-row and
+user_id-scoped; management save still reports "Saved to cloud." only on acceptance. New HTML
+escapes room number/tenant; rentalDay in the tenant label is a validated integer.
+
+Must-fix findings:
+
+1. P1 — Independently configured electricity obligations are held for rent-bearing unresolved terms.
+   Stable anchors: index.html rentalUnresolved, billingHeld, computeBill, renderBilling held card,
+   openQuickEntry. Scenario: R08 terms {fixed 3750, electricity 22, readingDay 25,
+   electricityDay any, rentalDay null}; December 2026 readings 100 -> 150. computeBill returns
+   null and the held card has no meter inputs, so the configured 50 x 22 = 1,100 electricity
+   charge cannot be billed and the December reading cannot be recorded at all. With no retroactive
+   billing, that consumption is later either lost (next prev reading entered as the held month's
+   end) or merged into one later month. Every valid terms entry requires an electricity rate and
+   reading day, so electricity here IS independently configured; preserving it only for free/
+   caretaker terms is not a reasonable reading of "preserve independently configured electricity
+   obligations". Required: either bill electricity (and a recorded reading) for rent-bearing
+   unresolved terms while rent stays explicitly held as "Not configured" (never a silent 0, never
+   the legacy rent/5th, with a reviewed way to add rent once the day is confirmed), or obtain and
+   record an explicit human decision accepting the full hold, including how held-month readings and
+   electricity are handled. This is a product decision: the builder must not guess; ask the human
+   first. Add worked examples to TEST_REPORT.md for whichever behavior is chosen (Hard Rule 7).
+
+2. P2 — The dashboard acceptance criterion has no real regression test.
+   Stable anchors: tests/rental-hold.spec.js "Not configured shows on tenant card and bill sheet
+   due column; dashboard does not demand a held bill"; index.html renderNotices. The test
+   recomputes its own copy of the predicate (billEligible && !rentalUnresolved) in page.evaluate
+   instead of rendering the dashboard, so it would pass even if renderNotices still demanded a bill
+   for R08/R05. Add a test that renders the dashboard (clock fixed so the previous/current month
+   reminder fires) and asserts the missing-bill notice omits held rooms while still naming an
+   ordinary unbilled room.
+
+Should-fix:
+
+- Periods before a managed room's first term still use legacy rent and the legacy 5th
+  (termsFor null -> rentalUnresolved false -> legacy branch), e.g. terms only
+  [{from 2027-01, rentalDay null}] bills December 2026 at room.rent due the 5th. This matches the
+  approved D-008 prospective design, but empty-terms rooms are held for ALL unbilled periods,
+  including historical ones. Record the intended pre-term behavior in docs/DATA_MODEL.md and
+  docs/DECISIONS.md and add a boundary test.
+- renderTenants: an empty-terms managed room shows legacy rent ("₱X/mo") next to "Rental due: Not
+  configured"; show the rent as not configured too.
+- renderDashboard room table shows held rooms as "No bill generated" with a Generate button and
+  counts them in the Bills Generated denominator; show "On hold · Rental due: Not configured".
+- Add a docs/DECISIONS.md entry for the hold semantics (no bill at all vs partial bill) once item 1
+  is decided.
+- noRentDue/rentalUnresolved/renderTenants fall back to the room's current management stay for
+  terms lacking a frozen stay; that can be a future stay (same class as the TASK-012 P2 finding).
+- docs/sql/nonprod evidence is candid about its limits (synthetic data, local PostgreSQL 17.12 vs
+  reported 17.11, auth.uid() replaced, migration run as postgres, no hosted backup/PITR, no
+  GoTrue/browser/service-worker clients, no stale queues, confirmed last-write-wins overwrite by a
+  client resubmitting management:null). But it commits no raw run output, the docker/psql command
+  sequence is not reproducible from the README, the script's usage line names api-test.js rather
+  than phase1-api-compat.js, and it exercises supabase-js query shapes, not index.html itself. The
+  pass counts are builder-attested and were not re-executed in this review (containers left
+  untouched as instructed). Commit run logs or a reproducible runbook before claiming this as
+  production-approval evidence.
+
+Independent verification:
+- npx playwright test --workers=1 --reporter=line: 94 passed, 0 failed (1.6m), against the
+  already-running static server on 127.0.0.1:4173.
+- tools/Check-DocsConsistency.ps1: no drift. git diff --check: pass (untracked files also clean).
+- Code-level checks above were by reading the stable anchors; the electricity and pre-term findings
+  are derived directly from computeBill/rentalUnresolved control flow.
+
+Gate: rework. TASK-014 returns to status codex. Even after rework this task is red-zone (billing
+arithmetic, bill generation, Phase 1 persistence shape) and can land only as approved (held human
+merge) under D-032, never done. No production migration, configuration or deployment is authorized.
+
+## TASK-014 independent re-review after D-049 rework — 2026-12-07 — REWORK
+
+Fresh independent context, task-014 uncommitted working tree against 5e77765 plus untracked
+tests/rental-hold.spec.js and docs/sql/nonprod/**. Reviewed TASK-014, the previous REWORK entry,
+the CHANGELOG/TEST_REPORT rework entries, D-049, the full diff and the hold, snapshot, validation,
+compute, save, Generate All, Quick Entry, payment, reminder, print, ledger, Bill Sheet, reports,
+tenant and dashboard paths in index.html. No credentials, private data, docker containers,
+production access, commit, push, merge or deployment. Reviewer changes only this entry and the
+TASK-014 status line.
+
+What holds:
+- Previous must-fix 1 is resolved per D-049. rentHeldTerms() bills R08 (fixed 3750, rentalDay
+  null, water 150, WiFi 300; 100 -> 150) as electricity 1100 + water 300 + WiFi 300 = 1700 with
+  rent 0 excluded, arrangement rentHeld true, rentalDue null, reading 2026-12-25; the reading is
+  recorded. billingHeld() is now empty-terms only. phase1Snapshot returns a saved bill's own
+  arrangement, so configuring a day later never adds rent to an existing held bill automatically.
+- arrangementOf: every TASK-012 bill (valid rentalDue date, no rentHeld) still validates; null
+  rentalDue requires a null terms day and rentHeld exactly when the terms are rent-bearing, with
+  noRentDue evaluated on the same terms.stay-or-stay value phase1Snapshot used. No legitimate saved
+  bill falls back to legacy display or due date.
+- Rent display: billing grid summary (preview and saved), printed rent row, ledger statement and
+  Bill Sheet rent cell/reference use rentText()/"Not configured"; no held bill shows rent as a
+  money amount. Reminder for a held bill uses the arrangement notice ("Rental schedule: Not
+  configured. Rent held ..."), never "was due"; getOverdueBills excludes arrangement bills.
+- Carry-forward and status: totalDue/balance exclude held rent, so prevBalance carries only real
+  charges; recalcBill/retotalBill operate on stored components unchanged.
+- Months before the first term keep legacy billing (R07 Dec 2026 rent 3750, no arrangement);
+  boundary test present. Legacy unmanaged arithmetic and 5th-day dates unchanged; reserved/vacant
+  never billed; historical R10 Nov bill re-saves identically.
+- No change to persistUpsert/persistDelete, outbox, classifyWriteError, loadDB or auth; writes stay
+  per-row and user_id-scoped (asserted in tests); saveSingleBill toasts only on acceptance and the
+  management form reports "Saved to cloud." only on acceptance (Hard Rule 6). New HTML escapes room
+  number/tenant; onclick ids follow the existing r.id pattern.
+- Dashboard behavior is correct: a probe with the clock pinned to 2026-12-26 rendered "No December
+  2026 bill yet for Room R01, R02, R04, R07, R08, ..." without R05/R10; held rows show "On hold"
+  with Manage; Bills Generated 0/13.
+
+Must-fix findings:
+
+1. P2 — The printed bill tells the tenant of a rent-held room that no rent is due.
+   Stable anchor: index.html buildBillHTML, the dueDate expression
+   `arrangementOf(bill).rentalDue || 'Not configured (no rent due)'`. Scenario: R08 December 2026
+   rent-held bill (rentHeld true) -> printed header reads "Rental schedule: Not configured (no rent
+   due)", immediately followed by the notice saying rent is held. Confirmed by rendering
+   buildBillHTML(computeBill('R08','2026-12',100,150,2)). A tenant-facing statement that no rent is
+   due for a rent-bearing room contradicts D-049 and invites a dispute when the reviewed rent
+   charge is added (Hard Rule 7). Required: show "Not configured" (or "Not configured (held)") when
+   rentHeld, keep "(no rent due)" only for noRentDue bills, and assert in tests/rental-hold.spec.js
+   that the R08 print does not contain "no rent due".
+
+2. P2 — Previous must-fix 2 is not actually resolved: the notice-omission assertions are vacuous.
+   Stable anchor: tests/rental-hold.spec.js "rendered dashboard: empty-terms rooms are not
+   demanded, counted or offered Generate". The two `not.toMatch` regexes contain literal backspace
+   bytes (0x08) around R08/R05 (a mangled word-boundary escape; visible with cat -A), so they match
+   nothing and pass for any text; they also sit beside `toMatch(/R08/)`. If renderNotices dropped
+   the billingHeld() exclusion, the test would still pass. Required: assert on the December notice
+   element that it does not contain R05 or R10 and does contain R07 and R08 (note R08 also appears
+   in the deposit reminder, so scope to the missing-bill notice), using plain-ASCII patterns.
+
+Should-fix:
+- Bill Sheet "Room rent (reference)" for unbilled managed rows (empty-terms R05, rent-held rooms)
+  still shows legacy rooms.rent via reference(); show "Not configured" for unresolved rooms.
+- Bill Sheet totals row and Reports "Rent" total sum held bills' stored 0 without a note; add a
+  "excludes held rent" marker when any held bill is included.
+- A rent-held bill whose utilities are paid shows status "paid"; consider "paid (rent held)".
+- Document the reviewed one-off rent charge procedure (saveCharges extras on the held month) and
+  that an already saved next-month arrangement bill keeps its frozen prevBalance.
+- The test "Not configured shows on tenant card and bill sheet due column; dashboard does not
+  demand a held bill" no longer covers the dashboard; rename it.
+- docs/sql/nonprod/run-2026-12-07/*.out have trailing whitespace (psql output) that git diff
+  --check will flag once staged; the API pre run output is not committed (only post). Evidence
+  limits remain candidly disclosed (synthetic data, local 17.12, replaced auth.uid(), no hosted
+  PITR/GoTrue/browser clients/stale queues, last-write-wins management:null overwrite). Not
+  re-executed here (containers untouched as instructed).
+
+Independent verification:
+- npx playwright test --workers=1 --reporter=line: 97 passed, 0 failed (1.2m), against the
+  already-running static server on 127.0.0.1:4173. rental-hold.spec.js 10/10 (see finding 2).
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1: 12/12 hold.
+  git diff --check: pass for tracked changes.
+- Scratchpad probe (outside the repo) confirmed the dashboard notice content and the print label.
+
+Gate: rework. TASK-014 returns to status codex. Both must-fix items are small, but the task is
+red-zone (billing arithmetic, bill generation, Phase 1 persistence shape) and after rework can land
+only as approved (held human merge) under D-032, never done. No production migration,
+configuration or deployment is authorized.
+
+## TASK-014 independent re-review after second rework — 2026-12-07 — APPROVED
+
+Fresh independent context, task-014 uncommitted working tree against 5e77765 plus untracked
+tests/rental-hold.spec.js and docs/sql/nonprod/**. Reviewed TASK-014, both previous REWORK entries,
+the CHANGELOG/TEST_REPORT TASK-014 entries, D-049, the full index.html diff and the hold, snapshot,
+validation, compute, print, reminder, payment-modal, ledger, Bill Sheet, dashboard, notices, tenant,
+Quick Entry and Generate All paths. No credentials, private data, docker containers, production
+access, commit, push, merge or deployment. Reviewer changes only this entry and the TASK-014 status
+line.
+
+Previous must-fix items:
+1. Resolved. buildBillHTML now prints "Not configured" for rentHeld bills and keeps
+   "Not configured (no rent due)" only for noRentDue bills; arrangementNotice uses the same split.
+   The rent-held test asserts the R08 print does not contain "no rent due". Mutation check: reverting
+   the buildBillHTML expression to the old fallback makes "rent-bearing unknown due date: utilities
+   bill, rent held out and never legacy" fail.
+2. Resolved. The dashboard test scopes to the December missing-bill notice, parses its room list and
+   asserts R07/R08 present and R05/R10 absent. The file contains no control bytes (only the UTF-8
+   peso sign and em dash are non-ASCII). Mutation check: removing billingHeld() from renderNotices
+   makes "rendered dashboard: empty-terms rooms are not demanded, counted or offered Generate" fail.
+   index.html was restored byte-identically (sha256 matched) after both mutations.
+
+Previous should-fix items: Bill Sheet unbilled reference shows "Not configured" for unresolved rows
+and a held-rent note appears under the table (tested); test renamed; D-049 documents the ➕ Charge
+procedure, frozen next-month prevBalance, "paid" status semantics, Reports rent totals and the stay
+fallback; raw .out files are whitespace-clean and the pre-migration API run is honestly labelled as
+console-transcribed. All accepted as documented owner tradeoffs.
+
+What holds (re-verified): rentHeldTerms/phase1Snapshot/arrangementOf agree on rentHeld using the same
+terms.stay-or-stay value; TASK-012 bills (dated rentalDue, no rentHeld) still validate; computeBill
+zeroes only held rent and leaves electricity/water/WiFi/prevBalance arithmetic unchanged
+(R08: 1100 + 300 + 300 = 1700); saved bills keep their frozen arrangement; empty terms return null
+and are skipped by Generate All, Quick Entry, notices and the Bills Generated denominator; months
+before the first term keep legacy billing; legacy unmanaged arithmetic and 5th-day dates unchanged;
+reserved/vacant never billed. dueDateInfo().due null is only reached for arrangement bills, whose
+callers use dateLabel/badge/daysLate 0. No change to persistUpsert/persistDelete, the outbox,
+classifyWriteError, loadDB or auth; test writes are per-row and user_id-scoped.
+
+Must-fix: none.
+
+Should-fix (non-blocking):
+- docs/PHASE1_PRODUCTION_READINESS.md: the older-client section warns generally that old clients can
+  overwrite metadata, but should name the TASK-014-specific consequence: 8dec264 computeBill uses
+  room.rent, so an un-updated client re-saving a rent-held bill would silently add legacy rent and
+  show the legacy 5th. Make "update every client before configuring a null rental day" an explicit
+  rollout step.
+- Non-production DB/API pass counts remain builder-attested; not re-executed here (containers
+  untouched as instructed). Limits are candidly disclosed.
+
+Independent verification:
+- npx playwright test --workers=1 --reporter=line: 97 passed, 0 failed (1.0m), static server
+  started on 127.0.0.1:4173. Mutation run (both mutations applied): rental-hold.spec.js 2 failed,
+  8 passed, failing exactly the two targeted tests; file then restored.
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1: 12/12 hold.
+- git diff --check including the untracked files (intent-to-add, then reset): pass.
+
+Gate: approved, not done. TASK-014 is red-zone under D-032 / Hard Rule 7 (bill arithmetic and bill
+generation, the Phase 1 bills.arrangement persistence shape, and the Generate All / Quick Entry
+write triggers), so it is held for human merge; main is not merged. No production migration,
+configuration or deployment is authorized by this approval.

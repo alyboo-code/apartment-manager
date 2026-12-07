@@ -1166,7 +1166,9 @@ function validCalendarDate(value) {
 function validTerms(t) {
   return t && validPeriod(t.from) && ['fixed','per-person','free'].includes(t.rentMode) &&
     (t.stay === undefined || ['regular','transient','caretaker'].includes(t.stay)) &&
-    ['rent','water','wifi','electricity'].every(k => moneyValue(t[k])) && dayValue(t.rentalDay) &&
+    ['rent','water','wifi','electricity'].every(k => moneyValue(t[k])) &&
+    // A null rental day means "Not configured"; rent-bearing terms are then held, never defaulted.
+    (t.rentalDay === null || dayValue(t.rentalDay)) &&
     dayValue(t.readingDay) && (t.electricityDay === null || dayValue(t.electricityDay));
 }
 function managementOf(r) {
@@ -1180,13 +1182,37 @@ function arrangementOf(b) {
   const a = b && b.arrangement;
   return a && a.version === 1 && validTerms(a.terms) && typeof a.away === 'boolean' &&
     ['regular','transient','caretaker'].includes(a.stay) && typeof a.carryBlocked === 'boolean' &&
-    validCalendarDate(a.rentalDue) && validCalendarDate(a.readingDate) &&
+    (a.rentalDue === null ? a.terms.rentalDay === null && (noRentDue(a.terms, a.stay) ? a.rentHeld === undefined : a.rentHeld === true)
+      : validCalendarDate(a.rentalDue) && a.rentHeld === undefined) &&
+    validCalendarDate(a.readingDate) &&
     (a.electricityDue === null || validCalendarDate(a.electricityDue)) ? a : null;
 }
 function termsFor(r, period) {
   const m = managementOf(r);
   return m ? m.terms.filter(t => t.from <= period).slice().sort((a,b) => b.from.localeCompare(a.from))[0] || null : null;
 }
+// Free rent and caretaker stays owe no rent, so they never need a rental due date.
+function noRentDue(t, stay) { return t.rentMode === 'free' || (t.stay || stay) === 'caretaker'; }
+// Rent-bearing terms without a rental day: utilities still bill from the configured terms, but
+// rent is held out of the total and shown "Not configured" (owner decision 2026-12-07). Rent for
+// that month is added later only as a reviewed one-off charge, never automatically.
+function rentHeldTerms(t, stay) { return t.rentalDay === null && !noRentDue(t, stay); }
+// Display: the rental due date is unknown. Never borrow the legacy rent or legacy 5th-day deadline.
+function rentalUnresolved(r, period) {
+  const m = managementOf(r);
+  if (!m) return false;
+  if (!m.terms.length) return true;
+  const t = termsFor(r, period);
+  return !!t && rentHeldTerms(t, m.stay);
+}
+// Managed with no terms at all: there are no configured rates to bill, so no new bill is created.
+// Months before a room's first term keep legacy billing (TASK-012 prospective design, reconfirmed).
+function billingHeld(r, period) {
+  const m = managementOf(r);
+  return !!m && !m.terms.length && billEligible(r) && !getBill(r.id, period);
+}
+function rentHeldBill(b) { const a = arrangementOf(b); return !!(a && a.rentHeld); }
+function rentText(b) { return rentHeldBill(b) ? 'Not configured (held)' : fmt(b.rent); }
 function isCurrentRoom(r) {
   const m = managementOf(r);
   return m ? !m.history : roomStatus(r) === 'active';
@@ -1215,8 +1241,8 @@ function phase1Snapshot(r, period, existing) {
   const t = termsFor(r, period), m = managementOf(r);
   if (!t || !m) return null;
   const baseline = baselineOf(), previous = prevPer(period);
-  return { version:1, terms:{...t}, stay:t.stay || m.stay, away:m.away,
-    rentalDue:calendarDate(period,t.rentalDay), readingDate:calendarDate(period,t.readingDay),
+  return { version:1, terms:{...t}, stay:t.stay || m.stay, away:m.away, ...(rentHeldTerms(t, m.stay) ? {rentHeld:true} : {}),
+    rentalDue:t.rentalDay === null ? null : calendarDate(period,t.rentalDay), readingDate:calendarDate(period,t.readingDay),
     electricityDue:t.electricityDay === null ? null : calendarDate(period,t.electricityDay,1),
     carryBlocked:!baseline || previous < baseline.confirmedFrom || baseline.unreconciledPeriods.includes(previous) };
 }
@@ -1227,7 +1253,9 @@ function billingCaretaker(r, period) {
 function arrangementNotice(b) {
   const a = arrangementOf(b);
   if (!a) return '';
-  return `Rental schedule: ${a.rentalDue}. Reading: ${a.readingDate}. Electricity deadline: ${a.electricityDue || 'Not confirmed'}. ` +
+  return `Rental schedule: ${a.rentalDue || (a.rentHeld ? 'Not configured' : 'Not configured (no rent due)')}. ` +
+    (a.rentHeld ? 'Rent held: not included in this total; add it as a reviewed charge once the rental date is confirmed. ' : '') +
+    `Reading: ${a.readingDate}. Electricity deadline: ${a.electricityDue || 'Not confirmed'}. ` +
     (a.carryBlocked ? 'Needs review: previous balance left out until checked. ' : '') +
     'Needs review: confirm payments before marking rent or electricity paid.';
 }
@@ -1260,7 +1288,7 @@ function openManagementModal(id) {
     <div class="frow">${select('rentMode','Rental arrangement',[['fixed','Fixed monthly rent'],['per-person','Per person'],['free','Free rent']],t?t.rentMode:'fixed')}${input('rent','Rent amount / per-person rate (₱)','number',t?t.rent:r.rent,'min="0" step="0.01"')}</div>
     <div class="frow">${input('water','Water per person (₱; 0 = included/free)','number',t?t.water:db.settings.water,'min="0" step="0.01"')}${input('wifi','WiFi monthly amount (₱; 0 is valid)','number',t?t.wifi:(r.wifi?db.settings.wifi:0),'min="0" step="0.01"')}</div>
     ${input('electricity','Electricity rate (₱/kWh)','number',t?t.electricity:db.settings.electricity,'min="0" step="0.01"')}
-    <div class="frow">${input('rentalDay','Rental due day (billing month)','number',t?t.rentalDay:'','min="1" max="31"')}${input('readingDay','Electricity reading day (billing month)','number',t?t.readingDay:'','min="1" max="31"')}</div>
+    <div class="frow">${input('rentalDay','Rental due day (billing month; blank = Not configured)','number',t?t.rentalDay:'','min="1" max="31"')}${input('readingDay','Electricity reading day (billing month)','number',t?t.readingDay:'','min="1" max="31"')}</div>
     ${input('electricityDay','Electricity payment day (following month; blank = unconfirmed)','number',t && t.electricityDay!==null?t.electricityDay:'','min="1" max="31"')}
     ${input('deposit','Deposit reminder deadline (no payment inferred)','date',m?m.depositDeadline:'')}
     <p>Asia/Manila calendar. Days beyond month end use its last day. Unallocated combined payments require review.</p>
@@ -1270,7 +1298,9 @@ async function submitManagement(id) {
   const r = getRoom(id), old = managementOf(r); if (!r) return;
   const val = key => document.getElementById('mg-'+key).value;
   const t = {from:val('from'),rentMode:val('rentMode'),stay:val('stay')};
-  for (const k of ['rent','water','wifi','electricity','rentalDay','readingDay']) t[k] = val(k)==='' ? NaN : Number(val(k));
+  for (const k of ['rent','water','wifi','electricity','readingDay']) t[k] = val(k)==='' ? NaN : Number(val(k));
+  // Blank rental day stays explicitly unconfigured; rent-bearing rooms are then held, not defaulted.
+  t.rentalDay = val('rentalDay')==='' ? null : Number(val('rentalDay'));
   t.electricityDay = val('electricityDay')===''?null:Number(val('electricityDay'));
   const m = {...(old||{}),version:1,occupancy:val('occupancy'),stay:val('stay'),history:document.getElementById('mg-history').checked,
     away:document.getElementById('mg-away').checked,depositDeadline:val('deposit'),terms:[...(old?old.terms.map(x=>({...x,stay:x.stay||old.stay})):[]),t]};
@@ -1380,6 +1410,7 @@ function computeBill(roomId, period, prevR, currR, persons, wifiOverride, away) 
   if (!room) return null;
   const saved = getBill(roomId, period);
   if (!saved && !billEligible(room)) return null;
+  if (!saved && billingHeld(room, period)) return null;
   const s = db.settings;
   const caretaker   = billingCaretaker(room,period);
   const existing    = getBill(roomId, period);
@@ -1391,7 +1422,7 @@ function computeBill(roomId, period, prevR, currR, persons, wifiOverride, away) 
     a.away = away === undefined ? a.away : !!away;
     const count = +persons || 1, free = a.stay === 'caretaker';
     const kWh = Math.max(0,(+currR||0)-(+prevR||0));
-    const rent = free || t.rentMode==='free' ? 0 : t.rent * (t.rentMode==='per-person'?count:1);
+    const rent = free || t.rentMode==='free' || a.rentHeld ? 0 : t.rent * (t.rentMode==='per-person'?count:1);
     const electricity = Math.round(kWh*t.electricity);
     const water = free || a.away ? 0 : Math.round(count*t.water);
     const wifi = free || a.away || wifiOverride===false ? 0 : t.wifi;
@@ -1585,7 +1616,7 @@ function billDueDate(period) {
 // Returns formatted due-date info for a bill: date label, days late, and a colored badge
 function dueDateInfo(bill) {
   const a = arrangementOf(bill);
-  if (a) return { due:new Date(a.rentalDue+'T00:00:00Z'), daysLate:0, dateLabel:a.rentalDue,
+  if (a) return { due:a.rentalDue ? new Date(a.rentalDue+'T00:00:00Z') : null, daysLate:0, dateLabel:a.rentalDue || 'Not configured',
     badge:`<span>${esc(arrangementNotice(bill))}</span>` };
   const due = billDueDate(bill.period);
   const today = new Date();
@@ -1693,7 +1724,7 @@ function renderNotices() {
     const p = `${y}-${String(m + 1).padStart(2, '0')}`;
     const monthEnd = new Date(y, m + 1, 0);
     const missing = db.rooms.filter(r => {
-      if (!billEligible(r)) return false;
+      if (!billEligible(r) || billingHeld(r, p)) return false;
       if (r.moveIn && new Date(r.moveIn + 'T00:00:00') > monthEnd) return false;
       return !getBill(r.id, p);
     });
@@ -1775,7 +1806,7 @@ function renderDashboard() {
     <div class="stat stat-red"><div class="stat-val">${fmt(totalBal)}</div><div class="stat-label">Outstanding Balance</div></div>
     <div class="stat stat-orange"><div class="stat-val">${fmt(totalExp)}</div><div class="stat-label">Total Expenses</div></div>
     <div class="stat ${net >= 0 ? 'stat-green' : 'stat-red'}"><div class="stat-val">${fmt(net)}</div><div class="stat-label">Net Income</div></div>
-    <div class="stat stat-blue"><div class="stat-val">${bills.length}/${db.rooms.filter(r => billEligible(r)).length}</div><div class="stat-label">Bills Generated</div></div>
+    <div class="stat stat-blue"><div class="stat-val">${bills.length}/${db.rooms.filter(r => billEligible(r) && !billingHeld(r, p)).length}</div><div class="stat-label">Bills Generated</div></div>
   `;
 
   const tbody = document.getElementById('dash-rooms');
@@ -1789,6 +1820,7 @@ function renderDashboard() {
   tbody.innerHTML = rooms.map(r => {
     const b = getBill(r.id, p);
     const isPast = !isCurrentRoom(r);
+    if (!b && billingHeld(r, p)) return `<tr><td>${esc(r.number)}</td><td>${esc(r.tenant)}</td><td colspan="4" style="color:var(--g500)">On hold: arrangement terms not configured</td><td><button class="btn btn-out btn-sm" onclick="openManagementModal('${r.id}')">Manage</button></td></tr>`;
     if (!b) return `<tr><td>${esc(r.number)}</td><td>${esc(r.tenant)}</td><td colspan="4" style="color:var(--g500)">No bill generated</td><td><button class="btn btn-p btn-sm" onclick="goGenerateBill('${r.id}')">Generate</button></td></tr>`;
     const who = billRoomLabel(b);
     return `<tr>
@@ -1874,7 +1906,10 @@ function renderTenants() {
   function card(r) {
     const totalDeposit = (+r.deposit || 0) + (+r.advance || 0);
     const currentTerms = isCurrentRoom(r) ? termsFor(r,manilaToday().slice(0,7)) : null;
-    const rentLabel = currentTerms ? currentTerms.rentMode==='free' || currentStay(r)==='caretaker' ? 'Free rent' : fmt(currentTerms.rent)+(currentTerms.rentMode==='per-person'?' / person / month':' / month') : fmt(r.rent)+'/mo';
+    const unresolved = isCurrentRoom(r) && rentalUnresolved(r, manilaToday().slice(0,7));
+    const rentalDueLabel = unresolved ? 'Not configured'
+      : currentTerms && !noRentDue(currentTerms, managementOf(r).stay) ? 'day ' + currentTerms.rentalDay : '';
+    const rentLabel = currentTerms ? currentTerms.rentMode==='free' || currentStay(r)==='caretaker' ? 'Free rent' : fmt(currentTerms.rent)+(currentTerms.rentMode==='per-person'?' / person / month':' / month') : unresolved ? 'Rent terms not configured' : fmt(r.rent)+'/mo';
     const moveInFmt  = r.moveIn  ? new Date(r.moveIn  + 'T00:00:00').toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
     const moveOutFmt = r.moveOut ? new Date(r.moveOut + 'T00:00:00').toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
     const depositDateFmt = r.depositDate ? new Date(r.depositDate + 'T00:00:00').toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
@@ -1885,7 +1920,7 @@ function renderTenants() {
       <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem">
         <div>
           <div style="font-size:1.125rem;font-weight:700">${esc(r.tenant)}</div>
-          <div style="color:var(--g500);font-size:.875rem">Room ${esc(r.number)} &nbsp;·&nbsp; ${r.persons} person${r.persons > 1 ? 's' : ''} &nbsp;·&nbsp; ${rentLabel}</div>
+          <div style="color:var(--g500);font-size:.875rem">Room ${esc(r.number)} &nbsp;·&nbsp; ${r.persons} person${r.persons > 1 ? 's' : ''} &nbsp;·&nbsp; ${rentLabel}${rentalDueLabel ? ` &nbsp;·&nbsp; Rental due: ${rentalDueLabel}` : ''}</div>
         </div>
         <div class="tenant-actions" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;max-width:100%">
           ${statusBadge(r)}
@@ -1973,6 +2008,13 @@ function renderBilling() {
 
   let rows = '';
   rooms.forEach(r => {
+    if (billingHeld(r, p)) {
+      rows += `<div class="card" id="bill-room-${r.id}"><div class="card-header"><div><strong>Room ${esc(r.number)}</strong> &nbsp;
+        <span style="color:var(--g500)">${esc(r.tenant)}</span> ${statusBadge(r)} <span class="badge b-gray" style="margin-left:.5rem">On hold</span>
+        <p>Rental due date: <strong>Not configured</strong>. No rates are configured, so no bill is generated for ${perLabel(p)} until this arrangement's terms are entered.</p></div>
+        <button class="btn btn-out btn-sm" onclick="openManagementModal('${r.id}')">Manage arrangement</button></div></div>`;
+      return;
+    }
     const existing = getBill(r.id, p);
     const prevBill = getBill(r.id, prevPer(p));
     // Always derive prevReading from last month's bill; treat currReading of 0 as not-yet-entered
@@ -2060,7 +2102,7 @@ function renderBilling() {
         <div style="background:#eff6ff;border-radius:var(--r);padding:1rem;border:1px solid #bfdbfe">
           <div style="font-weight:600;margin-bottom:.75rem;font-size:.875rem">🧾 Bill Summary</div>
           <table style="width:100%;font-size:.875rem">
-            ${caretaker ? '' : `<tr><td>Rent</td><td style="text-align:right">${fmt(existing ? existing.rent : preview.rent)}</td></tr>`}
+            ${caretaker ? '' : `<tr><td>Rent</td><td style="text-align:right">${rentText(existing || preview)}</td></tr>`}
             <tr><td>Electricity</td><td style="text-align:right" id="s-elec-${r.id}">${fmt(existing ? existing.electricity : 0)}</td></tr>
             ${caretaker ? '' : `
             <tr><td>Water</td><td style="text-align:right" id="s-water-${r.id}">${fmt(existing ? existing.water : preview.water)}</td></tr>
@@ -2164,6 +2206,7 @@ async function generateAllBills() {
   let saved = 0;
   const skipped = [];
   for (const r of rooms) {
+    if (billingHeld(r, p) || !document.getElementById('curr-' + r.id)) continue;
     const curr = +document.getElementById('curr-' + r.id).value;
     if (!curr) continue;
     const prev = +document.getElementById('prev-' + r.id).value || 0;
@@ -3467,7 +3510,7 @@ function saveSettings() {
 function buildBillHTML(bill) {
   const who = billRoomLabel(bill);
   const pays = db.payments.filter(p => p.billId === bill.id);
-  const dueDate = arrangementOf(bill) ? esc(arrangementOf(bill).rentalDue) : (() => {
+  const dueDate = arrangementOf(bill) ? esc(arrangementOf(bill).rentalDue || (rentHeldBill(bill) ? 'Not configured' : 'Not configured (no rent due)')) : (() => {
     const { y, m } = perParts(bill.period);
     return new Date(y, m + 1, 5).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' });
   })();
@@ -3486,7 +3529,7 @@ function buildBillHTML(bill) {
         <p><strong>Date Generated:</strong> ${new Date().toLocaleDateString('en-PH')}</p>
       </div>
       <table class="bp-table">
-        <tr><td>Monthly Rent</td><td class="amt">${fmt(bill.rent)}</td></tr>
+        <tr><td>Monthly Rent</td><td class="amt">${rentText(bill)}</td></tr>
         <tr><td>Electricity (${fmtKwh(bill.prevReading)} → ${fmtKwh(bill.currReading)} = ${fmtKwh(bill.kWh)} kWh${arrangementOf(bill) ? ' × ₱'+arrangementOf(bill).terms.electricity : ''})</td><td class="amt">${fmt(bill.electricity)}</td></tr>
         <tr><td>Water (${bill.persons} person${bill.persons > 1 ? 's' : ''}${arrangementOf(bill) ? ' × ₱'+arrangementOf(bill).terms.water : ''})</td><td class="amt">${fmt(bill.water)}</td></tr>
         <tr><td>WiFi</td><td class="amt">${bill.wifi > 0 ? fmt(bill.wifi) : '—'}</td></tr>
@@ -3607,7 +3650,7 @@ function printStatement(roomId) {
     const extrasDesc = (Array.isArray(b.extras) ? b.extras : []).map(e => `, ${esc(e.label)} ${fmt(e.amount)}`).join('');
     rows += `<tr>
       <td>${perLabel(b.period)}</td>
-      <td>Bill — Rent ${fmt(b.rent)}, Elec ${fmt(b.electricity)}, Water ${fmt(b.water)}${b.wifi > 0 ? ', WiFi ' + fmt(b.wifi) : ''}${carryDesc}${extrasDesc}</td>
+      <td>Bill — Rent ${rentText(b)}, Elec ${fmt(b.electricity)}, Water ${fmt(b.water)}${b.wifi > 0 ? ', WiFi ' + fmt(b.wifi) : ''}${carryDesc}${extrasDesc}</td>
       <td class="amt">${fmt(newCharges)}</td>
       <td class="amt"></td>
       <td class="amt">${fmt(running)}</td>
@@ -3713,9 +3756,10 @@ function printTenantSheet() {
 // ======================== QUICK METER ENTRY ========================
 function openQuickEntry() {
   const p = getPer('bill-m', 'bill-y');
-  const rooms = db.rooms.filter(r => billEligible(r))
+  const held = db.rooms.filter(r => billingHeld(r, p));
+  const rooms = db.rooms.filter(r => billEligible(r) && !held.includes(r))
     .sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }));
-  if (!rooms.length) { toast('Add rooms first', 't-err'); return; }
+  if (!rooms.length) { toast(held.length ? 'Every eligible room is on hold: arrangement terms not configured' : 'Add rooms first', 't-err'); return; }
 
   const rows = rooms.map((r, i) => {
     const existing = getBill(r.id, p);
@@ -3755,6 +3799,7 @@ function openQuickEntry() {
     <div style="font-size:.8125rem;color:var(--g500);margin-bottom:.75rem">
       Type a reading, press <strong>Enter</strong> (or Next) to jump to the next room. Adjust 👥 persons (water) and 📶 WiFi per room if they changed this month — the Total Due updates live.
     </div>
+    ${held.length ? `<p id="qe-held">On hold (arrangement terms not configured; no bill generated): Room ${held.map(r => esc(r.number)).join(', ')}</p>` : ''}
     <div class="tbl-wrap" style="max-height:55vh;overflow-y:auto">
       <table>
         <thead style="position:sticky;top:0;background:var(--g50)"><tr><th>Room</th><th>Prev</th><th>Current</th><th>👥</th><th>📶</th><th style="text-align:right">Total Due</th><th></th></tr></thead>
@@ -4883,6 +4928,7 @@ function renderBillSheet() {
         ? (+reading).toLocaleString('en-PH', { maximumFractionDigits: 20 }) : '—';
     }
     if (c.key === 'dueDate') return arrangementOf(b) ? `Rental due: ${esc(dueDateInfo(b).dateLabel)}<br>Electricity payment due: ${esc(arrangementOf(b).electricityDue || 'Not confirmed')}<br>Reading day: ${esc(arrangementOf(b).readingDate)}` : esc(dueDateInfo(b).dateLabel);
+    if (c.key === 'rent' && rentHeldBill(b)) return 'Not configured';
     if (c.key === 'kWh') return fmtKwh(b.kWh);
     if (c.key === 'status') {
       const cls = b.status === 'paid' ? 'b-paid' : b.status === 'partial' ? 'b-partial' : 'b-unpaid';
@@ -4938,7 +4984,8 @@ function renderBillSheet() {
               const badge = vacant ? '<span class="badge b-gray">Vacant</span>'
                 : roomStatus(r) !== 'active' ? statusBadge(r) : '';
               const details = showDetails ? reference(r) : {};
-              if (showDetails && b && managementOf(r)) details.roomRent=fmt(b.rent);
+              if (showDetails && b && managementOf(r)) details.roomRent=rentText(b);
+              else if (showDetails && !b && !vacant && billEligible(r) && rentalUnresolved(r, p)) details.roomRent='Not configured';
               const note = getBillSheetNote(r.number, p);
               const cells = columns.map(c => {
                 if (c.key === 'room') return `<td data-bs-column="room"><strong>${esc(number)}</strong> ${badge}</td>`;
@@ -4951,6 +4998,7 @@ function renderBillSheet() {
                   return `<td data-bs-column="deposit" style="text-align:${c.align}">${amount}</td>`;
                 }
                 if (c.reference) return `<td data-bs-column="${c.key}" style="text-align:${c.align}">${details[c.key]}</td>`;
+                if (!b && c.key === 'dueDate' && !vacant && billEligible(r) && rentalUnresolved(r, p)) return `<td data-bs-column="dueDate" style="text-align:${c.align}">Not configured</td>`;
                 if (!b) return `<td data-bs-column="${c.key}" style="text-align:${c.align};font-style:italic">—</td>`;
                 const color = c.key === 'balance' ? (b.balance > 0 ? 'var(--err)' : 'var(--ok)')
                   : c.key === 'prevBalance' && b.prevBalance > 0 ? 'var(--err)' : '';
@@ -4966,6 +5014,7 @@ function renderBillSheet() {
           </tfoot>
         </table>
       </div>
+      ${rows.some(({b}) => b && rentHeldBill(b)) ? '<p class="bs-held-note" style="font-size:.8125rem;color:var(--g500)">Rent totals exclude held rent: rental due date not configured.</p>' : ''}
 
       <div style="margin-top:1rem;font-size:.8125rem;color:var(--g500);border-top:1px solid var(--g200);padding-top:.75rem" class="bs-footer">
         Prepared by: __________________ &nbsp;&nbsp; Date: __________________

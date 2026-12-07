@@ -1,5 +1,52 @@
 # TASKS
 
+## Phase 1 unconfigured rental-date hold
+Execution: Solo
+Risk: High
+
+### TASK-014 — Hold unresolved rental due dates; never fall back to legacy billing
+
+status: approved
+owner: builder
+source: explicit human follow-up (2026-12-07), TASK-013 configuration blocker
+risk: High
+checkpoint: Unresolved managed rental terms cannot create bills or borrow legacy dates
+
+#### Objective
+Unknown rental due dates display "Not configured". Explicitly managed rooms whose rent-bearing
+terms lack a rental day, or that have no terms, are held: no new bill, never legacy rent or the
+legacy 5th. Free rent/caretaker need no rental day. Preserve historical bills, electricity
+arithmetic, legacy unmanaged accounts, and reserved/vacant non-billing. Also execute migration and
+real API compatibility tests in a non-production environment and rehearse backup/recovery.
+
+#### Files
+index.html (Phase 1 terms/hold/display paths only), tests/rental-hold.spec.js,
+tests/older-client-compatibility.spec.js (blocker test inverted), docs/DATA_MODEL.md,
+docs/PHASE1_PRODUCTION_READINESS.md, docs/sql/nonprod/*, TASKS.md (TASK-014), CHANGELOG.md, TEST_REPORT.md.
+
+#### Acceptance criteria
+- validTerms accepts rentalDay null; managementOf accepts it; form blank day saves null.
+- (Owner decision D-049 after review rework.) Rent-bearing terms with null day: bill electricity/
+  water/WiFi from terms, record reading, rent held out of total (arrangement.rentHeld, rentalDue null),
+  shown "Not configured (held)" in billing grid, print, ledger, Bill Sheet and reminders; rent later
+  only via reviewed charge. Empty terms (billingHeld): computeBill null, held card without inputs,
+  Generate All/Quick Entry skip, dashboard neither demands, counts nor offers Generate.
+  Months before the first term keep legacy billing (boundary test).
+- Tenant card shows "Rental due: Not configured" (empty terms: "Rent terms not configured", no legacy
+  rent); Bill Sheet due column shows it for unresolved unbilled rows; rendered dashboard test.
+- noRentDue terms compute rent 0 with configured electricity; arrangement.rentalDue null renders
+  "Not configured (no rent due)"; arrangementOf accepts null only for no-rent terms.
+- Saved historical bills on unresolved rooms unchanged; legacy unmanaged billing/due dates unchanged;
+  reserved/vacant never billed. All writes stay user_id scoped through persistUpsert.
+- Non-production PostgreSQL 17 + PostgREST migration/pre/post verification, API compatibility,
+  backup/restore and drift-guard rehearsal with synthetic data; limitations disclosed.
+
+#### Constraints and verification
+No production migration, configuration, deployment, push or merge. No Phase 2/3, no retroactive
+billing or automatic November carry. Prospective configuration period December 2026 is a recorded
+owner proposal, not applied. npm test -- --workers=1, docs checks, git diff --check; fresh
+independent review; lands approved (red-zone, held human merge).
+
 ## Phase 1 production readiness packet
 Execution: Solo
 Risk: High

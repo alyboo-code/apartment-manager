@@ -47,7 +47,7 @@ for(const populated of [false,true]) {
   });
 }
 
-test('readiness limit: unresolved rental day cannot create active terms or a neutral billing hold',async({app,page})=>{
+test('TASK-014: unresolved rental day never uses legacy rent or the legacy 5th',async({app,page})=>{
   const rows=seedRows();rows.rooms[0].management=management({terms:[]});
   rows.rooms[1].management=management({terms:[terms({rentalDay:null})]});
   await app.seed(rows);await app.authenticate();await app.goto();
@@ -55,14 +55,14 @@ test('readiness limit: unresolved rental day cannot create active terms or a neu
   const result=await page.evaluate(()=>({
     emptyAccepted:managementOf(getRoom('room-1'))!==null,
     nullTermsAccepted:validTerms(getRoom('room-2').management.terms[0]),
-    nullManagement:managementOf(getRoom('room-2')),
+    nullManagement:managementOf(getRoom('room-2'))!==null,
     bills:['room-1','room-2'].map(id=>computeBill(id,'2027-02',100,150,2)),
-    dueDays:['room-1','room-2'].map(id=>dueDateInfo(computeBill(id,'2027-02',100,150,2)).due.getDate())
+    held:['room-1','room-2'].map(id=>billingHeld(getRoom(id),'2027-02'))
   }));
-  expect(result.emptyAccepted).toBe(true);expect(result.nullTermsAccepted).toBe(false);
-  expect(result.nullManagement).toBeNull();
-  expect(result.bills.map(b=>b.rent)).toEqual([5000,4500]);
-  expect(result.bills.every(b=>b.arrangement===undefined)).toBe(true);
-  expect(result.dueDays).toEqual([5,5]);
+  expect(result.emptyAccepted).toBe(true);expect(result.nullTermsAccepted).toBe(true);
+  expect(result.nullManagement).toBe(true);
+  // Empty terms: no bill. Null rental day: utilities only, rent held; neither uses legacy rent 5000/4500 or the 5th.
+  expect(result.bills[0]).toBeNull();expect(result.held).toEqual([true,false]);
+  expect(result.bills[1]).toMatchObject({rent:0,arrangement:{rentHeld:true,rentalDue:null}});
   expect(await app.writeLog()).toEqual([]);
 });

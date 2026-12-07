@@ -270,3 +270,35 @@ Focused3/3 passed2.1s; final full87/87 passed58.3s; docs consistency no drift,10
 git diff --check pass. No SQL execution, backup/restore, production read/write, credential access,
 commit, push, merge, deployment or configuration. TASK-013 review; independent approval and separate
 human-held production authorizations required. Deviations: none; unavailable live evidence disclosed.
+
+### TASK-014 — Unconfigured rental-date hold (2026-12-07)
+Branch task-014 from task-013 5e77765. index.html: validTerms allows rentalDay null; new noRentDue(),
+rentalUnresolved(), billingHeld(); computeBill returns null for held rooms without a saved bill;
+phase1Snapshot/arrangementOf carry rentalDue null only for no-rent terms; dueDateInfo/arrangementNotice/
+buildBillHTML render "Not configured"; billing grid held card; generateAllBills/openQuickEntry skip held
+rooms (Quick Entry lists them in #qe-held); renderTenants shows rental due; renderBillSheet due cell;
+dashboard missing-bill check excludes held; submitManagement saves blank rental day as null.
+Tests: new tests/rental-hold.spec.js (7); older-client readiness-limit test inverted to assert the hold.
+Non-production evidence under docs/sql/nonprod (synthetic seed, real supabase-js API script, README).
+Readiness packet notes blocker fixed locally. No schema, auth, persistence-path or arithmetic formula
+changes; no production access, push, merge or deploy. Builder ends at review.
+
+### TASK-014 review rework (2026-12-07)
+Owner decided (D-049): rent-bearing terms without a day bill utilities with rent held; empty terms
+stay fully held; months before the first term keep legacy. index.html: rentHeldTerms(), rentHeldBill(),
+rentText(); billingHeld() now empty-terms only; phase1Snapshot adds rentHeld; arrangementOf validates
+rentHeld only with null rentalDue on rent-bearing terms; computeBill zeroes held rent; arrangementNotice
+explains the held rent; rent displays in billing grid, buildBillHTML, ledger, Bill Sheet rent/reference
+cells use "Not configured (held)". renderDashboard stat/table exclude held rooms (Manage instead of
+Generate); tenant card no longer shows legacy rent for empty terms. Tests: rendered dashboard with pinned
+clock, rent-held save/reload/print/reminder, empty-terms hold, pre-first-term boundary. docs/DECISIONS.md
+D-049; nonprod README reproduction steps + raw synthetic outputs; API script adds rent-held bill case.
+
+### TASK-014 re-review rework (2026-12-07)
+buildBillHTML: rent-held bills print "Not configured", never "no rent due". renderBillSheet: unbilled
+unresolved rows show room rent reference "Not configured"; held-rent note under the table when any
+held bill is listed. Dashboard test rewritten to assert the December missing-bill notice's room list
+(previous patterns contained stray backspace bytes and could not fail); mutation check confirmed it
+fails without the billingHeld() exclusion. Bill Sheet test covers rent/reference/due/note on a saved
+held bill; print test asserts no "no rent due". D-049 documents adding held rent via ➕ Charge, paid
+status semantics and totals. Raw .out files whitespace-stripped (noted in console.log).

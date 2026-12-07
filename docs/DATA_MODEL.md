@@ -9,7 +9,12 @@ rooms.data is opaque and preserved exactly as loaded; no inferred mapping/backfi
 management version1: occupancy (occupied/vacant/reserved), stay (regular/transient/caretaker),
 history boolean, away boolean, depositDeadline (empty or calendar date), terms array. Each terms
 entry has from YYYY-MM, rentMode fixed/per-person/free and optional frozen stay classification; nonnegative numeric rent/water/wifi/
-electricity; rentalDay and readingDay1..31; electricityDay null or1..31. Electricity day is the
+electricity; rentalDay null (Not configured) or1..31; readingDay1..31; electricityDay null or1..31.
+TASK-014 (D-049): rent-bearing terms with a null rentalDay (rentHeldTerms()) bill utilities with rent
+held out: arrangement rentHeld true, rentalDue null, bills.rent 0 excluded from totalDue, displayed
+"Not configured (held)". A managed room with empty terms is held by billingHeld(): no new bill. Never
+legacy rent or the legacy 5th for either. Free rent/caretaker (noRentDue()) need no rental day; their
+rentalDue is null with no rentHeld. Months before the first term keep legacy billing. Electricity day is the
 following month's payment deadline; rental/reading day are in the billing month. Month-end clamps.
 Unsupported/malformed metadata uses legacy behavior, with no persistence at read time.
 

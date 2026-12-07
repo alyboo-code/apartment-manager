@@ -167,3 +167,31 @@ An unretained offline draft stays editable with an explicit not-saved status and
 
 Verify: index.html contains "function getBillSheetNote"
 Verify: index.html contains "async function saveBillSheetNote"
+
+## D-049 — Unconfigured rental due dates hold rent, never fall back to legacy
+
+**Decision (owner, 2026-12-07, TASK-014):** A rental day may be null, shown as "Not configured".
+For rent-bearing terms without a day, the month still bills electricity, water and WiFi from the
+configured terms and records the meter reading; rent is held out of the total (arrangement
+rentHeld true, rentalDue null) and displayed "Not configured (held)". Rent for such a month is
+added later only as a reviewed one-off charge, never automatically. Free rent and caretaker stays
+need no rental day. A managed room with no terms has no configured rates, so no new bill is created.
+Months before a room's first term keep legacy billing, as in the TASK-012 prospective design.
+
+**Why:** Borrowing the legacy rent or the legacy 5th-day deadline for an explicitly managed room would
+charge a tenant an unconfirmed amount on an invented date. Holding the whole bill would lose the
+month's meter reading and electricity, which are configured independently of the rent date.
+
+**Adding held rent later:** once the rental day is confirmed, open the held month in Billing and use
+➕ Charge on that bill to add the confirmed rent as a labelled one-off charge; then set the rental day
+for future months in Manage arrangement. A next-month bill that was already saved keeps the previous
+balance it carried when saved; re-check it after adding the charge.
+
+**Tradeoff:** A held-rent bill's total excludes rent, so the owner must add confirmed rent manually.
+Bill status reflects recorded charges only: a held-rent bill whose utilities are fully paid shows
+"paid" while its notice still says rent is held. Bill Sheet shows a note that rent totals exclude held
+rent; the Reports rent total simply sums stored rent (0 for held months).
+Terms written without a frozen stay fall back to the room's stay, as phase1Snapshot already does.
+
+Verify: index.html contains "function rentHeldTerms"
+Verify: index.html contains "function billingHeld"

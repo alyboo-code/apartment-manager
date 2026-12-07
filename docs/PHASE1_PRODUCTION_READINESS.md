@@ -135,7 +135,16 @@ occupied/vacant/reserved; regular/transient/caretaker; away; prospective rent te
 reading day; electricity deadline (unconfirmed allowed); deposit reminder; source and ambiguity.
 Do not copy that table, tenant names, notes, UUIDs or financial exports into GitHub or shared notes.
 
-**Configuration blocker:** `validTerms` requires `rentalDay`1..31 even for free rent. A null day
+**TASK-014 update (2026-12-07):** the blocker below is fixed locally on `task-014`, pending fresh
+independent review and held human merge. Unknown rental days are stored as null and display
+"Not configured"; rent-bearing terms without a day bill utilities with rent held out, empty-terms
+managed rooms create no bill, neither falls back to legacy; free rent/caretaker need no date (D-049).
+**Rollout hold:** the current production client (8dec264) ignores arrangements and prices from the
+room's stored rent. If an old phone re-saves a held-rent bill it silently adds the legacy rent and
+shows the legacy 5th. Update and reload every device before any rental day is left blank. Non-production PostgreSQL/PostgREST execution
+evidence: [nonprod/README.md](sql/nonprod/README.md). Original blocker text retained for history:
+
+**Configuration blocker (historical):** `validTerms` requires `rentalDay`1..31 even for free rent. A null day
 invalidates management; `terms:[]` is accepted but `termsFor` returns null and `computeBill` falls
 back to legacy rent and the legacy5th-day deadline. That is not a neutral financial hold. The
 additional synthetic regression proves this limitation without making writes. An unresolved/no-rent
