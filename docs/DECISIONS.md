@@ -123,3 +123,28 @@ are superseded by this decision; application hard rules and existing queue appro
 Verify: WORKFLOW.md contains "status: codex is the legacy machine token"
 Verify: AGENTS.md contains "The builder never assigns done or approved"
 Verify: tools/CODEX_REVIEW_INSTRUCTIONS.md contains "Claude account 2 is excluded"
+
+## D-007 — Monthly summary notes are distinct from bills and tenancy notes
+
+**Decision:** TASK-009 stores monthly summary notes as an optional billSheetNotes array in the existing
+account-scoped settings config. Each entry identifies a physical room number and YYYY-MM period, not a
+bill id or tenant. No new schema/table or persistence path; use the existing per-row writer/outbox.
+
+**Why:** A vacant room can have a note without any bill. Creating a zero bill merely to store a note
+would change financial record selection. Existing room notes describe a tenancy and have no month key.
+An array also avoids interpreting user-entered room numbers as object/prototype property names. The Notes
+caller drains earlier queued account settings before newer writes, so recovered retry cannot replay an
+older note over a newer one; unresolved sync keeps the current edit explicitly unsaved for retry.
+
+**Tradeoff:** Notes inherit settings-row last-write-wins semantics, including concurrent/offline-device
+conflicts. They do not introduce conflict resolution. Values and existing settings fields are preserved
+by the note edit. Failed/queued writes remain distinct from confirmed cloud success. No live data change
+is authorized by implementation; independent review and held release remain required.
+
+The existing per-row writer returns true only after server acceptance and false after its existing
+error/queue handling. This additive acknowledgement leaves old callers and write/outbox behavior intact;
+Notes uses it instead of inferring cloud success from an empty queue (offline storage itself can fail).
+An unretained offline draft stays editable with an explicit not-saved status and toast.
+
+Verify: index.html contains "function getBillSheetNote"
+Verify: index.html contains "async function saveBillSheetNote"

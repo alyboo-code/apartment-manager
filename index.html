@@ -159,6 +159,15 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
 #bs-table [data-bs-column="paidAmount"] { color: var(--ok); }
 #bs-table tfoot [data-bs-column="balance"] { color: var(--err); }
 
+.bs-no-bill { font-size: .75rem; color: var(--g500); }
+.bs-note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.bs-note-edit { min-height: 2.75rem; margin-top: .5rem; }
+.bs-note-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; }
+.bs-note-actions button { min-height: 2.75rem; }
+#bs-note-text { font-size: 1rem; }
+#bs-note-status { color: var(--g700); }
+#bs-note-form :focus-visible, .bs-note-edit:focus-visible { outline: 2px solid var(--p); outline-offset: 2px; }
+
 @media screen and (min-width: 641px) {
   main:has(#tab-billsheet.active) { max-width: none; padding: 1rem; }
   #bs-printable { padding: 1rem; }
@@ -166,6 +175,7 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   #bs-table th { white-space: normal; font-size: .6875rem; letter-spacing: normal; }
   #bs-table th, #bs-table td { padding: .5rem .35rem; }
   #bs-table td[data-bs-column] { white-space: nowrap; }
+  #bs-table td[data-bs-column="notes"] { white-space: normal; min-width: 5rem; max-width: 14rem; }
 }
 
 /* PRINT */
@@ -184,6 +194,8 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   body.printing-billsheet main > section { display: none !important; }
   body.printing-billsheet main > #tab-billsheet { display: block !important; }
   body.printing-billsheet .sec-hdr, body.printing-billsheet .bs-options { display: none !important; }
+  body.printing-billsheet .bs-note-edit, body.printing-billsheet #toast { display: none !important; }
+  body.printing-billsheet #bs-table td[data-bs-column="notes"] { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 12rem; }
   body.printing-billsheet .tbl-wrap { overflow: visible; }
   body.printing-billsheet #bs-table { font-size: 9px; }
   body.printing-billsheet #bs-table th { white-space: normal; font-size: 8px; }
@@ -831,6 +843,7 @@ async function persistUpsert(table, row) {
     if (error) throw error;
     flushOutbox();
     updateSyncStatus();
+    return true; // Explicit server acknowledgement; existing callers may ignore it.
   } catch (e) {
     const cls = classifyWriteError(e);
     if (cls.offline) {
@@ -841,6 +854,7 @@ async function persistUpsert(table, row) {
       enqueue({ type: 'upsert', table, payload, hardError: cls.message });
       reportWriteRejection(table, cls.message);
     }
+    return false;
   }
 }
 
@@ -4272,6 +4286,7 @@ const BILL_SHEET_COLUMNS = [
   { key: 'paidAmount', label: 'Paid', align: 'right' },
   { key: 'balance', label: 'Balance', align: 'right' },
   { key: 'status', label: 'Status', align: 'center' },
+  { key: 'notes', label: 'Notes', align: 'left', note: true },
   { key: 'roomRent', label: 'Room rent (reference)', align: 'right', reference: true },
   { key: 'lastReading', label: 'Last reading (month)', align: 'right', reference: true },
 ];
@@ -4348,7 +4363,7 @@ function renderBillSheet() {
   };
   const totalValue = c => {
     if (c.reading || c.reference) return '—';
-    if (c.key === 'status') return '';
+    if (c.key === 'status' || c.note) return '';
     if (c.key === 'kWh') return fmtKwh(totals[c.key]);
     if (['wifi', 'prevBalance'].includes(c.key) && !totals[c.key]) return '—';
     return fmt(totals[c.key]);
@@ -4393,16 +4408,18 @@ function renderBillSheet() {
               const badge = vacant ? '<span class="badge b-gray">Vacant</span>'
                 : roomStatus(r) !== 'active' ? statusBadge(r) : '';
               const details = showDetails ? reference(r) : {};
-              const cells = columns.map((c, i) => {
+              const note = getBillSheetNote(r.number, p);
+              const cells = columns.map(c => {
+                if (c.note) return `<td data-bs-column="notes"><div class="bs-note-text">${esc(note)}</div><button class="btn btn-out bs-note-edit" data-room-number="${escAttr(r.number)}" data-period="${escAttr(p)}" onclick="openBillSheetNote(this)">${note ? 'Edit note' : 'Add note'}</button></td>`;
                 if (c.reference) return `<td data-bs-column="${c.key}" style="text-align:${c.align}">${details[c.key]}</td>`;
-                if (!b) return `<td data-bs-column="${c.key}" style="text-align:${c.align};font-style:italic">${i === 0 ? 'No bill generated' : '—'}</td>`;
+                if (!b) return `<td data-bs-column="${c.key}" style="text-align:${c.align};font-style:italic">—</td>`;
                 const color = c.key === 'balance' ? (b.balance > 0 ? 'var(--err)' : 'var(--ok)')
                   : c.key === 'prevBalance' && b.prevBalance > 0 ? 'var(--err)' : '';
                 return `<td data-bs-column="${c.key}" style="text-align:${c.align};${color ? 'color:' + color : ''}">${value(b, c)}</td>`;
               }).join('');
               return `<tr>
                 <td><strong>${esc(number)}</strong> ${badge}</td>
-                <td>${vacant ? '—' : esc(tenant)}${!b && !columns.length ? ' — No bill generated' : ''}</td>
+                <td>${vacant ? '—' : esc(tenant)}${!b ? '<div class="bs-no-bill">No bill generated</div>' : ''}</td>
                 ${cells}
               </tr>`;
             }).join('')}
@@ -4422,6 +4439,95 @@ function renderBillSheet() {
       </div>
     </div>
   `;
+}
+
+// Notes belong to the physical room and month, not a tenancy or a generated bill.
+// An array avoids treating arbitrary room numbers as object/prototype keys.
+function getBillSheetNote(roomNumber, period) {
+  const notes = Array.isArray(db.settings.billSheetNotes) ? db.settings.billSheetNotes : [];
+  const entry = notes.find(n => n && n.roomNumber === String(roomNumber) && n.period === period);
+  return entry && typeof entry.text === 'string' ? entry.text : '';
+}
+
+function openBillSheetNote(button) {
+  const { roomNumber, period } = button.dataset;
+  openModal(`
+    <h2 id="bs-note-title">Room ${esc(roomNumber)} — ${esc(perLabel(period))}</h2>
+    <form id="bs-note-form" data-owner-id="${escAttr(_session.user.id)}" role="dialog" aria-modal="true" aria-labelledby="bs-note-title" onkeydown="billSheetNoteKey(event)" data-room-number="${escAttr(roomNumber)}" data-period="${escAttr(period)}" onsubmit="event.preventDefault(); saveBillSheetNote()">
+      <div class="fgrp"><label for="bs-note-text">Monthly summary note</label>
+        <textarea id="bs-note-text" rows="5" maxlength="2000" aria-describedby="bs-note-help">${esc(getBillSheetNote(roomNumber, period))}</textarea>
+        <small id="bs-note-help">Saved for this room and month. Leave blank to clear the note.</small>
+      </div>
+      <p id="bs-note-status" role="status" aria-live="polite"></p>
+      <div class="bs-note-actions">
+        <button type="button" class="btn btn-sec" onclick="closeBillSheetNote()">Cancel</button>
+        <button type="submit" id="bs-note-save" class="btn btn-p">Save note</button>
+      </div>
+    </form>`);
+  document.getElementById('bs-note-text').focus();
+}
+
+function closeBillSheetNote() {
+  const { roomNumber, period } = document.getElementById('bs-note-form').dataset;
+  closeModal();
+  const button = [...document.querySelectorAll('.bs-note-edit')]
+    .find(el => el.dataset.roomNumber === roomNumber && el.dataset.period === period);
+  if (button) button.focus();
+}
+
+function billSheetNoteKey(event) {
+  if (event.key === 'Escape') { event.preventDefault(); closeBillSheetNote(); return; }
+  if (event.key !== 'Tab') return;
+  const controls = [...event.currentTarget.querySelectorAll('textarea, button:not(:disabled)')];
+  const target = event.shiftKey ? controls[controls.length - 1] : controls[0];
+  const boundary = event.shiftKey ? controls[0] : controls[controls.length - 1];
+  if (document.activeElement === boundary) { event.preventDefault(); target.focus(); }
+}
+
+async function saveBillSheetNote() {
+  const form = document.getElementById('bs-note-form');
+  const { roomNumber, period, ownerId } = form.dataset;
+  if (!_session || _session.user.id !== ownerId) { closeModal(); toast('Please reopen the note after signing in', 't-err'); return; }
+  const text = document.getElementById('bs-note-text').value.trim();
+  const button = document.getElementById('bs-note-save');
+  if (button.disabled) return;
+  button.disabled = true;
+  const status = document.getElementById('bs-note-status');
+  status.textContent = 'Saving note…';
+  const pendingSettings = () => loadOutbox().filter(op => op.table === 'settings' && op.payload && op.payload.user_id === ownerId);
+  // Do not write a new settings snapshot ahead of an older queued snapshot: the
+  // shared writer replays its outbox after writing, which could restore the old note.
+  if (pendingSettings().length) {
+    await flushOutbox();
+    if (!_session || _session.user.id !== ownerId) { closeModal(); return; }
+    if (pendingSettings().length) {
+      status.textContent = 'Previous changes are still waiting to sync. This edit is not saved yet; keep this window open and retry.';
+      button.disabled = false;
+      return;
+    }
+  }
+  const notes = (Array.isArray(db.settings.billSheetNotes) ? db.settings.billSheetNotes : [])
+    .filter(n => !(n && n.roomNumber === roomNumber && n.period === period));
+  if (text) notes.push({ roomNumber, period, text });
+  // Snapshot this settings row for the existing per-row writer/outbox; do not mutate
+  // previously queued note snapshots or any billing records/rates.
+  db.settings = { ...db.settings, billSheetNotes: notes };
+  const saved = await persistUpsert('settings', db.settings);
+  if (!_session || _session.user.id !== ownerId) { closeModal(); return; }
+  renderBillSheet();
+  const pending = pendingSettings();
+  if (!saved) {
+    status.textContent = !pending.length
+      ? 'Not saved to cloud or offline storage. Keep this window open and retry.'
+      : pending.some(op => op.hardError)
+      ? 'Not saved to cloud — the server rejected the change. See the sync warning; you can edit and retry.'
+      : 'Saved on this device — waiting to sync. You can close this window or edit and retry.';
+    if (!pending.length) toast('Note not saved — keep the editor open and retry', 't-err');
+    button.disabled = false;
+  } else {
+    closeBillSheetNote();
+    toast('Note saved');
+  }
 }
 
 function printBillSheet() {

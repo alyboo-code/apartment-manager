@@ -126,7 +126,8 @@
       if (this._op === 'select') {
         let rows = __TEST__.rows[table];
         if (this._single) {
-          const row = Array.isArray(rows) ? (rows[0] || null) : (rows || null);
+          let row = Array.isArray(rows) ? (rows[0] || null) : (rows || null);
+          if (row && this._filters.some(f => row[f.col] !== f.val)) row = null;
           return Promise.resolve({ data: row, error: null });
         }
         rows = Array.isArray(rows) ? rows : (rows ? [rows] : []);

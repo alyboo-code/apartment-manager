@@ -129,3 +129,15 @@ the selected bill's saved values, including zero and fractional precision; missi
 Options remain in this page session across rerenders/month changes and apply to print. They are not
 saved to the database or across page reloads. Amounts and totals use the existing saved bills/payments;
 columns and unbilled vacancy rows never recalculate or change financial records.
+
+### Monthly summary enhancements (TASK-009)
+
+Bill Sheet uses available desktop width with tighter table spacing; other tabs retain their layout.
+Show room details also enables vacant rows and appends Room rent (reference) and Last reading (month).
+Configured rent and latest recorded current reading at/before the month can span tenancy records for
+the same physical number, including vacancies. Missing values are dashes; references are never totaled
+or substituted for billed amounts. Dates prevent an old meter reading from appearing to be current.
+Notes is selected by default in Columns. Add/Edit note opens a per-room/month editor with Save/Cancel;
+blank text clears that note. Notes are account-scoped in existing settings storage, not bill or tenant
+notes, and display on print with editing controls/toasts hidden. Explicit save reports confirmed success,
+pending sync or rejection. Normal report choices remain page-session only, while monthly notes persist.

@@ -237,3 +237,115 @@ Physical iOS/Android devices and printers remain pending human verification; no 
 Gate: approved only, never done. Financial report record selection is High risk / Solo and remains
 held for explicit human merge approval under D-032. TASK-008 is approved; no push, merge, deployment,
 live automation, credential access or production-data access was performed by this reviewer.
+
+## TASK-009 — REWORK · independent final Notes review · 2026-12-06
+
+Reviewed task-009 against main, including WIP95647b7 and the uncommitted final Notes implementation,
+contract, changed reference docs, CHANGELOG.md and TEST_REPORT.md. Fresh independent context; synthetic
+fixtures only. No application/test/docs fixes made by reviewer. TASK-009 returns to status codex.
+
+### Must-fix
+
+1. **Newer note can be overwritten by an older queued note on retry.** In saveBillSheetNote, the new
+   settings row is passed to persistUpsert before existing settings outbox operations have settled.
+   That writer accepts the new row and then asynchronously calls flushOutbox, which replays the older
+   settings snapshot afterward. Independently reproduced through the actual editor: fail settings
+   writes with network error; save `OLD offline text`; restore network; edit the still-open textarea
+   to `NEW recovered text`; click Save without manually flushing. Memory held NEW, server held OLD,
+   outbox became empty; loadDB then restored OLD visibly. The modal also retained its waiting-to-sync
+   message after the queue emptied (H1/H9 severity 3). This breaks retained edits/retry correctness;
+   it is a single-session sequence, beyond the documented concurrent-device last-write-wins tradeoff.
+   Fix the Notes call-site ordering so older queued settings cannot replay after a newer note write;
+   retain unsaved textarea edits with explicit feedback if the prior queue cannot drain. Keep generic
+   persistence/outbox architecture unchanged. Add regression coverage for OLD offline -> network recovery
+   -> NEW edit/Save -> server reload, with no manual flush, plus retry while still offline and rejection.
+   Current tests manually flush before verification and do not exercise the failing newer-edit path.
+
+### Findings and independent evidence
+
+- npm test -- --workers=1: **44 passed, 0 failed (25.4s)**. The extra independent retry scenario above
+  failed outside the suite. Passing existing tests does not resolve that acceptance failure.
+- Check-DocsConsistency.ps1: no drift; Verify-Decisions.ps1: **8/8** pointers pass; git diff --check: pass.
+- Diff audit: notes are keyed to physical room/month in optional settings.config.billSheetNotes; escaped
+  note text, textarea content and dataset attributes prevent markup execution. No new SQL/schema/auth
+  or persistence-layer implementation. Owner guard prevents an editor opened by one account from writing
+  after a session change. Existing single-row test stub now honors eq owner filters. Existing settings
+  fields are spread into the new snapshot, and financial room/bill/payment records are untouched.
+- Default/cleared/month-specific notes, vacant notes without phantom bills, server reload, account
+  exclusion, rejected/offline feedback, and replay of an unchanged queued note pass the existing tests.
+  The changed-note retry case remains blocked above. No broad concurrency guarantee is claimed.
+- Reference audit: active-first and deterministic most-recent tenancy ordering, same-number history,
+  valid zero/missing handling and exclusion of future readings are present. References never enter
+  financial totals. Fixture worked example remains 6300 + 5160 + 1200 = 12660 billed; 6300 collected;
+  6360 balance. Configured rent4000 remains separate from saved billed rent0.
+- ui-design tier2 independent Chromium render: 360/390/768/1366/1600, all17 table columns enabled,
+  escaped multiline notes and vacant reference row. Screenshots generated and individually viewed in
+  C:/Users/DevLabs-Test/AppData/Local/Temp/task009-independent-final/: 360.png, 390.png, 768.png,
+  1366.png, 1600.png, editor.png and print.png. Mobile cards contain content; no page-level horizontal
+  overflow. Tablet table retains contained horizontal scrolling. Desktop all-column table fits at1366
+  and1600. The report-only full-width rule leaves other tabs'1200px cap intact (also suite-verified).
+- Editor measured16px textarea; Cancel/Save44px high and77.6/95.1px wide, with8px gap. Row note actions
+  at least44px high. Visible focus rendered; initial textarea focus, Tab/ShiftTab loop, Escape and row
+  focus return independently exercised. Labels and explicit empty-note help present. Print render retains
+  multiline literal notes/references, hides editing controls/toast and uses aligned table layout.
+- UI quick checks: layout/targets/labels/focus pass for changed controls; retry feedback fails above.
+  No new color tokens or animation introduced. Fresh computed contrast audit,200% text zoom, long2000-
+  character print pagination, physical devices and printers were not verified in this final pass; no
+  blanket accessibility or device certification. Existing mobile totals presentation is unchanged.
+
+Gate: **rework**, one persistence/retry must-fix. After scoped fix, affected regression/UI checks and
+independent recheck are required. Any eventual approval is **approved**, held for explicit human merge
+under D-032 due to financial-report context and note persistence, never done. No credentials, live data,
+automation, push, merge or production write used/performed.
+
+## TASK-009 — APPROVED, held for human merge · final recheck · 2026-12-06
+
+The prior must-fix is resolved. saveBillSheetNote drains this owner's older queued settings before
+mutating/writing a newer note. If the queue remains pending or replay is already in flight, it retains
+unsaved textarea text, reenables Save and gives an explicit retry instruction. Owner is rechecked after
+awaiting replay. This is a bounded caller ordering guard; the shared queue algorithm is unchanged.
+
+Independently exercised OLD offline -> NEW while still failing -> recovery -> Save without manual flush
+-> loadDB. Repeated for both network and server-rejection failures: NEW survived on the server/reload,
+queue emptied and editor closed only after success. The failed intermediate attempt retained NEW in
+the textarea and OLD in the existing queue. New regression covers this previously missing sequence.
+
+A further truthful-status edge identified during finalization is also resolved: persistUpsert now returns
+true only after its original successful server path, false after original error handling. Notes consumes
+this acknowledgement instead of interpreting empty local storage as success. All other callers ignore
+the return value (the two bulk-replace awaits also ignore it); existing queries, error classification,
+queue handling and notifications remain unchanged. The contract/docs record this narrow exception.
+Independently injected network failure plus QuotaExceededError for apt_outbox: editor/draft remained,
+Save stayed enabled, queue was empty, status explicitly said cloud/offline storage not saved, and final
+toast said Note not saved. Restored storage/network and retried: server reload retained the draft and
+confirmed success. No unsupported offline-retention claim remained in the Notes UI.
+
+Final independent verification:
+
+- npm test -- --workers=1 tests/bill-sheet.spec.js tests/write-path.spec.js: **20 passed,0 failed (15.1s)**,
+  including both new regressions and all existing writer/outbox/account/note/report cases. Earlier recheck
+  focused13/0 (12.3s); prior independent full44/0 (25.4s). Builder final full46/0 (22.9s) inspected as
+  recorded evidence; reviewer does not claim to have rerun that final full suite.
+- Check-DocsConsistency: no drift; Verify-Decisions **8/8**; git diff --check passes.
+- Independent computed new text contrasts: textarea/help17.74:1, status10.31:1, Cancel9.37:1,
+  Save/Edit5.17:1; all exceed4.5:1. Visible focus and keyboard checks from the initial review remain
+  applicable; no CSS changed in rework.
+- Additional independent screenshots rendered and individually viewed in
+  C:/Users/DevLabs-Test/AppData/Local/Temp/task009-independent-recheck/: network-pending.png,
+  reject-pending.png, editor-360-text200.png and quota390.png. Errors retain the editor with recovery
+  instructions, labels and visible actions. At360px/200% root text the modal is296px wide with no inner
+  horizontal overflow; it uses existing vertical scrolling. Whole-page enlarged-text overflow remains
+  outside this bounded editor check (previously documented baseline); no blanket zoom certification.
+- Prior independently viewed mobile/desktop/17-column/print screenshots and checks remain applicable.
+  There are no new UI/layout changes. Long-note print pagination, physical devices/printers remain
+  pending human verification; inherited cross-device settings last-write-wins remains disclosed.
+
+All TASK-009 acceptance criteria pass by combined code audit, independent checks and recorded builder
+regression evidence. Notes remain distinct from bills/tenancy notes, room reference amounts are never
+billed or totaled, no arithmetic/auth/schema change or live data use occurred. No must-fix remains.
+UI quick checks for the new controls: pass. Notes retry/status heuristic finding is resolved.
+
+Gate: **approved**, never done. TASK-009 is held for explicit human merge under D-032 because it touches
+financial reporting and persisted notes plus the narrow writer acknowledgement. Only REVIEW.md and
+TASK-009 status edited by reviewer; no application/test fix, credential access, live automation,
+production write, push, merge or deployment performed.

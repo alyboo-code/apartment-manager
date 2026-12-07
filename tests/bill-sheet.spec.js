@@ -90,7 +90,7 @@ test('column combinations keep headers, no-bill rows and totals aligned, includi
   await openReport(app, page);
   await showReadings(page);
   await page.check('#bs-include-vacant');
-  await expect(page.locator('#bs-table th')).toHaveCount(14);
+  await expect(page.locator('#bs-table th')).toHaveCount(15);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.locator('#bs-table th[data-bs-column="currReading"]').click();
@@ -196,4 +196,150 @@ test('desktop bill sheet uses available width and fits every original column wit
   }
   await page.evaluate(() => showTab('dashboard'));
   expect(await page.locator('main').evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(1200);
+});
+
+
+async function editNote(page, room, text) {
+  await rowFor(page, room).locator('.bs-note-edit').click();
+  await page.locator('#bs-note-text').fill(text);
+  await page.locator('#bs-note-save').click();
+}
+
+test('monthly notes save for vacant rooms without creating bills; reload, print, clear and account isolation', async ({ app, page }, testInfo) => {
+  await openReport(app, page);
+  await page.check('#bs-room-details');
+  const before = await app.db();
+  const totals = await footer(page).innerText();
+  const text = 'Meter replaced\n<img src=x onerror="window.noteInjected=true">';
+  await editNote(page, '103', text);
+  await expect(page.locator('#overlay')).not.toHaveClass(/open/);
+  await expect(rowFor(page, '103').locator('.bs-note-text')).toHaveText(text);
+  await expect(rowFor(page, '103').locator('img')).toHaveCount(0);
+  expect(await page.evaluate(() => window.noteInjected)).toBeUndefined();
+  const after = await app.db();
+  for (const key of ['rooms', 'bills', 'payments']) expect(after[key]).toEqual(before[key]);
+  const { billSheetNotes, ...settings } = after.settings;
+  expect(settings).toEqual(before.settings);
+  expect(billSheetNotes).toEqual([{ roomNumber: '103', period: '2026-06', text }]);
+  const writes = await app.writeLog();
+  expect(writes.length).toBe(1);
+  expect(writes[0].table).toBe('settings'); expect(writes[0].payload.user_id).toBe('user-1');
+  expect(await footer(page).innerText()).toBe(totals);
+  // Reload from the stubbed server, not the current in-memory settings.
+  await page.evaluate(async () => { db.settings = { ...db.settings, billSheetNotes: [] }; await loadDB(); renderBillSheet(); });
+  await expect(rowFor(page, '103').locator('.bs-note-text')).toHaveText(text);
+  await page.selectOption('#bs-m', '6');
+  await expect(rowFor(page, '103').locator('.bs-note-text')).toHaveText('');
+  await editNote(page, '103', 'July repair');
+  await page.selectOption('#bs-m', '5');
+  await expect(rowFor(page, '103').locator('.bs-note-text')).toHaveText(text);
+  for (const width of [360, 390, 768, 1366, 1600]) {
+    await page.setViewportSize({width,height:1000});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({path:testInfo.outputPath('notes-details-'+width+'.png'),fullPage:true});
+  }
+  await page.emulateMedia({ media: 'print' });
+  await page.evaluate(() => document.body.classList.add('printing-billsheet'));
+  await page.screenshot({path:testInfo.outputPath('notes-print.png'),fullPage:true});
+  await expect(rowFor(page, '103').locator('.bs-note-edit')).toBeHidden();
+  await expect(page.locator('#toast')).toBeHidden();
+  await expect(rowFor(page, '103').locator('.bs-note-text')).toBeVisible();
+  await expect(rowFor(page, '103').locator('[data-bs-column="roomRent"]')).toHaveText('₱8,000.00');
+  await page.evaluate(() => document.body.classList.remove('printing-billsheet'));
+  await page.emulateMedia({ media: 'screen' });
+  await editNote(page, '103', '');
+  expect((await app.db()).settings.billSheetNotes).toEqual([{roomNumber:'103',period:'2026-07',text:'July repair'}]);
+  await page.evaluate(async () => { _session = {user:{id:'user-2'}}; await loadDB(); renderBillSheet(); });
+  expect(await page.evaluate(() => getBillSheetNote('103', '2026-07'))).toBe('');
+  await expect(page.locator('#bs-table')).not.toContainText('July repair');
+});
+
+for (const kind of ['network', 'reject']) {
+  test('note '+kind+' failure keeps editable text and accurately queues the change', async ({ app, page }) => {
+    await openReport(app, page);
+    await page.check('#bs-include-vacant');
+    await app.failTables(['settings'], kind);
+    await editNote(page, '103', 'Awaiting repair');
+    await expect(page.locator('#overlay')).toHaveClass(/open/);
+    await expect(page.locator('#bs-note-save')).toBeEnabled();
+    await expect(page.locator('#bs-note-status')).toContainText(kind === 'network' ? 'waiting to sync' : 'server rejected');
+    await expect(page.locator('#bs-note-text')).toHaveValue('Awaiting repair');
+    const queue = await app.outbox();
+    expect(queue).toHaveLength(1);
+    expect(queue[0].table).toBe('settings'); expect(queue[0].payload.user_id).toBe('user-1');
+    expect(Boolean(queue[0].hardError)).toBe(kind === 'reject');
+    await app.clearFailures();
+    await page.evaluate(async () => { await flushOutbox(); await loadDB(); renderBillSheet(); });
+    expect(await app.outbox()).toHaveLength(0);
+    await expect(rowFor(page, '103').locator('.bs-note-text')).toHaveText('Awaiting repair');
+  });
+}
+
+test('canceling a note editor never writes or changes existing room notes', async ({ app, page }, testInfo) => {
+  await openReport(app, page);
+  const before = await app.db(), writes = await app.writeLog();
+  await rowFor(page, '101').locator('.bs-note-edit').click();
+  await page.locator('#bs-note-text').fill('Not saved');
+  await page.setViewportSize({width:390,height:844});
+  await page.screenshot({path:testInfo.outputPath('note-editor-390.png')});
+  await expect(page.locator('#bs-note-text')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('#bs-note-save')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#bs-note-text')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(rowFor(page,'101').locator('.bs-note-edit')).toBeFocused();
+  expect(await app.db()).toEqual(before); expect(await app.writeLog()).toEqual(writes);
+});
+
+
+test('a note editor opened by one account cannot save after the session changes', async ({ app, page }) => {
+  await openReport(app, page);
+  await rowFor(page,'101').locator('.bs-note-edit').click();
+  await page.locator('#bs-note-text').fill('Private account-one note');
+  const writes = await app.writeLog();
+  await page.evaluate(async () => { _session = {user:{id:'user-2'}}; await loadDB(); });
+  await page.locator('#bs-note-save').click();
+  expect(await app.writeLog()).toEqual(writes);
+  expect((await app.db()).settings.billSheetNotes).toBeUndefined();
+  await expect(page.locator('#overlay')).not.toHaveClass(/open/);
+});
+
+
+test('retrying a newer note drains older queued settings first and never restores stale text', async ({ app, page }) => {
+  await openReport(app, page);
+  await page.check('#bs-include-vacant');
+  await app.failTables(['settings'], 'network');
+  await editNote(page, '103', 'OLD offline note');
+  await page.locator('#bs-note-text').fill('NEW retry note');
+  await page.locator('#bs-note-save').click();
+  await expect(page.locator('#bs-note-status')).toContainText('This edit is not saved yet');
+  await expect(page.locator('#bs-note-text')).toHaveValue('NEW retry note');
+  expect((await app.outbox())[0].payload.config.billSheetNotes[0].text).toBe('OLD offline note');
+  await app.clearFailures();
+  await page.locator('#bs-note-save').click();
+  await expect(page.locator('#overlay')).not.toHaveClass(/open/);
+  expect(await app.outbox()).toHaveLength(0);
+  await page.evaluate(async () => { await loadDB(); renderBillSheet(); });
+  await expect(rowFor(page, '103').locator('.bs-note-text')).toHaveText('NEW retry note');
+});
+
+
+test('offline storage failure never claims that a note was saved', async ({ app, page }) => {
+  await openReport(app, page);
+  await app.failTables(['settings'], 'network');
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key === 'apt_outbox') throw new DOMException('Storage full', 'QuotaExceededError');
+      return original.call(this, key, value);
+    };
+  });
+  await editNote(page, '101', 'Keep this unsaved draft');
+  await expect(page.locator('#overlay')).toHaveClass(/open/);
+  await expect(page.locator('#bs-note-status')).toContainText('Not saved to cloud or offline storage');
+  await expect(page.locator('#bs-note-text')).toHaveValue('Keep this unsaved draft');
+  await expect(page.locator('#bs-note-save')).toBeEnabled();
+  expect(await app.outbox()).toHaveLength(0);
+  await expect(page.locator('#toast')).toContainText('Note not saved');
 });

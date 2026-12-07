@@ -106,3 +106,37 @@ configured rent and dated last saved current reading (same physical room, no fut
 tests:39/39 regression tests; desktop geometry and no-write/unchanged-total assertions pass.
 blockers: Notes column behavior awaits user choice (saved monthly notes vs blank handwriting space).
 deviations: none. Independent width/reference review underway; no release or approval claimed.
+
+### TASK-009 — Notes clarification resolved and implementation prepared
+changed: index.html adds optional default-visible Notes with per-room/month explicit editor, clear,
+multiline escaped print text, scoped keyboard/focus and honest sync feedback. Existing account settings
+storage/writer reused; no new bill, schema or persistence-layer change. Reference columns stay separate
+from billed values; full-width layout remains Bill Sheet-only.
+tests: tests/bill-sheet.spec.js covers saved/reloaded/cleared notes, month/account separation, XSS,
+offline/rejected writes, no financial change, print, keyboard and widths. tests/support/supabase-stub.js
+single-row reads now honor eq filters. Full43/43 passed; final UI-focused11/11 passed before toast fix.
+docs: DATA_MODEL.md/FEATURES.md updated; D-007 records scope and inherited settings-row conflict tradeoff.
+self-review: applicable code-health checks pass; no framework, new schema or infrastructure; existing
+occupancy/formatting/modal/persistence helpers reused. Would ship after independent review and held merge.
+QA: stubbed functional/regression/data/account checks pass; rendered mobile/desktop/print inspected.
+Human device/printer checks and simultaneous multi-device settings conflict resolution remain unverified.
+No release claimed; independent final review requested once affected checks pass.
+
+Final builder handoff:44/44 tests pass; notes editor bound to opening account and checked before/after
+save; no stale-account note writes. Print-only toast hiding verified. TASK-009 status review pending
+fresh independent verification; no push, merge or deployment authorized/performed for this task.
+
+### TASK-009 rework — preserve newest note on recovered retry
+Independent reviewer found stale outbox replay after a newer direct write. Notes now drain earlier
+account settings before writing; if sync is unresolved, keep this edit visibly unsaved for retry.
+No shared writer/outbox change. Added actual OLD-to-NEW recovery regression; final suite45/45 passes.
+Returned TASK-009 to review for an independent recheck; no release claimed.
+
+Final truthful-save check: additive persistUpsert boolean acknowledgement lets Notes distinguish server
+acceptance from failed offline storage; old callers unchanged. Unretained drafts stay editable with a
+not-saved status/toast. New quota regression passes; full46/46 and final affected4/4 checks pass.
+Independent final recheck pending; no further feature changes planned and no release authorized.
+
+TASK-009 final handoff: independent reviewer approved the final retry/acknowledgement fixes and full
+feature diff; affected20/20 independently passed. TASK-009 approved, held for explicit human merge.
+No feature push, merge or deployment. Global amendment remains separate and unchanged.

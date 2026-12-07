@@ -619,11 +619,9 @@ case and merge/integration evidence. Run npm test, applicable QA/docs checks and
 
 <!-- TASK-009: explicit human request; Risk: High; Execution: Solo -->
 
-### TASK-009 — Full-width bill sheet and optional room reference details
+### TASK-009 — Full-width monthly summary, room reference details and saved notes
 
-status: blocked
-blocker:
-  - Notes column requested mid-task; awaiting saved-per-room/month versus blank handwriting choice. Width/reference draft verified; no release approval claimed.
+status: approved
 owner: builder
 source: explicit human follow-up; configured rent and dated last reading confirmed
 risk: High
@@ -638,10 +636,16 @@ For physical vacancies use the most recent room tenancy (moveOut/moveIn ordering
 last-known rent convention); prefer active tenancy where present. Latest reading can span prior tenancy
 records for the same physical number. Never use future readings, invent missing data, or update records.
 
+Notes clarification resolved: type and save a note per physical room number and month, including vacant
+rooms. Use the existing account-scoped settings config via persistUpsert, with optional billSheetNotes
+array entries {roomNumber,period,text}; no new table/schema, no bill/payment changes. Explicit Add/Edit
+note modal with Save and Cancel, not keystroke cloud writes. Keep notes separate from room/tenant notes.
+Settings retains its existing last-write-wins row semantics; do not redesign synchronization here.
+
 #### Files
 
-index.html (Bill Sheet only), tests/bill-sheet.spec.js, docs/FEATURES.md, TASKS.md (TASK-009 only),
-CHANGELOG.md, TEST_REPORT.md; REVIEW.md independent reviewer only.
+index.html (Bill Sheet plus additive persistUpsert acknowledgement boolean), tests/bill-sheet.spec.js, tests/support/supabase-stub.js (single-row filter fidelity), docs/FEATURES.md, TASKS.md (TASK-009 only),
+CHANGELOG.md, TEST_REPORT.md, docs/DATA_MODEL.md, docs/DECISIONS.md; REVIEW.md independent reviewer only.
 
 #### Acceptance criteria
 
@@ -654,6 +658,13 @@ CHANGELOG.md, TEST_REPORT.md; REVIEW.md independent reviewer only.
   most-recent record selection; active tenancy preferred. No future data or last reading called current.
 - Reference columns have no totals; financial totals and db/write log unchanged by toggles, including
   billed rent0 with configured rent>0. Historical identities remain intact. Print includes references.
+- Notes is an optional column selected by default; Add/Edit opens a labeled modal (>=44px buttons,
+  visible focus, textarea >=16px). Save persists per account, room number and month; blank text clears only
+  that note. Existing settings, rooms, bills and payments remain unchanged except billSheetNotes.
+  Notes survive cloud reload, month/tab switches, and vacancy/column toggles. Escape user text safely;
+  preserve multiline notes in print and hide Add/Edit actions. No phantom bill created for vacant notes.
+- Note save status distinguishes confirmed success, pending offline sync and rejected server writes via
+  existing outbox/warning behavior. Failed saves remain editable, never falsely claim cloud success.
 - Tests, responsive screenshots, target/keyboard checks, applicable QA and independent review pass.
 
 #### UI brief (tier2)
@@ -662,11 +673,11 @@ Preserve existing controls/tokens and Print primary action. Room details is a la
 checkbox; reference values have explicit headings and month provenance. Desktop gets space rather than
 smaller unreadable text; mobile uses existing cards. Targets >=44px, focus visible, keyboard support.
 Empty/missing values use dashes; no new loading/error states or requests; existing errors unchanged.
-No animation, destructive action or new system. Render360/390/768/1366/1600 and print; real printers pending.
+Native Notes editor reuses existing modal styling, with explicit save feedback and no financial side effects. No animation, destructive financial action or new system. Render360/390/768/1366/1600 and print; real printers pending.
 
 #### Constraints and verification
 
-No arithmetic/persistence/auth/schema/global-instruction changes, live data, dependencies or automatic
+No arithmetic/auth/schema/global-instruction changes; persistence exception limited to additive true/false server-acknowledgement return from persistUpsert (all existing write/query/outbox behavior preserved), live data, dependencies or automatic
 release. High risk by financial report context: independent review and held human merge. Run npm test
 with stub fixtures; test multiple tenancies, missing/zero/future readings, configured-vs-billed rent,
-unchanged totals/writes, print and widths. No unrelated tasks or preference persistence work.
+unchanged totals/writes from display controls; settings-only scoped note writes, reload/clear/XSS/failed-save/account-isolation cases, print and widths. No unrelated tasks or preference persistence work.

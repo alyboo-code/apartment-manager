@@ -99,6 +99,14 @@ Payment entries against the property mortgage; `settings.mortgageTotal` is the t
 `user_id` (conflict target), `config` jsonb. One row per user. `_conflictCol()` returns `user_id`
 for this table specifically because there is no per-row `id` to upsert against.
 
+Optional settings config field billSheetNotes (TASK-009): array of { roomNumber, period, text }.
+roomNumber is the physical room number string, period is YYYY-MM, and text is the monthly summary note.
+Absent field means no notes. Add/Edit replaces only the matching room/month entry; empty text removes it.
+Saved through the existing settings per-row upsert and outbox; newer note writes wait for this account's queued settings to drain, retaining unsaved text if sync is unresolved; no bill/room/payment record is created or
+changed. persistUpsert returns a server-acceptance boolean; Notes distinguishes confirmed acceptance
+from a queued change or failed local storage. Notes share the account's existing settings last-write-wins behavior (concurrent/offline devices
+can overwrite the settings row); this feature does not introduce conflict resolution or change rates.
+
 ## localStorage keys
 
 | Key | Constant | Contents | Owner |

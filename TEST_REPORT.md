@@ -159,3 +159,62 @@ Builder inspected screenshots in test-results/bill-sheet-desktop-bill-sh-7a6a6-i
 (wide-1366.png,wide-1600.png) and report390px screenshot. New details checkbox reuses44px label/focus styling.
 Independent read-only review of width/reference draft underway. Notes column is not yet implemented pending
 saved-per-room/month vs blank handwriting choice. No push, merge, live data or financial calculation changes.
+
+### TASK-009 notes implementation · 2026-12-06
+User confirmed typed/saved per-room/month notes. No new table or live query: existing settings config,
+per-row writer and outbox reused. Supabase changelog/docs checked for relevant API changes; no relevant
+JS upsert change identified. Reference: https://supabase.com/docs/reference/javascript/upsert .
+Initial notes-focused suite10 passed/1 failed: single-row settings test stub ignored eq filters, so
+cross-account reads incorrectly returned the prior user's settings. Strengthened single-row filter
+fidelity (no production read-path change; no test weakened). Full suite then43 passed,0 failed (20.9s).
+Final modal keyboard/focus and rendered notes/print checks: focused11 passed,0 failed (11.2s).
+Print-only toast exclusion added after screenshot inspection; affected checks rerun before handoff.
+Data assertions: notes change only settings.billSheetNotes; all other settings fields, rooms, bills,
+payments and financial totals unchanged. New vacant notes create no bills. Saving June103, then July103,
+then clearing June preserves only July. Reload uses server stub data rather than current local settings;
+synthetic landlord user-2 filtered settings return no user-1 notes. Arbitrary markup remains literal text, never HTML.
+Offline and rejected settings writes remain editable and queued; hard errors retain existing sync warning.
+Worked example unchanged:6300 active +5160 moved-out +1200 inactive =12660 billed;6300 collected;6360 balance.
+Configured rent4000 beside billed rent0 stays a separate untotaled reference; historical April765.125
+shown in June excludes future July999. No stored monetary value or calculation changed.
+Builder inspected notes/details screenshots360/390/768/1366/1600, print and390px editor in test-results/
+(bill-sheet-monthly-notes-s-92e67-clear-and-account-isolation-chromium and
+bill-sheet-canceling-a-not-93ccb-changes-existing-room-notes-chromium). Scoped modal Tab/ShiftTab loops,
+Escape closes and returns focus to the row action; textarea focused on open. Buttons >=44px, input16px,
+visible token-colored outlines. Existing contained tablet scroll retained; desktop uses full width.
+Known limitations: settings-row last-write-wins across concurrent/offline devices remains unchanged;
+physical printers/devices not verified; very long notes may require more than one printed page.
+No production data, credentials, global instructions, automation or schema modified.
+
+Final TASK-009 builder verification: npm test -- --workers=1:44 passed,0 failed (24.4s), including twelve
+Bill Sheet cases. Owner-bound editor guard blocks saves after account/session change; new explicit test
+passes. Final print stylesheet hides note actions and transient toast. Check-DocsConsistency no drift,
+Verify-Decisions8/8 and git diff --check pass. No code/record changes to bill arithmetic, persistUpsert,
+flushOutbox, auth, schema or automated guards. Independent final review requested; held release.
+
+### TASK-009 independent rework — note retry ordering
+Independent review reproduced a missing scenario: OLD note queued offline, NEW edit saved after recovery,
+then shared writer replayed OLD over NEW. Prior44/44 green did not cover this. Fixed only Notes caller:
+before a newer note write, drain this account's queued settings; if still pending/in-flight, preserve the
+new editor text unsaved with an explicit retry message. Generic persistence/outbox implementation untouched.
+New regression covers OLD offline, attempt NEW while still failing (draft retained,queue staysOLD), then
+online retry WITHOUT manual flush, server reload returnsNEW,queue empty. Final full suite:45 passed,
+0 failed (22.8s). Existing monetary values, settings fields except notes, and owner scoping remain unchanged.
+Earlier modal/print/width tests also pass. Fresh independent recheck requested; release remains held.
+
+Final acknowledgement edge: an empty outbox is not proof of server acceptance when localStorage is full.
+Added only true/false acknowledgement returns to persistUpsert: true after existing successful upsert,
+false after existing catch/queue handling; existing callers ignore return. Notes now claims saved only
+on true, otherwise keeps editor open with queued/rejected/unretained-draft status. If offline storage
+fails, final toast also says Note not saved (overrides the generic writer's offline notice).
+New QuotaExceededError regression keeps draft editable and never claims cloud/device retention.
+Full suite46 passed,0 failed (22.9s); final failure-toast assertion/feedback adjustment verified with
+4 affected tests,4 passed (3.8s). Docs no drift,8/8 decision pointers,diffcheck pass. No query, auth,
+financial arithmetic, schema, outbox algorithm or existing writer error-handling behavior changed.
+Task scope amended only for additive writer acknowledgement metadata. Fresh independent final recheck
+requested; all prior concurrency/physical-printer limitations remain disclosed.
+
+Final independent recheck approved TASK-009, held for human merge. Reviewer independently verified retry
+ordering for network/rejection, storage-quota not-saved UI and recovered retry, boolean compatibility,
+new-control contrast/mobile editor reflow and affected20/20 tests(15.1s); docs8/8,diffcheck pass.
+No must-fix remains; see final TASK-009 entry in REVIEW.md. No production or global-instruction changes.
