@@ -1,5 +1,24 @@
 # DECISIONS
 
+## D-008 — Opt-in management and frozen prospective terms (TASK-012)
+
+Use narrow additive nullable rooms.management and bills.arrangement jsonb columns with explicit
+version/type validation. Deployed rooms.data is unknown and opaque; preserve it, never claim it
+as our metadata container. No read-time tenant setup or migration. Missing columns remain rejected
+writes with visible not-saved state; proposed migration is separately approved after drift inspection.
+
+Existing room IDs and financial references remain exact. Physical numbers are display/conflict
+groups, never person identities. Explicit occupancy, stay, away and history stay independent.
+Future bills snapshot terms and dates in the property calendar; saved legacy bills are not converted.
+An explicit per-account baseline excludes unverified carry on opt-in bills. A combined payment has
+no trustworthy component allocation, so new reminders state Needs review instead of inventing
+component paid/overdue status. Phase2 transactional allocations and Phase3 normalized unit/tenancy
+and transfer identity remain separately reviewed future work. This high-risk local task requires
+independent review and held human release; no migration/deploy authorization is implied.
+
+Verify: index.html contains "function phase1Snapshot"
+Verify: index.html contains "function managementOf"
+
 > ADR-lite. One entry per **non-obvious** choice made or reversed. Reference the task ID.
 >
 > Not every choice belongs here. A decision earns an entry when a future reader would

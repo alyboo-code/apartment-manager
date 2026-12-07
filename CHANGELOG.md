@@ -218,3 +218,35 @@ and deployed PWA/production cloud not verified. No live data/credentials/global 
 Capture Notes submission/editor before settings queue wait; immediately disable Save, skip canceled queued
 forms, keep replacement editor untouched after in-flight completion. Two regression cases; full63/63 passes.
 Returned review for independent recheck; no release or financial changes.
+
+
+## TASK-012 — Local Phase 1 arrangements (2026-12-07)
+
+Branch task-012 from main8dec264; High / Solo. Local implementation only; uncommitted for independent
+review. Revised architecture and deployed-schema compatibility map preceded application edits.
+Changed index.html anchors managementOf / arrangementOf / termsFor / phase1Snapshot / billingCaretaker,
+openManagementModal / submitManagement / saveManagementDraft / openBaselineModal / saveBaseline,
+computeBill / renderBilling / qeCalc / saveBill / dueDateInfo / buildReminderMsg / buildBillHTML,
+renderRooms / renderTenants / getOccupancy / renderBillSheet and guarded legacy transfer/settlement.
+Versioned nullable metadata columns are proposed in docs/PHASE1_COMPATIBILITY.md, never applied.
+Unknown rooms.data and all existing fields are retained; no property fixtures are loaded into accounts.
+Current/history, reserved/vacant/occupied, stay and away are explicit. Prospective terms and saved
+snapshots freeze rental/reading/electricity schedules, zero rates and financial stay. Explicit account
+starting-balance confirmation gates carry; legacy profiles/bills retain their behavior and snapshots.
+New combined-payment reminders require review instead of claiming component payment/overdue status.
+Legacy transfer/financial settlement refuse opted-in arrangements pending the later reviewed workflow.
+
+Added tests/phase1.spec.js and tests/support/phase1-fixtures.js; updated PLAN, TASKS and architecture,
+data model, features, decisions. No auth/outbox redesign, automation, canonical schema, dependencies,
+production data, credentials, migration application, push, deploy or commit. Final full83/83 passed52.0s;
+focused20/20 passed11.1s. Last change strengthened new form borders using existing g500 token; targeted
+rendered test1/1 passed3.7s. Docs consistency,10/10 decision pointers and diff whitespace pass.
+Builder self-review/QA evidence and worked amounts in TEST_REPORT.md. State: review; independent
+review and held human release required. Release holds: unverified deployed schema/rooms.data contract,
+separate migration approval, real device/printer checks. Shared settings-row last-write-wins remains.
+
+
+### TASK-012 review rework
+Correct included-water property fixtures/examples; retain charged-water override coverage. Effective-current
+stay helper aligns tenant rent/occupancy/caretaker badges with current terms instead of future configuration.
+Pinned Dec/Jan rendered regression; full84/84 passes. Returned review; production release still held.

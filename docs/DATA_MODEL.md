@@ -1,5 +1,36 @@
 # Data Model
 
+## TASK-012 — opt-in Phase 1 metadata (local, proposed schema)
+
+New nullable columns, not applied: rooms.management jsonb and bills.arrangement jsonb. See
+docs/PHASE1_COMPATIBILITY.md for deployed-schema unknowns and a narrowly additive SQL proposal.
+rooms.data is opaque and preserved exactly as loaded; no inferred mapping/backfill is permitted.
+
+management version1: occupancy (occupied/vacant/reserved), stay (regular/transient/caretaker),
+history boolean, away boolean, depositDeadline (empty or calendar date), terms array. Each terms
+entry has from YYYY-MM, rentMode fixed/per-person/free and optional frozen stay classification; nonnegative numeric rent/water/wifi/
+electricity; rentalDay and readingDay1..31; electricityDay null or1..31. Electricity day is the
+following month's payment deadline; rental/reading day are in the billing month. Month-end clamps.
+Unsupported/malformed metadata uses legacy behavior, with no persistence at read time.
+
+arrangement version1 freezes terms, stay, explicit away, rentalDue, readingDate, optional
+electricityDue and carryBlocked. Saved legacy bills never acquire metadata automatically.
+Saved snapshots protect rates/dates during subsequent arrangement/global-rate edits; explicit
+meter entry uses snapshot rates and preserves included/free water0 rather than inferring away.
+Global rate recompute excludes opted-in saved bills. Prospective stay changes preserve the older
+financial stay classification on earlier term versions. No automatic financial recalculation on setup.
+
+settings.config.phase1Baseline version1: confirmedFrom YYYY-MM and unreconciledPeriods array.
+Only explicit confirmation saves it. New arrangements skip previous carry when missing or before
+confirmation, or explicitly unreconciled. No hardcoded account/date rules. Existing legacy bills
+and carryIn remain intact. Baseline uses existing Notes/preferences serial settings lane, merges
+the current settings after waiting, and checks account/modal identity. Shared settings-row last-write-
+wins across devices and legacy rate editors remains; no conflict-resolution redesign.
+
+Management writes preserve full existing row fields and route through persistUpsert with user_id.
+The UI updates only after acceptance; queued/rejected changes retain the form and visible unsaved
+status. Pending outbox must be resolved before configuration writes. Missing columns stay loud.
+
 > State shapes, storage keys, and persistence paths.
 >
 > **Derived from `index.html` (`newDB()`, `loadDB()`, `rowPayload()`) and `supabase-schema.sql`.**

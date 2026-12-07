@@ -1,5 +1,22 @@
 # Features
 
+## TASK-012 — local Phase 1 (awaiting independent review and schema release)
+
+Manage arrangement controls explicit occupancy/stay/away/current/history and future monthly terms;
+Confirm starting balances records reconciled/unreconciled periods for this account. Current tenants
+and retained history are separate. Reservations are not available and never generate bills by status.
+Deposit deadlines are reminders requiring payment confirmation, never inferred receipts/charges.
+New bill snapshots freeze rates, zero/included water, zero WiFi and independent rental/reading/
+electricity schedules in Asia/Manila. Combined payments require review before asserting component
+status; no component overdue claim is made. New report schedule cells and printed bills identify
+rental due, reading and electricity payment dates separately. Legacy accounts stay opt-out.
+Fixtures demonstrate the explicitly supplied property examples, never install them into an account.
+Phase2 allocation/atomic writes and Phase3 stable unit/tenancy/transfer identities are plans only;
+see docs/PHASE1_COMPATIBILITY.md. Production schema drift/migration approval remain release gates.
+Legacy balance transfer and financial settlement refuse opted-in arrangements and unavailable
+source/destination records. Manage arrangement → History retains tenancy records without allocating
+money. Legacy moved-out profiles default to History when opting in, preventing accidental reactivation.
+
 > Catalog by area, with status. The source of truth for whether a feature EXISTS —
 > not whether it is good.
 >

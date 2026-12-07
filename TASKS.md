@@ -1,5 +1,52 @@
 # TASKS
 
+## Phase 1 local property management
+Execution: Solo
+Risk: High
+
+### TASK-012 — Explicit arrangements, occupancy and prospective schedules
+
+status: review
+owner: builder
+source: explicit human Phase1 authorization (2026-12-07)
+risk: High
+checkpoint: Local fixtures and independent held review
+
+#### Objective
+Implement local Phase1 only under docs/PHASE1_COMPATIBILITY.md; preserve account legacy behavior,
+historical identities, all bills/payments/orphans and unknown rooms.data. New nullable metadata columns
+are a proposal requiring separate migration authorization. No production access, push, deploy or commit.
+
+#### Files
+index.html; tests/phase1.spec.js; tests/support/phase1-fixtures.js; docs/PHASE1_COMPATIBILITY.md;
+docs/ARCHITECTURE.md; docs/DATA_MODEL.md; docs/FEATURES.md; docs/DECISIONS.md; PLAN.md; TASKS.md;
+CHANGELOG.md; TEST_REPORT.md; STATUS.md. Reviewer owns REVIEW.md. No automation/auth redesign.
+
+#### Acceptance criteria
+- Version/type validated additive rooms.management/bills.arrangement, preserve unknown data and
+  all legacy fields. Absent/malformed metadata safely falls back; no automatic data setup at login.
+- Occupied/vacant/reserved, stay regular/transient/caretaker, away and current/history independent.
+  Reserved never available or bill eligible. Current and history separate; duplicate current physical
+  number prevented on explicit setup; Reymart R15 appears once current while old R13 financial history stays.
+- Prospective required effective month, fixed/per-person/free rent, zero water/WiFi, independent
+  reading day and optional electricity deadline, one recurring rental due day; Manila/calendar clamp.
+  Snapshots preserve historical charges/dates/away; no retroactive recalculation or generation.
+- Explicit account baseline guard blocks unverified previous carry for new arrangements and reports
+  Needs review. Legacy arrangements/bill totals unchanged; unallocated combined payments never prove
+  rent/electricity paid or overdue. Deposit deadline is reminder only, no inferred historical payment.
+- Explicit fixture examples match compatibility map, no synthesized financial transactions. Preserve
+  all orphan receipts and account-scoped rows; setup keeps counts/totals unchanged. Legacy accounts
+  never receive property-specific defaults. Missing-column rejection shows not-saved, preserves draft.
+- Per-row writes only through sanctioned writer with ownership, read-error safety/outbox preserved.
+  No silent unknown-column dropping; account switch and pending/rejected writes handled truthfully.
+- Tier2 design brief in PLAN applied; responsive/rendered checks, meaningful fixture and full tests
+  workers1, worked arithmetic examples, self-review/QA and docs checks recorded. Builder ends review
+  only when acceptance passes; independent review and human-held release required.
+
+#### Verification
+npm test -- --workers=1; targeted phase1 fixtures; docs consistency and decisions; git diff --check;
+screenshots320/360/390/768/1366/1600 + print +200%, inspected. No real device/live database claim.
+
 > Claude's handoff contract to Codex. The ONLY thing Codex executes from.
 > One task per entry. Codex updates only the `status` field of the task it is working on.
 

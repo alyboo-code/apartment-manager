@@ -427,3 +427,102 @@ queued cancellation/replacement and already-in-flight completion/new editor; bot
 and unsent drafts. First focused draft2 pass1 fail exposed missing immediate invalid-owner close guard;
 restored that existing behavior, final full npm test -- --workers=1:63 passed,0 failed(41.0s).
 Docs no drift, decisions8/8,diffcheck pass. Scoped self-review/QA complete; independent recheck requested.
+
+
+## TASK-012 — Local Phase 1 verification (2026-12-07)
+
+Branch task-012, base main8dec264; fixture-only Supabase double. No real project/account/notes read,
+no production writes, no credentials, no migration, push, deploy or commit. Existing seven-table reads
+and sanctioned per-row writer/outbox remain the persistence boundary.
+
+Commands and actual results:
+- npx playwright test tests/phase1.spec.js --workers=1:20 passed,0 failed (11.1s).
+- npx playwright test --workers=1:83 passed,0 failed (52.0s). This invokes the exact Playwright
+  command configured by the unchanged npm test script; no build/dependency changes.
+- After a final CSS-only form-border contrast improvement, npx playwright test tests/phase1.spec.js
+  --grep 'rendered management' --workers=1 --output=test-results/phase1-final-visual:
+  1 passed,0 failed (3.7s). Financial/application JS unchanged after the83-test pass.
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1:10/10 pointers valid.
+  git diff --check: pass.
+
+Meaningful coverage: synthetic current-account21 room records,18 historical bills,7 receipts totaling
+28,250 remain unchanged by arrangement setup; eight orphan receipts across fixture accounts stay intact.
+R15 is the only current Reymart; old R13 bill/payment identity retained, new R13 reserved. R03/R14/C03
+available, R06/R13 reserved and ineligible. R04 reported2500 and R06 reported1000 remain context notes,
+never generated payments. R08 deposit reminder2026-12-15, no asserted deposit payment. No login setup
+writes. Invalid versions/types fall back safely; room.data opaque nested zero/false values roundtrip.
+Prospective month required, duplicate current physical number rejected; future caretaker stay preserves
+older unbilled regular terms. Baseline starts account-specific and opt-in; no named-account/month logic.
+Unreconciled previous carry excluded, confirmed carry allowed. Included water0 stays away:false across
+cloud load/recompute; WiFi0 and global zero water/WiFi survive load. Snapshots/dates/old bill labels
+survive new configuration and resave. Legacy bills do not acquire new terms. Quick-entry and full billing
+preview use computeBill. Missing-column server rejection stays red/not-saved with draft retained.
+Foreign pending outbox blocks configuration, settings lane merges latest settings, replaced queued
+editor/account switch cannot save into the next context. Legacy transfer/settlement cannot bypass new
+eligibility or create a bill for vacant/reserved/history destinations. Existing read-error, ownership,
+outbox, Notes/preferences and bill-sheet regressions pass in full suite.
+
+Worked financial examples (new arrangements, December2026, readings100 to150):
+- R01/R09:2 people x1,875 rent=3,750;50kWh x22=1,100;2x150 water=300;WiFi0;
+  unverified November carry excluded0. Total3,750+1,100+300+0=5,150.
+- R17: fixed rent10,000, electricity1,100, included water0,WiFi0. Total11,100;
+  away explicitly false. Rental due2026-12-19, reading2026-12-25, electricity payment unconfirmed.
+- R16: caretaker/free rent0,water0,WiFi0,electricity1,100. Total1,100.
+- After explicit November baseline confirmation, R01 previous bill balance5,750 carries forward;
+  next total5,150+5,750=10,900. Setup itself never changes that previous bill or any total.
+- Day31 clamps to2027-02-28 / leap2028-02-29; December following-month deadline rolls to2027-01-31.
+  UTC and America/Los_Angeles browser fixtures at2026-12-31T17:00Z both read property day2027-01-01.
+- A partial combined payment changes only the whole-bill recorded balance; new reminders/print require
+  review before marking rent/electricity paid and never assert component overdue from the combined sum.
+
+Self-review / applicable QA: passed by diff/read trace and fixture checks. Vanilla single file, no new
+infrastructure, per-row write boundary and owner checks retained; no destructive migration/restore.
+New helpers have callers; billing previews reuse computeBill; historical labels retain saved snapshots;
+global recompute excludes opted-in historical records. No new raw colors; controls reuse system tokens,
+explicit labels, native keyboard affordances and visible focus. Unknown metadata/data retained unless
+explicitly configuring this task's own versioned fields. Logs append-only; scoped files only; no secrets.
+QA.md/SELF_REVIEW.md placeholder [app] rows and unrelated animation/dark-mode checks are inapplicable.
+No independent approval is claimed by this self-check.
+
+Rendered UI verification: Playwright Chromium; widths320/360/390/768/1366/1600, print and390 at200%
+root text. Inspected management, current-tenant cards, billing R17, report schedule cells, print bill,
+rejected-save state and enlarged modal top/bottom images. Final form shots are under
+ test-results/phase1-final-visual/phase1-rendered-management-7c4de--print-fit-supported-widths-chromium/
+ (management-WIDTH.png, management-200.png, management-bottom-200.png).
+Full-suite shots under
+ test-results/phase1-rendered-management-7c4de--print-fit-supported-widths-chromium/
+ include tenants-WIDTH.png, billing-WIDTH.png, schedules-mobile.png, schedules-desktop.png,
+ bill-print.png; rejected-save.png is under
+ test-results/phase1-missing-metadata-co-9d82a--never-writes-fake-fallback-chromium/.
+All artifacts ignored by Git. Mobile schedule screenshot retains the inherited scroll position and
+shows neighboring rows; DOM assertion plus desktop/print inspection verifies the actual R17 dates.
+Fixed H4/severity2 narrow card-action overflow, H4/severity2 truncated mobile select choices and
+H4/severity2 enlarged modal-title overflow. Current forms reflow and all new inputs use16px+ type;
+new buttons and checkbox-label regions have44px minimum targets. Numeric contrast computation against
+white: foreground17.74, labels10.31, g500/borders4.83, primary5.17. Form borders use g500 instead of
+inherited low-contrast g300. Existing whole-page enlarged header overflow is outside this form check.
+Human-only / not verified: physical iOS Safari/Android Chrome, printer pagination/feel, full screen-reader
+and keyboard-modal accessibility audit, production cloud sync/schema. Existing legacy small controls
+outside the new management form were not redesigned.
+
+Intermediate failures and correction: first focused draft11 pass/1 fail because browser reload used
+the fixture's service-worker/initial seed instead of current cloud state; use loadDB cloud reload and
+block service workers for this suite. Visual drafts caught/fixed the overflows above. An intermediate
+full run80 pass/1 failed after reminder copy changed to caution 'before marking electricity paid';
+assertion was narrowed to reject actual paid/overdue claims. Final83 and subsequent rendered1 pass.
+Release remains held for fresh independent review, actual deployed-schema compatibility confirmation,
+separately authorized additive migration and human release. No live baseline counts are verified here.
+
+
+### TASK-012 independent rework — property water and effective stay display
+Prior property worked example5150/confirmed-carry10900 above was incorrect for the confirmed included-water
+rule; this entry supersedes that example. Property fixtures now set residential water0. R01/R09 two-person
+rent3750 +50kWh*22 electricity1100 +water0 +WiFi0 =4850; explicitly confirmed prior5750 gives10600.
+Historical November bills/payments remain byte-identical. Separate charged-water override regression retains
+configurable150/person coverage (total5150), without representing the actual property arrangement.
+Reviewer reproduced future Jan caretaker showing Dec Free rent/Caretaker. Added currentStay based on effective
+Manila current terms, used by occupancyLabel/isCaretaker and tenant rent label; no future stay leaks early.
+Pinned-clock regression now asserts Dec regular/10000 and Jan caretaker/free in rendered tenant card and
+helper, alongside unchanged Dec/Jan bill arithmetic. Focused3/3 passed2.6s; final exact npm test -- --workers=1:
+84 passed0 failed58.0s. Docs no drift/10decision pointers/diffcheck pass. Parent viewed final tenants390 and
+schedule desktop screenshots. No other implementation changes; fresh independent recheck requested.

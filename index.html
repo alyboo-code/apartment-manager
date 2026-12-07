@@ -102,6 +102,20 @@ input, select, textarea { width: 100%; padding: .5rem .75rem; border: 1px solid 
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p); box-shadow: 0 0 0 3px rgba(37,99,235,.1); }
 input[readonly] { background: var(--g50); color: var(--g500); cursor: not-allowed; }
 .frow { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1rem; }
+/* Phase 1 follows existing spacing/type tokens and keeps labels usable at enlarged text. */
+.management-form p { margin-bottom: 1rem; line-height: 1.5; overflow-wrap: anywhere; }
+.management-form input, .management-form select { font-size: 1rem; min-height: 2.75rem; min-width: 0; border-color: var(--g500); }
+.management-form .fcheck { min-height: 2.75rem; gap: .5rem; }
+.management-form .fcheck input { min-height: auto; }
+.management-form .fcheck label { min-height: 2.75rem; display: flex; align-items: center; }
+.management-form .fgrp { min-width: 0; overflow-wrap: anywhere; }
+.management-form .frow { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); }
+.management-form .modal-ftr { flex-wrap: wrap; }
+.management-form .modal-title { min-width: 0; overflow-wrap: anywhere; }
+.management-form .modal-close { flex-shrink: 0; min-height: 2.75rem; min-width: 2.75rem; }
+.management-form .btn, button[onclick^="openManagementModal"], button[onclick="openBaselineModal()"] { min-height: 2.75rem; white-space: normal; }
+.management-form :focus-visible { outline: 2px solid var(--pd); outline-offset: 2px; }
+@media (max-width: 480px) { .management-form .frow { grid-template-columns: minmax(0, 1fr); } }
 .fcheck { display: flex; align-items: center; gap: .5rem; }
 .fcheck input { width: auto; cursor: pointer; }
 .fcheck label { margin: 0; cursor: pointer; }
@@ -1078,7 +1092,7 @@ function billRoomLabel(bill) {
   const r = getRoom(bill.roomId);
   const number = bill.roomNumber || (r ? r.number : '—');
   const tenant = bill.tenantName || (r ? r.tenant : '—');
-  const past = !r || roomStatus(r) !== 'active' || (bill.tenantName && r.tenant !== bill.tenantName);
+  const past = !r || !isCurrentRoom(r) || (bill.tenantName && r.tenant !== bill.tenantName);
   return { number, tenant, past };
 }
 
@@ -1132,6 +1146,171 @@ function esc(s) {
 function escAttr(s) { return esc(s); }
 
 // ======================== ROOMS ========================
+// Phase 1 is opt-in. Unknown deployed rooms.data is opaque and never interpreted.
+const validPeriod = p => typeof p === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(p);
+const moneyValue = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+const dayValue = n => Number.isInteger(n) && n >= 1 && n <= 31;
+function manilaToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+function calendarDate(period, day, offset = 0) {
+  const [y, m] = period.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + offset, 1));
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(Math.min(day, last)).padStart(2, '0')}`;
+}
+function validCalendarDate(value) {
+  return typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && validPeriod(value.slice(0,7)) &&
+    dayValue(Number(value.slice(8))) && calendarDate(value.slice(0,7),Number(value.slice(8)))===value;
+}
+function validTerms(t) {
+  return t && validPeriod(t.from) && ['fixed','per-person','free'].includes(t.rentMode) &&
+    (t.stay === undefined || ['regular','transient','caretaker'].includes(t.stay)) &&
+    ['rent','water','wifi','electricity'].every(k => moneyValue(t[k])) && dayValue(t.rentalDay) &&
+    dayValue(t.readingDay) && (t.electricityDay === null || dayValue(t.electricityDay));
+}
+function managementOf(r) {
+  const m = r && r.management;
+  return m && m.version === 1 && ['occupied','vacant','reserved'].includes(m.occupancy) &&
+    ['regular','transient','caretaker'].includes(m.stay) && typeof m.away === 'boolean' &&
+    typeof m.history === 'boolean' && Array.isArray(m.terms) && m.terms.every(validTerms) &&
+    (m.depositDeadline === '' || validCalendarDate(m.depositDeadline)) ? m : null;
+}
+function arrangementOf(b) {
+  const a = b && b.arrangement;
+  return a && a.version === 1 && validTerms(a.terms) && typeof a.away === 'boolean' &&
+    ['regular','transient','caretaker'].includes(a.stay) && typeof a.carryBlocked === 'boolean' &&
+    validCalendarDate(a.rentalDue) && validCalendarDate(a.readingDate) &&
+    (a.electricityDue === null || validCalendarDate(a.electricityDue)) ? a : null;
+}
+function termsFor(r, period) {
+  const m = managementOf(r);
+  return m ? m.terms.filter(t => t.from <= period).slice().sort((a,b) => b.from.localeCompare(a.from))[0] || null : null;
+}
+function isCurrentRoom(r) {
+  const m = managementOf(r);
+  return m ? !m.history : roomStatus(r) === 'active';
+}
+function billEligible(r) {
+  const m = managementOf(r);
+  return m ? !m.history && m.occupancy === 'occupied' : roomStatus(r) === 'active';
+}
+function currentStay(r) {
+  const m = managementOf(r), t = termsFor(r, manilaToday().slice(0,7));
+  return m && t ? t.stay || m.stay : r && r.type === 'caretaker' ? 'caretaker' : 'regular';
+}
+function occupancyLabel(r) {
+  const m = managementOf(r);
+  return m ? (m.history ? 'History' : { occupied:'Occupied', vacant:'Vacant · Available', reserved:'Reserved · Not available' }[m.occupancy]) +
+    ' · ' + { regular:'Regular', transient:'Transient', caretaker:'Caretaker' }[currentStay(r)] + (m.away ? ' · Away' : '') : '';
+}
+function baselineOf() {
+  const b = db.settings.phase1Baseline;
+  return b && b.version === 1 && validPeriod(b.confirmedFrom) && Array.isArray(b.unreconciledPeriods) &&
+    b.unreconciledPeriods.every(validPeriod) ? b : null;
+}
+function phase1Snapshot(r, period, existing) {
+  // A legacy saved bill never acquires new terms by being opened or re-saved.
+  if (existing) return arrangementOf(existing);
+  const t = termsFor(r, period), m = managementOf(r);
+  if (!t || !m) return null;
+  const baseline = baselineOf(), previous = prevPer(period);
+  return { version:1, terms:{...t}, stay:t.stay || m.stay, away:m.away,
+    rentalDue:calendarDate(period,t.rentalDay), readingDate:calendarDate(period,t.readingDay),
+    electricityDue:t.electricityDay === null ? null : calendarDate(period,t.electricityDay,1),
+    carryBlocked:!baseline || previous < baseline.confirmedFrom || baseline.unreconciledPeriods.includes(previous) };
+}
+function billingCaretaker(r, period) {
+  const a=phase1Snapshot(r,period,getBill(r.id,period));
+  return a ? a.stay==='caretaker' : r.type==='caretaker';
+}
+function arrangementNotice(b) {
+  const a = arrangementOf(b);
+  if (!a) return '';
+  return `Rental schedule: ${a.rentalDue}. Reading: ${a.readingDate}. Electricity deadline: ${a.electricityDue || 'Not confirmed'}. ` +
+    (a.carryBlocked ? 'Needs review: previous balance left out until checked. ' : '') +
+    'Needs review: confirm payments before marking rent or electricity paid.';
+}
+
+function openBaselineModal() {
+  const b = baselineOf();
+  openModal(`<div class="management-form"><div class="modal-hdr"><span class="modal-title">Confirm starting balances</span><button class="modal-close" aria-label="Close" onclick="closeModal()">✕</button></div>
+    <p>Only confirm months you have reconciled. This controls future carry for new arrangements; existing bills stay as recorded.</p>
+    <div class="fgrp"><label for="baseline-from">Confirmed from (month)</label><input id="baseline-from" type="month" value="${b ? b.confirmedFrom : ''}"></div>
+    <div class="fgrp"><label for="baseline-unreconciled">Unreconciled months (comma separated, YYYY-MM)</label><input id="baseline-unreconciled" value="${b ? escAttr(b.unreconciledPeriods.join(', ')) : ''}" placeholder="2026-11"></div>
+    <p id="management-save-status" role="status"></p><div class="modal-ftr"><button class="btn btn-sec" onclick="closeModal()">Cancel</button><button class="btn btn-p" id="management-save" onclick="saveBaseline()">Save starting balances</button></div></div>`);
+}
+async function saveBaseline() {
+  const from = document.getElementById('baseline-from').value;
+  const periods = document.getElementById('baseline-unreconciled').value.split(',').map(s=>s.trim()).filter(Boolean);
+  if (!validPeriod(from) || !periods.every(validPeriod)) { document.getElementById('management-save-status').textContent = 'Enter valid months as YYYY-MM.'; return; }
+  await saveManagementDraft('settings', {...db.settings, phase1Baseline:{version:1,confirmedFrom:from,unreconciledPeriods:[...new Set(periods)]}});
+}
+function openManagementModal(id) {
+  const r = getRoom(id); if (!r) return;
+  const m = managementOf(r), t = m && m.terms.slice().sort((a,b)=>b.from.localeCompare(a.from))[0];
+  const select = (name, label, values, value) => `<div class="fgrp"><label for="mg-${name}">${label}</label><select id="mg-${name}">${values.map(([k,v])=>`<option value="${k}" ${k===value?'selected':''}>${v}</option>`).join('')}</select></div>`;
+  const input = (name,label,type,value,extra='') => `<div class="fgrp"><label for="mg-${name}">${label}</label><input id="mg-${name}" type="${type}" value="${escAttr(value)}" ${extra}></div>`;
+  openModal(`<div class="management-form"><div class="modal-hdr"><span class="modal-title">Room ${esc(r.number)} · Manage arrangement</span><button class="modal-close" aria-label="Close" onclick="closeModal()">✕</button></div>
+    <p>Enter confirmed arrangements. Saving creates no bill or payment. History retains this exact record and its bills.</p>
+    <div class="frow">${select('occupancy','Occupancy',[['occupied','Occupied'],['vacant','Vacant · Available'],['reserved','Reserved · Not available']],m ? m.occupancy : roomStatus(r)==='active'?'occupied':'vacant')}${select('stay','Stay type',[['regular','Regular'],['transient','Transient'],['caretaker','Caretaker']],m ? m.stay : (r.type==='caretaker'?'caretaker':'regular'))}</div>
+    <div class="fcheck"><input id="mg-history" type="checkbox" ${(m ? m.history : roomStatus(r)==='moved-out')?'checked':''}><label for="mg-history">History record (no longer current)</label></div>
+    <div class="fcheck"><input id="mg-away" type="checkbox" ${m && m.away?'checked':''}><label for="mg-away">Away (separate from included or free water)</label></div>
+    ${input('from','Effective from (required; future bills only)','month','')}
+    <div class="frow">${select('rentMode','Rental arrangement',[['fixed','Fixed monthly rent'],['per-person','Per person'],['free','Free rent']],t?t.rentMode:'fixed')}${input('rent','Rent amount / per-person rate (₱)','number',t?t.rent:r.rent,'min="0" step="0.01"')}</div>
+    <div class="frow">${input('water','Water per person (₱; 0 = included/free)','number',t?t.water:db.settings.water,'min="0" step="0.01"')}${input('wifi','WiFi monthly amount (₱; 0 is valid)','number',t?t.wifi:(r.wifi?db.settings.wifi:0),'min="0" step="0.01"')}</div>
+    ${input('electricity','Electricity rate (₱/kWh)','number',t?t.electricity:db.settings.electricity,'min="0" step="0.01"')}
+    <div class="frow">${input('rentalDay','Rental due day (billing month)','number',t?t.rentalDay:'','min="1" max="31"')}${input('readingDay','Electricity reading day (billing month)','number',t?t.readingDay:'','min="1" max="31"')}</div>
+    ${input('electricityDay','Electricity payment day (following month; blank = unconfirmed)','number',t && t.electricityDay!==null?t.electricityDay:'','min="1" max="31"')}
+    ${input('deposit','Deposit reminder deadline (no payment inferred)','date',m?m.depositDeadline:'')}
+    <p>Asia/Manila calendar. Days beyond month end use its last day. Unallocated combined payments require review.</p>
+    <p id="management-save-status" role="status"></p><div class="modal-ftr"><button class="btn btn-sec" onclick="closeModal()">Cancel</button><button class="btn btn-p" id="management-save" onclick="submitManagement('${id}')">Save arrangement</button></div></div>`);
+}
+async function submitManagement(id) {
+  const r = getRoom(id), old = managementOf(r); if (!r) return;
+  const val = key => document.getElementById('mg-'+key).value;
+  const t = {from:val('from'),rentMode:val('rentMode'),stay:val('stay')};
+  for (const k of ['rent','water','wifi','electricity','rentalDay','readingDay']) t[k] = val(k)==='' ? NaN : Number(val(k));
+  t.electricityDay = val('electricityDay')===''?null:Number(val('electricityDay'));
+  const m = {...(old||{}),version:1,occupancy:val('occupancy'),stay:val('stay'),history:document.getElementById('mg-history').checked,
+    away:document.getElementById('mg-away').checked,depositDeadline:val('deposit'),terms:[...(old?old.terms.map(x=>({...x,stay:x.stay||old.stay})):[]),t]};
+  const status = document.getElementById('management-save-status');
+  if (!validTerms(t) || t.from < manilaToday().slice(0,7) || db.bills.some(b=>b.roomId===id && b.period>=t.from) ||
+      (old && old.terms.some(x=>x.from>=t.from))) { status.textContent='Enter all amounts/days and a prospective month after existing bills and arrangements.'; return; }
+  if (!m.history && db.rooms.some(x=>x.id!==id && String(x.number).trim().toUpperCase()===String(r.number).trim().toUpperCase() && isCurrentRoom(x))) {
+    status.textContent='Another current record uses this room number. Mark its old tenancy as History first.'; return;
+  }
+  await saveManagementDraft('rooms',{...r,management:m});
+}
+async function saveManagementDraft(table, draft) {
+  const owner = _session && _session.user.id, status = document.getElementById('management-save-status'), button = document.getElementById('management-save');
+  if (!owner || button.disabled) return;
+  // Do not bypass earlier queued rows: stale snapshots must drain first, in this account only.
+  const pending = loadOutbox();
+  if (pending.length) { status.textContent='Not saved. Resolve pending sync before retrying this arrangement.'; return; }
+  button.disabled=true; status.textContent='Saving…';
+  let accepted;
+  if (table==='settings') {
+    await queueBillSheetSettingsWrite(owner,async()=>{
+      while (_flushing && _session && _session.user.id===owner) await new Promise(resolve=>setTimeout(resolve,25));
+      if (!_session || _session.user.id!==owner || !status.isConnected || !document.getElementById('overlay').classList.contains('open') || loadOutbox().length) return;
+      // Notes/preferences may have completed while this starting balance waited.
+      draft={...db.settings,phase1Baseline:draft.phase1Baseline};
+      accepted=await persistUpsert('settings',draft);
+      if (accepted && _session && _session.user.id===owner) db.settings=draft;
+    });
+  } else accepted = await persistUpsert(table,draft);
+  if (!_session || _session.user.id!==owner) return;
+  if (accepted) {
+    if (table==='settings') db.settings=draft;
+    else { const i=db.rooms.findIndex(r=>r.id===draft.id); if(i>=0) db.rooms[i]=draft; }
+  }
+  if (!status.isConnected || !document.getElementById('overlay').classList.contains('open')) return;
+  button.disabled=false;
+  if (!accepted) { status.textContent='Not saved to cloud. Your change is queued if local storage is available. Keep this page open, resolve sync, then retry.'; return; }
+  status.textContent='Saved to cloud.'; renderRooms(); renderTenants(); renderDashboard();
+}
+
 function saveRoom(data, id = null) {
   let row;
   if (id) {
@@ -1172,6 +1351,7 @@ function roomStatus(r) {
   return r.active !== false ? 'active' : 'inactive';
 }
 function statusBadge(r) {
+  if (managementOf(r)) return `<span class="badge b-gray">${esc(occupancyLabel(r))}</span>`;
   const s = roomStatus(r);
   if (s === 'active')    return '<span class="badge b-paid">Active</span>';
   if (s === 'moved-out') return '<span class="badge b-moved">Moved Out</span>';
@@ -1198,16 +1378,41 @@ function elecRateFor(period) {
 function computeBill(roomId, period, prevR, currR, persons, wifiOverride, away) {
   const room = getRoom(roomId);
   if (!room) return null;
+  const saved = getBill(roomId, period);
+  if (!saved && !billEligible(room)) return null;
   const s = db.settings;
-  const caretaker   = isCaretaker(room);
+  const caretaker   = billingCaretaker(room,period);
   const existing    = getBill(roomId, period);
+  const snapshot = phase1Snapshot(room, period, existing);
+  if (existing && managementOf(room) && !snapshot) return {...existing};
+  if (snapshot) {
+    const a = {...snapshot, terms:{...snapshot.terms}}, t = a.terms;
+    // Explicit away is never inferred from a zero/included charge.
+    a.away = away === undefined ? a.away : !!away;
+    const count = +persons || 1, free = a.stay === 'caretaker';
+    const kWh = Math.max(0,(+currR||0)-(+prevR||0));
+    const rent = free || t.rentMode==='free' ? 0 : t.rent * (t.rentMode==='per-person'?count:1);
+    const electricity = Math.round(kWh*t.electricity);
+    const water = free || a.away ? 0 : Math.round(count*t.water);
+    const wifi = free || a.away || wifiOverride===false ? 0 : t.wifi;
+    const previous = getBill(roomId,prevPer(period));
+    const prevBalance = existing ? (+existing.prevBalance||0) : a.carryBlocked ? 0 : previous ? +previous.balance||0 : 0;
+    const carryIn = existing ? +existing.carryIn||0 : 0;
+    const extras = existing && Array.isArray(existing.extras)?existing.extras:[];
+    const totalDue = rent+electricity+water+wifi+prevBalance+carryIn+extras.reduce((n,e)=>n+(+e.amount||0),0);
+    const paidAmount=existing?+existing.paidAmount||0:0, balance=totalDue-paidAmount;
+    return {roomId,period,rent,prevReading:+prevR||0,currReading:+currR||0,kWh,electricity,persons:count,water,wifi,
+      prevBalance,carryIn,extras,totalDue,paidAmount,balance,status:balance<=0?'paid':paidAmount>0?'partial':'unpaid',arrangement:a};
+  }
+  // Existing legacy bill amounts never acquire newly configured room terms.
+  const legacyRent = existing ? +existing.rent||0 : +room.rent||0;
   // "Away" = tenant gone this month → no water/WiFi. Signalled by water=0 on a
   // regular room (no other case does that), so no extra DB column is needed.
   // Falls back to the saved state when not explicitly passed (quick-entry re-save).
   const awayFlag    = (away !== undefined) ? !!away : (!!existing && !caretaker && (+existing.water === 0));
   const kWh = Math.max(0, (+currR || 0) - (+prevR || 0));
   const electricity = Math.round(kWh * elecRateFor(period));
-  const rent  = caretaker ? 0 : (+room.rent || 0);
+  const rent  = caretaker ? 0 : legacyRent;
   const water = (caretaker || awayFlag) ? 0 : Math.round((+persons || 1) * s.water);
   const wifi  = (caretaker || awayFlag) ? 0 : (wifiOverride !== undefined ? (wifiOverride ? s.wifi : 0) : (room.wifi ? s.wifi : 0));
   const prevBill    = getBill(roomId, prevPer(period));
@@ -1222,9 +1427,11 @@ function computeBill(roomId, period, prevR, currR, persons, wifiOverride, away) 
 }
 
 function saveBill(billData) {
+  if (!billData) return;
   const existing = getBill(billData.roomId, billData.period);
   const room = getRoom(billData.roomId);
-  const snap = room ? { tenantName: room.tenant, roomNumber: room.number } : {};
+  const snap = room ? { tenantName: existing && existing.tenantName || room.tenant,
+    roomNumber: existing && existing.roomNumber || room.number } : {};
   let row;
   if (existing) {
     Object.assign(existing, billData, snap);
@@ -1233,7 +1440,7 @@ function saveBill(billData) {
     row = { id: uid(), ...billData, ...snap, createdAt: Date.now() };
     db.bills.push(row);
   }
-  persistUpsert('bills', row);
+  return persistUpsert('bills', row);
 }
 
 function recalcBill(billId) {
@@ -1377,6 +1584,9 @@ function billDueDate(period) {
 
 // Returns formatted due-date info for a bill: date label, days late, and a colored badge
 function dueDateInfo(bill) {
+  const a = arrangementOf(bill);
+  if (a) return { due:new Date(a.rentalDue+'T00:00:00Z'), daysLate:0, dateLabel:a.rentalDue,
+    badge:`<span>${esc(arrangementNotice(bill))}</span>` };
   const due = billDueDate(bill.period);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -1401,7 +1611,7 @@ function getOverdueBills(minDays = 7) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return db.bills
-    .filter(b => b.balance > 0)
+    .filter(b => b.balance > 0 && !arrangementOf(b))
     .map(b => {
       const due = billDueDate(b.period);
       const daysLate = Math.floor((today - due) / 86400000);
@@ -1453,6 +1663,7 @@ function renderOverdueAlerts() {
 
 function buildReminderMsg(bill) {
   const who = billRoomLabel(bill);
+  if (arrangementOf(bill)) return `Hi ${(who.tenant||'').split(' ')[0]}, your ${perLabel(bill.period)} recorded bill balance for Room ${who.number} is ${fmt(bill.balance)}. ${arrangementNotice(bill)} Please confirm the payment details with us. Thank you!`;
   const dd = dueDateInfo(bill);
   const firstName = (who.tenant || '').split(' ')[0];
   return `Hi ${firstName}, gentle reminder from ${db.settings.name}: your ${perLabel(bill.period)} bill of ${fmt(bill.balance)} for Room ${who.number} was due last ${dd.dateLabel}. Kindly settle at your earliest convenience. You may pay via Cash, GCash, Maya, or Bank Transfer. Thank you!`;
@@ -1464,6 +1675,9 @@ function renderNotices() {
   if (!el) return;
   const notices = [];
   const today = new Date();
+  db.rooms.filter(r=>billEligible(r) && managementOf(r) && managementOf(r).depositDeadline).forEach(r=>{
+    notices.push(`<div class="card">Room ${esc(r.number)} · Deposit reminder: ${esc(managementOf(r).depositDeadline)}. Payment needs confirmation; this reminder creates no charge.</div>`);
+  });
 
   // Open maintenance issues
   const openIssues = db.maintenance.filter(m => m.status !== 'done');
@@ -1479,7 +1693,7 @@ function renderNotices() {
     const p = `${y}-${String(m + 1).padStart(2, '0')}`;
     const monthEnd = new Date(y, m + 1, 0);
     const missing = db.rooms.filter(r => {
-      if (roomStatus(r) !== 'active') return false;
+      if (!billEligible(r)) return false;
       if (r.moveIn && new Date(r.moveIn + 'T00:00:00') > monthEnd) return false;
       return !getBill(r.id, p);
     });
@@ -1561,20 +1775,20 @@ function renderDashboard() {
     <div class="stat stat-red"><div class="stat-val">${fmt(totalBal)}</div><div class="stat-label">Outstanding Balance</div></div>
     <div class="stat stat-orange"><div class="stat-val">${fmt(totalExp)}</div><div class="stat-label">Total Expenses</div></div>
     <div class="stat ${net >= 0 ? 'stat-green' : 'stat-red'}"><div class="stat-val">${fmt(net)}</div><div class="stat-label">Net Income</div></div>
-    <div class="stat stat-blue"><div class="stat-val">${bills.length}/${db.rooms.filter(r => roomStatus(r) === 'active').length}</div><div class="stat-label">Bills Generated</div></div>
+    <div class="stat stat-blue"><div class="stat-val">${bills.length}/${db.rooms.filter(r => billEligible(r)).length}</div><div class="stat-label">Bills Generated</div></div>
   `;
 
   const tbody = document.getElementById('dash-rooms');
   // Active rooms always show; moved-out/inactive rooms still show for months
   // where they have a saved bill, so past tenants' records remain visible.
-  const rooms = db.rooms.filter(r => roomStatus(r) === 'active' || getBill(r.id, p));
+  const rooms = db.rooms.filter(r => billEligible(r) || getBill(r.id, p));
   if (!rooms.length) {
     tbody.innerHTML = `<tr><td colspan="7"><div class="empty"><div class="empty-icon">🏠</div><p>No rooms yet. Add rooms first.</p></div></td></tr>`;
     return;
   }
   tbody.innerHTML = rooms.map(r => {
     const b = getBill(r.id, p);
-    const isPast = roomStatus(r) !== 'active';
+    const isPast = !isCurrentRoom(r);
     if (!b) return `<tr><td>${esc(r.number)}</td><td>${esc(r.tenant)}</td><td colspan="4" style="color:var(--g500)">No bill generated</td><td><button class="btn btn-p btn-sm" onclick="goGenerateBill('${r.id}')">Generate</button></td></tr>`;
     const who = billRoomLabel(b);
     return `<tr>
@@ -1634,6 +1848,7 @@ function renderRooms() {
       <td>${r.wifi ? '<span class="badge b-blue">Yes ₱300</span>' : '<span class="badge b-gray">No</span>'}</td>
       <td>${statusBadge(r)}</td>
       <td style="white-space:nowrap">
+        <button class="btn btn-out btn-sm" onclick="openManagementModal('${r.id}')">Manage arrangement</button>
         <button class="btn btn-sec btn-sm" onclick="openRoomModal('${r.id}')">Edit</button>
         ${roomOutstanding(r.id) > 0 ? `<button class="btn btn-out btn-sm" onclick="openTransferModal('${r.id}')" title="Move this room's unpaid balance to another room (tenant changed rooms)">⇄ Transfer</button>` : ''}
         ${roomStatus(r) === 'active' ? `<button class="btn btn-out btn-sm" onclick="openSettlementModal('${r.id}')" title="Compute deposit refund and mark moved out">📤 Settle</button>` : ''}
@@ -1647,9 +1862,9 @@ function renderRooms() {
 // ======================== TENANTS RENDER ========================
 function renderTenants() {
   const container = document.getElementById('tenants-content');
-  const active   = db.rooms.filter(r => roomStatus(r) === 'active');
-  const inactive = db.rooms.filter(r => roomStatus(r) === 'inactive');
-  const movedOut = db.rooms.filter(r => roomStatus(r) === 'moved-out');
+  const active   = db.rooms.filter(r => isCurrentRoom(r) && (!managementOf(r) || managementOf(r).occupancy==='occupied'));
+  const inactive = db.rooms.filter(r => managementOf(r) ? isCurrentRoom(r) && managementOf(r).occupancy!=='occupied' : roomStatus(r) === 'inactive');
+  const movedOut = db.rooms.filter(r => managementOf(r) ? managementOf(r).history : roomStatus(r) === 'moved-out');
 
   if (!db.rooms.length) {
     container.innerHTML = `<div class="card"><div class="empty"><div class="empty-icon">👤</div><p>No tenants yet. Add rooms first.</p></div></div>`;
@@ -1658,27 +1873,30 @@ function renderTenants() {
 
   function card(r) {
     const totalDeposit = (+r.deposit || 0) + (+r.advance || 0);
+    const currentTerms = isCurrentRoom(r) ? termsFor(r,manilaToday().slice(0,7)) : null;
+    const rentLabel = currentTerms ? currentTerms.rentMode==='free' || currentStay(r)==='caretaker' ? 'Free rent' : fmt(currentTerms.rent)+(currentTerms.rentMode==='per-person'?' / person / month':' / month') : fmt(r.rent)+'/mo';
     const moveInFmt  = r.moveIn  ? new Date(r.moveIn  + 'T00:00:00').toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
     const moveOutFmt = r.moveOut ? new Date(r.moveOut + 'T00:00:00').toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
     const depositDateFmt = r.depositDate ? new Date(r.depositDate + 'T00:00:00').toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
-    const isMoved = roomStatus(r) === 'moved-out';
+    const isMoved = !isCurrentRoom(r);
 
     return `
     <div class="card" style="border-left:4px solid ${isMoved ? '#7e22ce' : 'var(--p)'}">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem">
         <div>
           <div style="font-size:1.125rem;font-weight:700">${esc(r.tenant)}</div>
-          <div style="color:var(--g500);font-size:.875rem">Room ${esc(r.number)} &nbsp;·&nbsp; ${r.persons} person${r.persons > 1 ? 's' : ''} &nbsp;·&nbsp; ${fmt(r.rent)}/mo</div>
+          <div style="color:var(--g500);font-size:.875rem">Room ${esc(r.number)} &nbsp;·&nbsp; ${r.persons} person${r.persons > 1 ? 's' : ''} &nbsp;·&nbsp; ${rentLabel}</div>
         </div>
-        <div style="display:flex;gap:.5rem;align-items:center">
+        <div class="tenant-actions" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;max-width:100%">
           ${statusBadge(r)}
+          <button class="btn btn-out btn-sm" onclick="openManagementModal('${r.id}')">Manage arrangement</button>
           <button class="btn btn-out btn-sm" onclick="printStatement('${r.id}')">📄 Statement</button>
           ${(() => { const cnt = db.maintenance.filter(m => m.roomId === r.id).length; return cnt ? `<span class="badge b-gray" title="Repair history">🔧 ${cnt} repair${cnt > 1 ? 's' : ''}</span>` : ''; })()}
           <button class="btn btn-sec btn-sm" onclick="openRoomModal('${r.id}')">✏ Edit</button>
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:1rem">
 
         <!-- Contact -->
         <div style="background:var(--g50);border-radius:var(--r);padding:.875rem;border:1px solid var(--g200)">
@@ -1698,7 +1916,8 @@ function renderTenants() {
             ${isMoved ? `<div><span style="color:#7e22ce">Move-out:</span> <strong>${moveOutFmt}</strong></div>` : ''}
             <div><span style="color:var(--g500)">Security Deposit:</span> <strong>${r.deposit ? fmt(r.deposit) : '—'}</strong></div>
             <div><span style="color:var(--g500)">Advance Rent:</span> <strong>${r.advance ? fmt(r.advance) : '—'}</strong></div>
-            ${totalDeposit > 0 ? `<div><span style="color:var(--g500)">Total Paid:</span> <strong style="color:var(--ok)">${fmt(totalDeposit)}</strong></div>` : ''}
+            ${totalDeposit > 0 ? `<div><span style="color:var(--g500)">Configured deposit &amp; advance:</span> <strong>${fmt(totalDeposit)}</strong></div>` : ''}
+            ${managementOf(r) && managementOf(r).depositDeadline ? `<div>Deposit reminder: <strong>${esc(managementOf(r).depositDeadline)}</strong> · payment needs confirmation</div>` : ''}
             ${r.depositDate ? `<div><span style="color:var(--g500)">Date Paid:</span> ${depositDateFmt}</div>` : ''}
             ${r.depositNotes ? `<div style="color:var(--g500);font-size:.8125rem">${esc(r.depositNotes)}</div>` : ''}
           </div>
@@ -1722,17 +1941,17 @@ function renderTenants() {
   const grpLabel = (text, count, color = 'var(--g500)') =>
     `<div style="font-size:.8125rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:${color};margin:1.25rem 0 .75rem">${text} (${count})</div>`;
 
-  let html = '';
+  let html = '<div class="card"><p>Current occupancy and retained tenant history are separate. Arrangements create no bills or receipts.</p><button class="btn btn-out" onclick="openBaselineModal()">Confirm starting balances</button></div>';
   if (active.length) {
-    html += grpLabel('Active Tenants', active.length, 'var(--ok)');
+    html += grpLabel('Current tenants', active.length, 'var(--g700)');
     html += active.map(card).join('');
   }
   if (inactive.length) {
-    html += grpLabel('Inactive', inactive.length);
+    html += grpLabel('Vacant, reserved & inactive', inactive.length);
     html += inactive.map(card).join('');
   }
   if (movedOut.length) {
-    html += grpLabel('Moved Out', movedOut.length, '#7e22ce');
+    html += grpLabel('Tenant history · Moved out', movedOut.length, 'var(--g700)');
     html += movedOut.map(card).join('');
   }
   container.innerHTML = html;
@@ -1743,7 +1962,7 @@ function renderBilling() {
   const p = getPer('bill-m', 'bill-y');
   // Active rooms always show; moved-out or inactive rooms still show for
   // months where they have a saved bill, so past records are never hidden.
-  const rooms = db.rooms.filter(r => roomStatus(r) === 'active' || getBill(r.id, p))
+  const rooms = db.rooms.filter(r => billEligible(r) || getBill(r.id, p))
     .sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }));
   const content = document.getElementById('billing-content');
 
@@ -1762,10 +1981,13 @@ function renderBilling() {
     const prevMissing = !prevFromBill && prevBill; // prevBill exists but had 0 currReading = was saved blank
     const currReading = existing && existing.currReading > 0 ? existing.currReading : '';
     const persons = existing ? existing.persons : r.persons;
-    const awayCheck = existing ? (!isCaretaker(r) && +existing.water === 0) : false;
-    const wifiCheck = existing ? (existing.wifi > 0) : r.wifi;
+    const snap = phase1Snapshot(r,p,existing);
+    const caretaker = billingCaretaker(r,p);
+    const preview = computeBill(r.id,p,prevReading,currReading,persons,undefined,undefined);
+    const awayCheck = snap ? snap.away : existing ? (!caretaker && +existing.water === 0) : false;
+    const wifiCheck = snap ? snap.terms.wifi > 0 : existing ? (existing.wifi > 0) : r.wifi;
     const kWh = existing ? existing.kWh : 0;
-    const prevBal = prevBill ? prevBill.balance : 0;
+    const prevBal = preview ? preview.prevBalance : prevBill ? prevBill.balance : 0;
     const carryIn = existing ? (+existing.carryIn || 0) : 0;
     const extras = existing && Array.isArray(existing.extras) ? existing.extras : [];
 
@@ -1775,10 +1997,10 @@ function renderBilling() {
         <div>
           <strong>Room ${existing ? billRoomLabel(existing).number : r.number}</strong> &nbsp;
           <span style="color:var(--g500)">${existing ? billRoomLabel(existing).tenant : r.tenant}</span>
-          ${roomStatus(r) !== 'active' ? '<span class="badge b-moved" style="margin-left:.5rem">Moved Out</span>' : ''}
-          ${isCaretaker(r) ? '<span class="badge b-caretaker" style="margin-left:.5rem">⚙ Caretaker</span>' : ''}
+          ${managementOf(r) ? statusBadge(r) : roomStatus(r) !== 'active' ? '<span class="badge b-moved" style="margin-left:.5rem">Moved Out</span>' : ''}
+          ${caretaker ? '<span class="badge b-caretaker" style="margin-left:.5rem">⚙ Caretaker</span>' : ''}
           ${existing ? `<span class="badge b-${existing.status}" style="margin-left:.5rem">${existing.status}</span>` : '<span class="badge b-gray" style="margin-left:.5rem">Not Generated</span>'}
-          ${existing ? `<div style="font-size:.8125rem;margin-top:.25rem">${dueDateInfo(existing).badge}</div>` : ''}
+          ${existing ? `<div style="font-size:.8125rem;margin-top:.25rem">${dueDateInfo(existing).badge}</div>` : snap ? `<p>${esc(arrangementNotice(preview))}</p>` : ''}
         </div>
         <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
           ${existing ? `<button class="btn btn-out btn-sm" onclick="printBill('${existing.id}')">🖨 Print Bill</button>` : ''}
@@ -1790,7 +2012,7 @@ function renderBilling() {
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem">
         <!-- Electricity -->
         <div style="background:var(--g50);border-radius:var(--r);padding:1rem;border:1px solid var(--g200)">
-          <div style="font-weight:600;margin-bottom:.75rem;font-size:.875rem">⚡ Electricity (₱${elecRateFor(p)}/kWh)</div>
+          <div style="font-weight:600;margin-bottom:.75rem;font-size:.875rem">⚡ Electricity (₱${snap ? snap.terms.electricity : elecRateFor(p)}/kWh)</div>
           <div class="fgrp">
             <label>Previous Reading</label>
             <input type="number" class="bi-lg" id="prev-${r.id}" value="${prevReading}" placeholder="Enter reading" oninput="updateBillRow('${r.id}')" style="width:100%">
@@ -1808,26 +2030,26 @@ function renderBilling() {
           </div>
         </div>
         <!-- Water & WiFi — hidden for caretaker -->
-        ${isCaretaker(r) ? `
+        ${caretaker ? `
         <div style="background:#e0f2fe;border-radius:var(--r);padding:1rem;border:1px solid #bae6fd;display:flex;align-items:center;gap:.5rem;font-size:.875rem;color:#0369a1">
           <span style="font-size:1.25rem">⚙</span>
           <span><strong>Caretaker room</strong> — electricity only. No rent, water, or WiFi charges.</span>
         </div>` : `
         <div style="background:var(--g50);border-radius:var(--r);padding:1rem;border:1px solid var(--g200)">
-          <div style="font-weight:600;margin-bottom:.75rem;font-size:.875rem">💧 Water (₱${db.settings.water}/person) &amp; 📶 WiFi</div>
+          <div style="font-weight:600;margin-bottom:.75rem;font-size:.875rem">💧 Water (₱${snap ? snap.terms.water : db.settings.water}/person) &amp; 📶 WiFi</div>
           <div class="fgrp">
             <label>No. of Persons</label>
             <input type="number" id="persons-${r.id}" value="${persons}" min="1" oninput="updateBillRow('${r.id}')" style="width:100%">
           </div>
           <div style="display:flex;justify-content:space-between;font-size:.875rem;margin-bottom:.75rem">
-            <span>Water Amount: <strong id="water-amt-${r.id}">${fmt(existing ? existing.water : +persons * db.settings.water)}</strong></span>
+            <span>Water Amount: <strong id="water-amt-${r.id}">${fmt(existing ? existing.water : preview.water)}</strong></span>
           </div>
           <div class="fcheck">
             <input type="checkbox" id="wifi-${r.id}" ${wifiCheck ? 'checked' : ''} onchange="updateBillRow('${r.id}')">
-            <label for="wifi-${r.id}">WiFi Availed — ₱${db.settings.wifi}</label>
+            <label for="wifi-${r.id}">WiFi Availed — ₱${snap ? snap.terms.wifi : db.settings.wifi}</label>
           </div>
           <div style="font-size:.875rem;margin-top:.5rem">
-            WiFi Amount: <strong id="wifi-amt-${r.id}">${fmt(wifiCheck ? db.settings.wifi : 0)}</strong>
+            WiFi Amount: <strong id="wifi-amt-${r.id}">${fmt(existing ? existing.wifi : preview.wifi)}</strong>
           </div>
           <div class="fcheck" style="margin-top:.625rem;padding-top:.5rem;border-top:1px dashed var(--g200)">
             <input type="checkbox" id="away-${r.id}" ${awayCheck ? 'checked' : ''} onchange="updateBillRow('${r.id}')">
@@ -1838,17 +2060,17 @@ function renderBilling() {
         <div style="background:#eff6ff;border-radius:var(--r);padding:1rem;border:1px solid #bfdbfe">
           <div style="font-weight:600;margin-bottom:.75rem;font-size:.875rem">🧾 Bill Summary</div>
           <table style="width:100%;font-size:.875rem">
-            ${isCaretaker(r) ? '' : `<tr><td>Rent</td><td style="text-align:right">${fmt(r.rent)}</td></tr>`}
+            ${caretaker ? '' : `<tr><td>Rent</td><td style="text-align:right">${fmt(existing ? existing.rent : preview.rent)}</td></tr>`}
             <tr><td>Electricity</td><td style="text-align:right" id="s-elec-${r.id}">${fmt(existing ? existing.electricity : 0)}</td></tr>
-            ${isCaretaker(r) ? '' : `
-            <tr><td>Water</td><td style="text-align:right" id="s-water-${r.id}">${fmt(existing ? existing.water : +persons * db.settings.water)}</td></tr>
-            <tr><td>WiFi</td><td style="text-align:right" id="s-wifi-${r.id}">${fmt(wifiCheck ? db.settings.wifi : 0)}</td></tr>`}
+            ${caretaker ? '' : `
+            <tr><td>Water</td><td style="text-align:right" id="s-water-${r.id}">${fmt(existing ? existing.water : preview.water)}</td></tr>
+            <tr><td>WiFi</td><td style="text-align:right" id="s-wifi-${r.id}">${fmt(existing ? existing.wifi : preview.wifi)}</td></tr>`}
             <tr><td>Previous Balance</td><td style="text-align:right" style="color:var(--err)">${fmt(prevBal)}</td></tr>
             ${carryIn > 0 ? `<tr><td style="color:#7e22ce">↳ Transferred Balance</td><td style="text-align:right;color:#7e22ce">${fmt(carryIn)}</td></tr>` : ''}
             ${extras.map(e => `<tr><td style="color:var(--warn)">➕ ${esc(e.label)}</td><td style="text-align:right;color:var(--warn)">${fmt(e.amount)}</td></tr>`).join('')}
             <tr style="font-weight:700;border-top:2px solid #93c5fd">
               <td style="padding-top:.375rem">TOTAL DUE</td>
-              <td style="text-align:right;color:var(--p);font-size:1rem;padding-top:.375rem" id="s-total-${r.id}">${fmt(existing ? existing.totalDue : ((isCaretaker(r) ? 0 : +r.rent + +persons * db.settings.water + (wifiCheck ? db.settings.wifi : 0)) + prevBal + carryIn))}</td>
+              <td style="text-align:right;color:var(--p);font-size:1rem;padding-top:.375rem" id="s-total-${r.id}">${fmt(existing ? existing.totalDue : preview.totalDue)}</td>
             </tr>
           </table>
           <button class="btn btn-p btn-sm" style="width:100%;margin-top:.75rem;justify-content:center" onclick="saveSingleBill('${r.id}')">
@@ -1881,7 +2103,7 @@ function renderBilling() {
 
 function updateBillRow(roomId) {
   const room = getRoom(roomId);
-  const caretaker = isCaretaker(room);
+  const caretaker = billingCaretaker(room,getPer('bill-m','bill-y'));
   const prev = +document.getElementById('prev-' + roomId).value || 0;
   const curr = +document.getElementById('curr-' + roomId).value || 0;
   const persons = caretaker ? 1 : (+document.getElementById('persons-' + roomId).value || 1);
@@ -1899,15 +2121,9 @@ function updateBillRow(roomId) {
       warnEl.textContent = '';
     }
   }
-  const electricity = Math.round(kWh * elecRateFor(getPer('bill-m', 'bill-y')));
-  const water = (caretaker || away) ? 0 : Math.round(persons * db.settings.water);
-  const wifiAmt = (caretaker || away) ? 0 : (wifi ? db.settings.wifi : 0);
-  const prevBill = getBill(roomId, prevPer(getPer('bill-m', 'bill-y')));
-  const prevBal = prevBill ? prevBill.balance : 0;
-  const existB = getBill(roomId, getPer('bill-m', 'bill-y'));
-  const carryIn = existB ? (+existB.carryIn || 0) : 0;
-  const extrasTotal = existB && Array.isArray(existB.extras) ? existB.extras.reduce((s, e) => s + (+e.amount || 0), 0) : 0;
-  const total = (caretaker ? 0 : +room.rent) + electricity + water + wifiAmt + prevBal + carryIn + extrasTotal;
+  const calc = computeBill(roomId,getPer('bill-m','bill-y'),prev,curr,persons,wifi,away);
+  if (!calc) return;
+  const {electricity,water,wifi:wifiAmt,totalDue:total} = calc;
 
   document.getElementById('kwh-' + roomId).textContent = fmtKwh(kWh);
   document.getElementById('elec-amt-' + roomId).textContent = fmt(electricity);
@@ -1921,9 +2137,9 @@ function updateBillRow(roomId) {
   document.getElementById('s-total-' + roomId).textContent = fmt(total);
 }
 
-function saveSingleBill(roomId) {
+async function saveSingleBill(roomId) {
   const p = getPer('bill-m', 'bill-y');
-  const caretaker = isCaretaker(getRoom(roomId));
+  const caretaker = billingCaretaker(getRoom(roomId),p);
   const prev = +document.getElementById('prev-' + roomId).value || 0;
   const curr = +document.getElementById('curr-' + roomId).value;
   if (!curr && curr !== 0) { toast('Enter the current meter reading first', 't-err'); return; }
@@ -1932,29 +2148,33 @@ function saveSingleBill(roomId) {
   const away = caretaker ? false : !!(document.getElementById('away-' + roomId) && document.getElementById('away-' + roomId).checked);
   const wifi = (caretaker || away) ? false : document.getElementById('wifi-' + roomId).checked;
   const billData = computeBill(roomId, p, prev, curr, persons, wifi, away);
-  saveBill(billData);
+  if (!billData) { toast('Only occupied current records can receive new bills','t-err'); return; }
+  const owner=_session.user.id;
+  const accepted=await saveBill(billData);
+  if (!_session || _session.user.id!==owner) return;
   renderBilling();
   renderDashboard();
-  toast(`Bill saved for Room ${getRoom(roomId).number}`);
+  if (accepted) toast(`Bill saved for Room ${getRoom(roomId).number}`);
 }
 
-function generateAllBills() {
+async function generateAllBills() {
   const p = getPer('bill-m', 'bill-y');
-  const rooms = db.rooms.filter(r => roomStatus(r) === 'active');
+  const rooms = db.rooms.filter(r => billEligible(r));
+  const owner=_session.user.id;
   let saved = 0;
   const skipped = [];
-  rooms.forEach(r => {
+  for (const r of rooms) {
     const curr = +document.getElementById('curr-' + r.id).value;
-    if (!curr) return;
+    if (!curr) continue;
     const prev = +document.getElementById('prev-' + r.id).value || 0;
-    if (curr < prev) { skipped.push(r.number); return; }
-    const persons = +document.getElementById('persons-' + r.id).value || r.persons;
+    if (curr < prev) { skipped.push(r.number); continue; }
+    const persons = billingCaretaker(r,p) ? 1 : +document.getElementById('persons-' + r.id).value || r.persons;
     const awayEl = document.getElementById('away-' + r.id);
     const away = !!(awayEl && awayEl.checked);
-    const wifi = away ? false : document.getElementById('wifi-' + r.id).checked;
-    saveBill(computeBill(r.id, p, prev, curr, persons, wifi, away));
-    saved++;
-  });
+    const wifi = billingCaretaker(r,p) || away ? false : document.getElementById('wifi-' + r.id).checked;
+    if (await saveBill(computeBill(r.id, p, prev, curr, persons, wifi, away))) saved++;
+    if (!_session || _session.user.id!==owner) return;
+  }
   if (skipped.length) toast(`Skipped Room ${skipped.join(', ')} — current reading lower than previous`, 't-err');
   if (!saved) { if (!skipped.length) toast('Enter at least one current meter reading', 't-err'); return; }
   renderBilling();
@@ -1970,6 +2190,7 @@ function generateAllBills() {
 // What a saved bill's amounts WOULD be under the rates currently configured.
 // Rent, readings, persons, extras and payments all come from the bill itself.
 function repricedParts(b) {
+  if (arrangementOf(b) || managementOf(getRoom(b.roomId))) return {kWh:b.kWh,electricity:b.electricity,water:b.water,wifi:b.wifi,rent:b.rent};
   const s = db.settings;
   const room = getRoom(b.roomId);
   const caretaker = room ? isCaretaker(room) : (+b.rent === 0 && +b.water === 0 && +b.wifi === 0);
@@ -2010,7 +2231,7 @@ function recomputeBillsFrom(startPeriod) {
   const touched = [];
   const balanceShift = new Map(); // bill.id -> how far its balance moved in this run
   periodsWithBillsFrom(startPeriod).forEach(p => {
-    db.bills.filter(b => b.period === p).forEach(b => {
+    db.bills.filter(b => b.period === p && !arrangementOf(b) && !managementOf(getRoom(b.roomId))).forEach(b => {
       const { kWh, electricity, water, wifi, rent } = repricedParts(b);
       const prevBill    = getBill(b.roomId, prevPer(p));
       const shift       = prevBill ? (balanceShift.get(prevBill.id) || 0) : 0;
@@ -2473,6 +2694,11 @@ function getOccupancy(p) {
     if (occupied.has(num)) return;
     // Strongest evidence: a bill exists for this record this month
     if (getBill(r.id, p)) { occupied.add(num); return; }
+    const management = managementOf(r);
+    if (management && termsFor(r,p)) {
+      if (!management.history && management.occupancy==='occupied') occupied.add(num);
+      return;
+    }
     const s = roomStatus(r);
     if (s === 'inactive') return;
     const mi = r.moveIn ? new Date(r.moveIn + 'T00:00:00') : null;
@@ -2490,13 +2716,15 @@ function getOccupancy(p) {
     return recs.length ? +recs[0].rent || 0 : 0;
   };
 
-  const vacant = numbers.filter(n => !occupied.has(n))
+  const reserved = numbers.filter(n => db.rooms.some(r => String(r.number)===n && isCurrentRoom(r) &&
+    managementOf(r) && termsFor(r,p) && managementOf(r).occupancy==='reserved'));
+  const vacant = numbers.filter(n => !occupied.has(n) && !reserved.includes(n))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
     .map(n => ({ number: n, rent: lastRent(n) }));
   const lostRent = vacant.reduce((s, v) => s + v.rent, 0);
   const rate = numbers.length ? Math.round((occupied.size / numbers.length) * 100) : 0;
 
-  return { total: numbers.length, occupiedCount: occupied.size, vacant, lostRent, rate };
+  return { total: numbers.length, occupiedCount: occupied.size, vacant, reserved, lostRent, rate };
 }
 
 let repMode = 'month';
@@ -2827,7 +3055,7 @@ function toggleCaretakerFields() {
   if (rentEl)  { rentEl.disabled = isC; rentEl.style.opacity = isC ? '.4' : ''; if (isC) rentEl.value = 0; }
 }
 
-function isCaretaker(room) { return room && room.type === 'caretaker'; }
+function isCaretaker(room) { return !!room && currentStay(room) === 'caretaker'; }
 
 function submitRoom(id) {
   const num    = document.getElementById('rm-num').value.trim();
@@ -2867,6 +3095,7 @@ function submitRoom(id) {
 function openSettlementModal(roomId) {
   const r = getRoom(roomId);
   if (!r) return;
+  if (managementOf(r)) { toast('Use History in Manage arrangement. Financial settlement needs the reviewed receipt workflow.','t-err'); openManagementModal(roomId); return; }
   const unpaid = db.bills.filter(b => b.roomId === roomId && b.balance > 0)
     .sort((a, b) => a.period.localeCompare(b.period));
   const totalOwed = unpaid.reduce((s, b) => s + b.balance, 0);
@@ -2911,6 +3140,7 @@ function openSettlementModal(roomId) {
 function confirmSettlement(roomId) {
   const r = getRoom(roomId);
   if (!r) return;
+  if (managementOf(r)) { toast('Use History in Manage arrangement. Financial settlement needs the reviewed receipt workflow.','t-err'); return; }
   const date = document.getElementById('settle-date').value || new Date().toISOString().slice(0, 10);
   const applyEl = document.getElementById('settle-apply');
   const apply = applyEl ? applyEl.checked : false;
@@ -2954,9 +3184,10 @@ function retotalBill(b) {
 function openTransferModal(sourceRoomId) {
   const src = getRoom(sourceRoomId);
   if (!src) return;
+  if (managementOf(src)) { toast('This arrangement needs the reviewed transfer workflow. No balance was moved.','t-err'); return; }
   const owed = roomOutstanding(sourceRoomId);
   if (owed <= 0) { toast('This room has no outstanding balance to transfer', 't-err'); return; }
-  const targets = db.rooms.filter(r => r.id !== sourceRoomId && roomStatus(r) === 'active')
+  const targets = db.rooms.filter(r => r.id !== sourceRoomId && !managementOf(r) && billEligible(r))
     .sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }));
   if (!targets.length) { toast('No other active room to transfer the balance to', 't-err'); return; }
 
@@ -2988,12 +3219,14 @@ function openTransferModal(sourceRoomId) {
 function executeTransfer(sourceRoomId) {
   const src = getRoom(sourceRoomId);
   if (!src) return;
+  if (managementOf(src) || !billEligible(src)) { toast('This record needs the reviewed transfer workflow. No balance was moved.','t-err'); return; }
   const amount = +document.getElementById('tr-amt').value || 0;
   const targetId = document.getElementById('tr-target').value;
   const target = getRoom(targetId);
   const srcBill = roomLatestBill(sourceRoomId);
   if (!amount || amount <= 0) { toast('Enter a valid amount', 't-err'); return; }
   if (!target) { toast('Choose a room to transfer to', 't-err'); return; }
+  if (managementOf(target) || !billEligible(target)) { toast('This destination needs the reviewed transfer workflow. No balance was moved.','t-err'); return; }
   if (!srcBill || (+srcBill.balance || 0) <= 0) { toast('This room has no outstanding balance', 't-err'); return; }
   if (amount > (+srcBill.balance || 0) + 0.01) { toast(`Amount can't exceed what Room ${src.number} owes (${fmt(srcBill.balance)})`, 't-err'); return; }
 
@@ -3206,6 +3439,8 @@ function showSettingsModal() {
 }
 
 function saveSettings() {
+  const water=Number(document.getElementById('set-water').value),wifi=Number(document.getElementById('set-wifi').value);
+  if (!moneyValue(water) || !moneyValue(wifi)) { toast('Enter non-negative water and WiFi rates','t-err'); return; }
   db.settings.name = document.getElementById('set-name').value.trim() || 'My Apartment';
   // Electricity: collect the effective-dated rate rows
   const rates = [];
@@ -3218,8 +3453,8 @@ function saveSettings() {
   rates.sort((a, b) => a.from.localeCompare(b.from));
   db.settings.electricityRates = rates;
   db.settings.electricity = rates.length ? rates[rates.length - 1].rate : (+db.settings.electricity || 17); // current = latest, for fallback/display
-  db.settings.water = +document.getElementById('set-water').value || 150;
-  db.settings.wifi = +document.getElementById('set-wifi').value || 300;
+  db.settings.water = water;
+  db.settings.wifi = wifi;
   db.settings.wifiSubscription = +document.getElementById('set-wifi-sub').value || 0;
   persistUpsert('settings', db.settings);
   closeModal();
@@ -3232,7 +3467,7 @@ function saveSettings() {
 function buildBillHTML(bill) {
   const who = billRoomLabel(bill);
   const pays = db.payments.filter(p => p.billId === bill.id);
-  const dueDate = (() => {
+  const dueDate = arrangementOf(bill) ? esc(arrangementOf(bill).rentalDue) : (() => {
     const { y, m } = perParts(bill.period);
     return new Date(y, m + 1, 5).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' });
   })();
@@ -3247,13 +3482,13 @@ function buildBillHTML(bill) {
       <div class="bp-info">
         <p><strong>Room:</strong> ${esc(who.number)}</p>
         <p><strong>Tenant:</strong> ${esc(who.tenant)}</p>
-        <p><strong>Due Date:</strong> ${dueDate}</p>
+        <p><strong>${arrangementOf(bill) ? 'Rental schedule' : 'Due Date'}:</strong> ${dueDate}</p>${arrangementOf(bill) ? `<p>${esc(arrangementNotice(bill))}</p>` : ''}
         <p><strong>Date Generated:</strong> ${new Date().toLocaleDateString('en-PH')}</p>
       </div>
       <table class="bp-table">
         <tr><td>Monthly Rent</td><td class="amt">${fmt(bill.rent)}</td></tr>
-        <tr><td>Electricity (${fmtKwh(bill.prevReading)} → ${fmtKwh(bill.currReading)} = ${fmtKwh(bill.kWh)} kWh × ₱${elecRateFor(bill.period)})</td><td class="amt">${fmt(bill.electricity)}</td></tr>
-        <tr><td>Water (${bill.persons} person${bill.persons > 1 ? 's' : ''} × ₱${db.settings.water})</td><td class="amt">${fmt(bill.water)}</td></tr>
+        <tr><td>Electricity (${fmtKwh(bill.prevReading)} → ${fmtKwh(bill.currReading)} = ${fmtKwh(bill.kWh)} kWh${arrangementOf(bill) ? ' × ₱'+arrangementOf(bill).terms.electricity : ''})</td><td class="amt">${fmt(bill.electricity)}</td></tr>
+        <tr><td>Water (${bill.persons} person${bill.persons > 1 ? 's' : ''}${arrangementOf(bill) ? ' × ₱'+arrangementOf(bill).terms.water : ''})</td><td class="amt">${fmt(bill.water)}</td></tr>
         <tr><td>WiFi</td><td class="amt">${bill.wifi > 0 ? fmt(bill.wifi) : '—'}</td></tr>
         ${bill.prevBalance > 0 ? `<tr><td style="color:#dc2626">Previous Balance</td><td class="amt" style="color:#dc2626">${fmt(bill.prevBalance)}</td></tr>` : ''}
         ${+bill.carryIn > 0 ? `<tr><td style="color:#7e22ce">Transferred Balance (from previous room)</td><td class="amt" style="color:#7e22ce">${fmt(bill.carryIn)}</td></tr>` : ''}
@@ -3445,10 +3680,10 @@ function printTenantSheet() {
     const dep = (+r.deposit || 0) + (+r.advance || 0);
     const ec = r.ecName ? `${esc(r.ecName)}${r.ecRel ? ' (' + esc(r.ecRel) + ')' : ''}${r.ecPhone ? ' · ' + esc(r.ecPhone) : ''}` : '—';
     const moveIn = r.moveIn ? new Date(r.moveIn + 'T00:00:00').toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
-    const past = roomStatus(r) !== 'active';
+    const past = !isCurrentRoom(r);
     return `<tr${past ? ' style="color:#888"' : ''}>
       <td>${esc(r.number)}</td>
-      <td>${esc(r.tenant)}${past ? ' (' + roomStatus(r) + ')' : ''}</td>
+      <td>${esc(r.tenant)}${managementOf(r) ? ' · '+esc(occupancyLabel(r)) : past ? ' (' + roomStatus(r) + ')' : ''}</td>
       <td>${esc(r.phone || '—')}</td>
       <td>${esc(r.email || '—')}</td>
       <td>${moveIn}</td>
@@ -3478,7 +3713,7 @@ function printTenantSheet() {
 // ======================== QUICK METER ENTRY ========================
 function openQuickEntry() {
   const p = getPer('bill-m', 'bill-y');
-  const rooms = db.rooms.filter(r => roomStatus(r) === 'active')
+  const rooms = db.rooms.filter(r => billEligible(r))
     .sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }));
   if (!rooms.length) { toast('Add rooms first', 't-err'); return; }
 
@@ -3490,8 +3725,9 @@ function openQuickEntry() {
     const currVal = existing && existing.currReading > 0 ? existing.currReading : '';
     const prevLocked = prevFromBill !== null;
     const persons = existing ? existing.persons : r.persons;
-    const wifiOn = existing ? existing.wifi > 0 : !!r.wifi;
-    const caretaker = isCaretaker(r);
+    const snapshot = phase1Snapshot(r,p,existing);
+    const wifiOn = snapshot ? snapshot.terms.wifi>0 : existing ? existing.wifi > 0 : !!r.wifi;
+    const caretaker = billingCaretaker(r,p);
     return `<tr>
       <td><strong>${esc(r.number)}</strong><div style="font-size:.75rem;color:var(--g500)">${esc(r.tenant.split(' ')[0])}</div>${caretaker ? '<div style="font-size:.7rem;color:#0369a1">⚙ caretaker</div>' : ''}</td>
       <td>${prevLocked
@@ -3552,7 +3788,7 @@ function qePrev(roomId) {
 
 function qeCalc(roomId) {
   const room = getRoom(roomId);
-  const caretaker = isCaretaker(room);
+  const caretaker = billingCaretaker(room,getPer('bill-m','bill-y'));
   const p = getPer('bill-m', 'bill-y');
   const prev = qePrev(roomId);
   const curr = +document.getElementById('qe-curr-' + roomId).value || 0;
@@ -3567,14 +3803,9 @@ function qeCalc(roomId) {
   if (!curr) { totalEl.textContent = '—'; brkEl.textContent = ''; warnEl.textContent = ''; qeGrand(); return; }
   if (curr < prev) { totalEl.textContent = '—'; brkEl.textContent = ''; warnEl.textContent = '⚠ < prev'; qeGrand(); return; }
 
-  const kWh     = curr - prev;
-  const elec    = Math.round(kWh * elecRateFor(getPer('bill-m', 'bill-y')));
-  const water   = caretaker ? 0 : Math.round(persons * db.settings.water);
-  const wifiAmt = caretaker ? 0 : (wifiOn ? db.settings.wifi : 0);
-  const prevBill = getBill(roomId, prevPer(p));
-  const prevBal  = prevBill ? prevBill.balance : 0;
-  const rent     = caretaker ? 0 : (+room.rent || 0);
-  const total    = rent + elec + water + wifiAmt + prevBal;
+  const calc=computeBill(roomId,p,prev,curr,persons,wifiOn);
+  if (!calc) return;
+  const {kWh,electricity:elec,water,wifi:wifiAmt,prevBalance:prevBal,totalDue:total}=calc;
 
   totalEl.textContent = fmt(total);
   brkEl.textContent = caretaker
@@ -3603,23 +3834,24 @@ function qeNext(e, idx) {
   else e.target.blur();
 }
 
-function saveQuickEntry() {
+async function saveQuickEntry() {
   const p = getPer('bill-m', 'bill-y');
-  const rooms = db.rooms.filter(r => roomStatus(r) === 'active');
+  const rooms = db.rooms.filter(r => billEligible(r));
+  const owner=_session.user.id;
   let saved = 0;
   const skipped = [];
-  rooms.forEach(r => {
+  for (const r of rooms) {
     const currEl = document.getElementById('qe-curr-' + r.id);
-    if (!currEl) return;
+    if (!currEl) continue;
     const curr = +currEl.value;
-    if (!curr) return;
+    if (!curr) continue;
     const prev = qePrev(r.id);
-    if (curr < prev) { skipped.push(r.number); return; }
-    const persons = +document.getElementById('qe-pers-' + r.id).value || 1;
-    const wifi = document.getElementById('qe-wifi-' + r.id).checked;
-    saveBill(computeBill(r.id, p, prev, curr, persons, wifi));
-    saved++;
-  });
+    if (curr < prev) { skipped.push(r.number); continue; }
+    const persons = billingCaretaker(r,p)?1:+document.getElementById('qe-pers-' + r.id).value || 1;
+    const wifi = billingCaretaker(r,p)?false:document.getElementById('qe-wifi-' + r.id).checked;
+    if (await saveBill(computeBill(r.id, p, prev, curr, persons, wifi))) saved++;
+    if (!_session || _session.user.id!==owner) return;
+  }
   if (skipped.length) { toast(`Room ${skipped.join(', ')}: reading lower than previous — fix before saving`, 't-err'); return; }
   if (!saved) { toast('Enter at least one reading', 't-err'); return; }
   closeModal();
@@ -3663,7 +3895,7 @@ function openMaintenanceModal(id = null) {
   const today = new Date().toISOString().slice(0, 10);
   const roomOpts = [
     `<option value="">— Building / Common Area —</option>`,
-    ...db.rooms.filter(r => roomStatus(r) === 'active')
+    ...db.rooms.filter(r => isCurrentRoom(r))
       .sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }))
       .map(r => `<option value="${r.id}" ${v('roomId') === r.id ? 'selected' : ''}>Room ${esc(r.number)} — ${esc(r.tenant)}</option>`)
   ].join('');
@@ -4339,7 +4571,7 @@ let billSheetPreferenceOwner;
 let billSheetPreferenceState;
 let billSheetSettingsWrites = Promise.resolve();
 
-// Only Bill Sheet auto-save and Notes share this lane. Merge latest settings after waiting.
+// Bill Sheet auto-save, Notes and the explicit Phase1 baseline share this lane. Merge latest settings after waiting.
 function queueBillSheetSettingsWrite(owner, action) {
   const next = billSheetSettingsWrites.catch(() => {}).then(() => {
     if (_session && _session.user.id === owner) return action();
@@ -4601,7 +4833,7 @@ function renderBillSheet() {
   // Bills are historical obligations, even after move-out. The toggle only adds unbilled
   // physical vacancies, not former tenancy records or hypothetical rent charges.
   const rooms = db.rooms.filter(r => getBill(r.id, p) ||
-    (roomStatus(r) === 'active' && !vacantNumbers.has(String(r.number))));
+    (billEligible(r) && !vacantNumbers.has(String(r.number))));
   const container = document.getElementById('billsheet-content');
 
   const rows = rooms.map(r => ({ r, b: getBill(r.id, p) || null, vacant: false }));
@@ -4650,7 +4882,7 @@ function renderBillSheet() {
       return reading !== null && reading !== undefined && reading !== '' && Number.isFinite(+reading)
         ? (+reading).toLocaleString('en-PH', { maximumFractionDigits: 20 }) : '—';
     }
-    if (c.key === 'dueDate') return esc(dueDateInfo(b).dateLabel);
+    if (c.key === 'dueDate') return arrangementOf(b) ? `Rental due: ${esc(dueDateInfo(b).dateLabel)}<br>Electricity payment due: ${esc(arrangementOf(b).electricityDue || 'Not confirmed')}<br>Reading day: ${esc(arrangementOf(b).readingDate)}` : esc(dueDateInfo(b).dateLabel);
     if (c.key === 'kWh') return fmtKwh(b.kWh);
     if (c.key === 'status') {
       const cls = b.status === 'paid' ? 'b-paid' : b.status === 'partial' ? 'b-partial' : 'b-unpaid';
@@ -4706,6 +4938,7 @@ function renderBillSheet() {
               const badge = vacant ? '<span class="badge b-gray">Vacant</span>'
                 : roomStatus(r) !== 'active' ? statusBadge(r) : '';
               const details = showDetails ? reference(r) : {};
+              if (showDetails && b && managementOf(r)) details.roomRent=fmt(b.rent);
               const note = getBillSheetNote(r.number, p);
               const cells = columns.map(c => {
                 if (c.key === 'room') return `<td data-bs-column="room"><strong>${esc(number)}</strong> ${badge}</td>`;

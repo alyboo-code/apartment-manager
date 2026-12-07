@@ -1,5 +1,28 @@
 # PLAN
 
+## TASK-012 — Local Phase 1 property management (High / Solo)
+
+Explicit human authorization covers local implementation only. Revised architecture and deployed
+compatibility map are in docs/PHASE1_COMPATIBILITY.md. Phase2 receipt allocation and atomic writes,
+Phase3 unit/tenancy identities and transfer ledger are future independently reviewed releases.
+No production schema/data access, migration application, deploy, push or commit in this task.
+
+Design brief (UI tier2): reuse existing cards, modal, frow/fgrp, buttons, badges and CSS variables.
+Tenants separates current occupancy from retained history. Primary action is Manage arrangement;
+existing Edit remains for legacy profile. Explicit status labels never imply financial transactions.
+Manage modal labels occupancy, history, stay, away, effective month, rates, rental due day, independent
+reading/payment days and deposit reminder. Save is dominant; Cancel preserves draft-free state.
+Empty legacy metadata shows legacy fallback; malformed/unsupported metadata shows safe fallback;
+failed save stays open with not-saved feedback, pending writes remain unsaved, double submit disabled.
+Mobile single-column reflow uses existing controls, 44px targets, keyboard labels/focus and no motion.
+No new colors; new controls min16px. Render320/360/390/768/1366/1600, print and200% text; review
+current/history, reservation, absent/zero rates, rejected/pending write states. Real devices/printer pending.
+
+Acceptance/verification contract: TASK-012 in TASKS.md. New metadata never auto-populates existing
+accounts. Existing saved bills remain unchanged on setup. Apply prospective terms only to new bills;
+recalculation uses the original bill snapshot. Electricity unallocated balance gets Needs review,
+not an overdue component claim. Baseline guard prevents unreconciled carry for explicit arrangements.
+
 > The current milestone: why this sprint of Codex tasks exists.
 
 **Milestone:** Fix the billing-correctness defects the code audit surfaced (BQ-002…BQ-006)

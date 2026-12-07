@@ -1,5 +1,15 @@
 # Architecture
 
+## Phase 1 architecture — TASK-012 (local, unreleased)
+The complete staged compatibility/release map is docs/PHASE1_COMPATIBILITY.md. Existing room IDs
+remain tenancy record identities; number groups physical rooms for display/conflict checks only.
+rooms.management version1 contains explicit occupancy, stay, away, history and prospective terms
+versions. bills.arrangement version1 is an immutable source of billing terms/dates for recalculation.
+No read-time defaults are persisted, no rooms.data ownership is assumed, and no financial rows are
+created by arranging occupancy. settings.phase1Baseline scopes confirmed/unreconciled periods to
+the authenticated account. Missing proposed columns produce visible rejected writes, not data loss.
+Phase2 allocation/atomic finance and Phase3 unit/tenancy/transfer identities remain plans only.
+
 > Subsystems by **named entry point**, data flow, and where things live.
 > Never reference line numbers — they rot. Name functions, DOM ids, storage keys, DB paths.
 >

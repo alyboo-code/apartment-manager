@@ -623,3 +623,128 @@ persistence and financial artifact identity are protected. This supersedes the i
 cloud rework verdict only after the verified fix. Same-provider review is a separate authorized context;
 correlated blind spots remain possible. Reviewer changed only REVIEW.md and TASK-011 status. No app/test
 fix, credential/live data access, commit, push, merge or deployment performed.
+
+## TASK-012 independent local Phase 1 review — 2026-12-07 — REWORK
+
+Fresh independent context, task-012 uncommitted against main8dec264. Reviewed TASK-012,
+PLAN, compatibility proposal, application diff, fixture/test changes and builder evidence under
+CLAUDE/WORKFLOW and the required ui-design (tier2) / Supabase skills. Review scope is LOCAL only.
+No deployed-schema verification, credentials, real account/notes access, migration, commit, push,
+merge or deployment. Reviewer changes only this entry and TASK-012 status.
+
+Must-fix findings:
+
+1. P1 — Property acceptance fixture/evidence contradicts confirmed included residential water.
+   Stable anchors: tests/support/phase1-fixtures.js terms; tests/phase1.spec.js worked bills;
+   TEST_REPORT.md TASK-012 Worked financial examples; docs/PHASE1_COMPATIBILITY.md explicit examples.
+   propertyRows() gives ordinary residential terms water150. Independently booting that fixture and
+   computeBill('R01','2026-12',100,150,2) returns rent3750 + electricity1100 + water300 = total5150.
+   The confirmed property arrangement includes residential water, so this property scenario must
+   have water0 and total4850, with away:false. R09 needs the same explicit assertion. Configure the
+   property fixture accordingly, retain charged-water coverage in a separately explicit synthetic
+   override, and append corrected worked examples (including confirmed-carry totals) without
+   rewriting append-only logs. Preserve historical November bill values and baseline records.
+   This is an acceptance/evidence failure; do not install account/property defaults in application code.
+
+2. P2 — Future caretaker arrangement falsely advertises free rent before its effective month.
+   Stable anchors: renderTenants card/rentLabel; occupancyLabel; isCaretaker display callers.
+   Independent reproduction: fixture boot; fix clock2026-12-07; openManagementModal('R17'); set
+   effective2027-01 and stay caretaker; Save; close. Current tenant card immediately says
+   'Free rent' and 'Occupied · Caretaker', while computeBill('R17','2026-12',0,50,2).rent is10000.
+   renderTenants chooses currentTerms, then overrides them using managementOf(r).stay, which is
+   already the future stay. The future caretaker state also leaks through occupancyLabel/current
+   badges. Make current financial/stay presentation use effective terms; any future designation
+   shown alongside current status must be clearly labeled with its effective date. Audit other
+   current caretaker display callers, and add a date-boundary regression asserting the visible
+   December rent/stay remains regular10000 while January billing/presentation becomes caretaker/free.
+   Screenshot independently captured and viewed:
+   C:/Users/DevLabs-Test/AppData/Local/Temp/task012-review-future-caretaker.png.
+   H1/H2 severity3: the current card contradicts the amount the landlord must collect.
+
+Independent verification:
+- Exact npm test -- --workers=1:83 passed,0 failed (runner duration1.0m). Passing existing tests do
+  not satisfy the two missing assertions above. Ad hoc browser reproduction had0 page errors.
+- Check-DocsConsistency.ps1: no drift. Verify-Decisions.ps1:10/10. git diff --check: pass.
+- Audited metadata validation/fallback, opaque rooms.data retention, opt-in/no login setup, baseline
+  exclusion, saved legacy bill protection, per-bill snapshots, billing/Quick Entry, repricing exclusions,
+  historic label snapshots, current/history and reserved eligibility, transfer/settlement refusal,
+  per-row writer acknowledgements, existing ownership/read-error/outbox paths and settings save lane.
+  No additional confirmed must-fix in these paths. The generic writer/auth and concurrent whole-settings
+  row limitations remain documented; this review does not certify new transaction/allocation behavior.
+- Fixture tests retain account21 room records/18 bills/7 receipts28250,8 cross-fixture orphan receipts,
+  old R13 Reymart bill/payment, current R15 identity, explicit R03/R14/C03 vacancies, R06/R13 reservations,
+  R04/R06 context-only reported amounts and R08 reminder. These are synthetic assertions, not verified
+  production counts or inferred receipts. C03 'Salon' remains visibly in the vacant group with an
+  explicit vacancy badge; it is not made bill eligible or presented as a current occupied tenant.
+
+Independent rendered UI: used the project's installed Chromium/Playwright with Supabase double and
+service workers blocked; the full run independently renders320/360/390/768/1366/1600 plus200% and print.
+Personally viewed these images in that new run's output:
+ test-results/phase1-rendered-management-7c4de--print-fit-supported-widths-chromium/
+ management-320.png, management-360.png, management-1366.png, management-bottom-200.png,
+ tenants-390.png, billing-390.png, schedules-desktop.png, bill-print.png;
+ test-results/phase1-missing-metadata-co-9d82a--never-writes-fake-fallback-chromium/rejected-save.png.
+The management form reflows, labels remain visible, enlarged Save stays reachable by modal scrolling,
+zero water is independent from away, R17 schedule/deadline remain distinct and print preserves11100.
+The rejected draft and global NOT saved badge are visible. Current/history hierarchy and primary
+Manage action fit the existing UI. No blanket UI pass because of finding2. Other generated screenshots
+were not personally inspected. Full keyboard/modal/screen-reader audit, real iOS/Android, printer
+pagination/feel and live cloud/PWA compatibility remain unverified; inherited small legacy buttons
+and enlarged whole-page header behavior are outside this bounded form verification.
+
+Verdict: REWORK, TASK-012 status: codex. Both findings require correction and independent recheck.
+Any later approval is approved (held), NEVER done: metadata persistence and financial behavior are
+red-zone under D-032. Release also remains separately held for authorized exact deployed columns,
+types/defaults/constraints/policies/grants and rooms.data ownership inspection, separately approved
+additive migration, baseline reconciliation, physical mobile/printer QA and human integration approval.
+The SQL in docs/PHASE1_COMPATIBILITY.md is a proposal only; nullable management/arrangement columns
+are not verified or released. No production action is authorized by this review.
+
+## TASK-012 local Phase 1 recheck — 2026-12-07 — APPROVED (held, local only)
+
+Rechecked the two must-fix findings in the existing independent context after builder rework.
+Both are resolved; no remaining must-fix identified within the local implementation contract.
+This verdict supersedes the preceding TASK-012 rework only for the reviewed final changes.
+
+Property fixture terms now explicitly have included residential water0. Both R01 and R09 independently
+compute3750 rent +1100 electricity +0 water +0 WiFi =4850, away:false. Historical November bills remain
+unchanged. Charged water150/person is a separately explicit override regression returning5150.
+The appended TEST_REPORT correction supersedes the old property5150/10900 examples and correctly
+states confirmed carry4850+5750=10600; compatibility examples now state included residential water.
+No property rates or names were inserted into global application defaults.
+
+currentStay now selects the effective Manila-current month's terms. occupancyLabel, isCaretaker and
+tenant rentLabel use that result; billing continues using its selected-period arrangement snapshot.
+Independently repeated the original390px reproduction with clock2026-12-07 and a2027-01 caretaker
+arrangement: December card says10000/month and Occupied Regular; advancing to2027-01-01 shows Free rent
+and Occupied Caretaker. Captured and personally viewed:
+ C:/Users/DevLabs-Test/AppData/Local/Temp/task012-review-fixed-dec.png
+ C:/Users/DevLabs-Test/AppData/Local/Temp/task012-review-fixed-jan.png
+Additional ad hoc adverse checks: a February regular arrangement cannot displace January caretaker;
+no effective opt-in terms safely uses legacy room type; legacy caretaker and null input handled.
+No page errors in independent browser reproduction. Audited currentStay/isCaretaker/occupancyLabel
+callers; no remaining early future-stay override in current tenant/room presentation.
+
+Independent final exact npm test -- --workers=1:84 passed,0 failed (runner1.6m).
+Check-DocsConsistency: no drift; Verify-Decisions:10/10; git diff --check: pass.
+Passing tests retain the read-error, ownership, outbox, queue/rejection, settings-lane, historical
+identity, eligibility, legacy account and snapshot regressions described in the first review.
+The date-pinned caretaker regression now checks both visible rent/status states and billing arithmetic.
+Personally viewed final rerun management-360.png, tenants-390.png and schedules-desktop.png under
+ test-results/phase1-rendered-management-7c4de--print-fit-supported-widths-chromium/.
+Together with independently viewed320/1366/200%/print/error images from the original run and the new
+December/January captures, bounded UI quick checks pass; the prior H1/H2 finding is resolved.
+Remaining real-device, printer, full keyboard/screen-reader/modal audit, inherited legacy control and
+whole-page enlarged-header limitations remain as recorded; uninspected generated images are not
+claimed visually verified. No new global accessibility or live synchronization claim is made.
+
+Gate: approved, NEVER done, held under D-032 because metadata persistence and financial behavior are
+protected. This approves the LOCAL implementation and fixture evidence only. Before release, obtain
+separately authorized exact deployed schema-only evidence (columns/types/defaults/constraints/grants/
+RLS and unknown rooms.data ownership), separately approve/generate/apply the narrow additive migration,
+reconcile authorized account baseline/counts, complete pending physical mobile/printer QA and obtain
+human integration approval. Proposed nullable management/arrangement columns remain unverified and
+unreleased. User-reported seven-table RLS,8 orphan receipts and21/18/7/28250 account baseline remain
+reported facts, not independently verified production evidence. Phase2/3 remain plans only.
+Reviewer edited only REVIEW.md and TASK-012 status. No credential/production access, code/test fix,
+migration, commit, push, merge or deployment occurred during review.
