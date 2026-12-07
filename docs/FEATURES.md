@@ -141,3 +141,14 @@ Notes is selected by default in Columns. Add/Edit note opens a per-room/month ed
 blank text clears that note. Notes are account-scoped in existing settings storage, not bill or tenant
 notes, and display on print with editing controls/toasts hidden. Explicit save reports confirmed success,
 pending sync or rejection. Normal report choices remain page-session only, while monthly notes persist.
+
+### Bill sheet layout controls (TASK-010)
+
+Auto-fit uses a compact content-fit table instead of stretching columns across unused space. Drag
+headers or the Columns panel grips to reorder fields; left/right buttons and Alt+Left/Right on a focused
+header offer alternatives. Room and Tenant remain visible but can move. Column width inputs set screen
+widths by stable field key; numeric text minimums prevent clipping. Auto-fit clears custom widths; Reset
+layout also restores default order while preserving field visibility. Changes survive page-session
+month/tab/rerenders and hidden/reference-column toggles, without storing preferences or writing data.
+Print keeps field order and automatically fits widths to paper. Small-screen cards retain the existing
+responsive layout; tables with many or manually widened fields scroll inside the report container.

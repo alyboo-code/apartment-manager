@@ -140,3 +140,23 @@ Independent final recheck pending; no further feature changes planned and no rel
 TASK-009 final handoff: independent reviewer approved the final retry/acknowledgement fixes and full
 feature diff; affected20/20 independently passed. TASK-009 approved, held for explicit human merge.
 No feature push, merge or deployment. Global amendment remains separate and unchanged.
+
+
+## TASK-010 — compact adjustable report columns (branch: task-010)
+changed:
+  - index.html: BILL_SHEET_COLUMNS includes mandatory identity fields; billSheetLayout, moveBillSheetColumn,
+    sizeBillSheetColumn and applyBillSheetWidths keep ordered headers/body/footer together by stable key.
+    Content-fit screen widths, native drag, keyboard/button moves, width inputs, Auto-fit and Reset;
+    print uses paper-fit widths in the selected order. Existing financial and note logic unchanged.
+  - tests/bill-sheet.spec.js: stable room selector and three layout regressions; docs/FEATURES.md behavior.
+tests: npm test -- --workers=1,49 passed,0 failed; docs consistency,8/8 decision pointers,diffcheck pass.
+blockers: none. Independent review pending; human integration held.
+deviations: none. Session-only preferences; no data/persistence/release changes.
+→ status set to `review` in TASKS.md
+
+
+### TASK-010 independent rework — responsive width measurement and enlarged controls
+applyBillSheetWidths now skips mobile card geometry; a scoped card-breakpoint listener re-renders the
+active report for desktop measurement. Columns disclosure has a bounded open width/minimum reset and
+mobile two-column control rows with wrapping labels/width fields. STATUS.md records pending physical QA.
+Added mobile-width-to-desktop and360px/200%-text panel regressions. Full51 passed,0 failed; review requested.

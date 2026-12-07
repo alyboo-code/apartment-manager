@@ -349,3 +349,115 @@ Gate: **approved**, never done. TASK-009 is held for explicit human merge under 
 financial reporting and persisted notes plus the narrow writer acknowledgement. Only REVIEW.md and
 TASK-009 status edited by reviewer; no application/test fix, credential access, live automation,
 production write, push, merge or deployment performed.
+
+## TASK-010 independent review — 2026-12-07 — REWORK
+
+Reviewer: codex, fresh authorized review context. Branch task-010; uncommitted scoped diff against
+main d087dfb. Read contract, AGENTS/CLAUDE/WORKFLOW, architecture/decisions, QA/SELF_REVIEW and builder
+evidence. Tier2 ui-design rendered review performed independently with installed Playwright, local
+fixture server and intercepted Supabase stub; all external requests blocked. No credentials/live data.
+STATUS.md's appended pending-device evidence is required by QA.md and is appropriate evidence-only scope.
+
+Must fix before approval:
+
+1. **H5 severity3: phone-set widths become unsafe desktop widths on breakpoint change.** Reproduce
+   with June2026 report, readings and room details enabled: at390px open Columns, set Tenant width220
+   and Total Due64 (Tab commits each); resize to1366px without switching tabs or changing the month.
+   applyBillSheetWidths measures other columns against mobile card/header geometry, installs fixed
+   column widths, and never refreshes them when desktop CSS resumes. First-row Rent has clientWidth55
+   versus scrollWidth61; Paid has52 versus61. Footer monetary values run together, moved-out/inactive
+   badges spill into Tenant, and note actions are compressed. Custom-width minimum safety must apply
+   to every displayed field after the mobile/desktop breakpoint changes, including fields left Auto.
+   Preserve requested stable-key widths while measuring against desktop content; add a real viewport
+   transition regression with no intervening rerender. A month/tab rerender currently repairs this,
+   confirming why static-viewport screenshots and existing tests missed it.
+2. **H7 severity2 / UI-design zoom check failed: new Columns panel does not reflow at200% text.**
+   At360px viewport with document root font-size200%, its fieldset is378px wide and its content408px
+   wide, so move controls extend beyond the panel/view. Make the added panel/rows reflow at enlarged
+   text with accessible controls. Existing enlarged-text page-header overflow is outside this finding;
+   no request to redesign unrelated navigation. Recheck bounded panel geometry and keyboard access.
+
+Independent verification:
+
+- npm test -- --workers=1: **49 passed,0 failed (25.8s)**. These passing tests do not cover finding1.
+- Check-DocsConsistency: no drift. Verify-Decisions: **8/8**. git diff --check passes.
+- Independently rendered and individually viewed screenshots in
+  C:/Users/DevLabs-Test/AppData/Local/Temp/task010-independent-review/:
+  review-360.png, review-390.png, review-768.png, review-1366.png, review-1600.png,
+  review-print.png, review-custom.png, review-mobile-width-to-desktop.png,
+  review-zoom200.png and review-320.png. A fixture-only A4 landscape PDF was also generated.
+- Normal360/390/768/1366/1600 have no document horizontal overflow. At768 the1223px all-column table
+  scrolls inside its702px wrapper. Desktop natural/desktop-sized custom widths show financial values,
+  historical identities, vacancy/unbilled dashes, references and multiline notes without clipping.
+  Printed custom layout clears fixed widths, hides actions, keeps moved Total Due first and its
+  corresponding12660 footer value aligned. Physical printer output remains pending.
+- Independent real header drag, Alt+Arrow and focus-visible checks performed; full suite independently
+  exercised menu grip drag, move buttons, sort after drag, hidden/month/tab retention, Reset/Auto-fit,
+  all-selected/no-optional cases and exact header/body/footer stable-key associations. Tenant220 survives
+  tab rerender. Setting TotalDue64 on desktop expands safely to84. Native width fields/buttons measure
+  at least44px high at normal text. Existing blue/control/text tokens retained; no new color values.
+- Sort state clears when renderBillSheet replaces the table after a move; no wrong indexed sort is
+  silently restored because this renderer does not invoke restoreSort. This matches prior bill-sheet
+  rerender behavior. Clicking moved headers still sorts their actual current column. No global sort
+  redesign required by this review.
+- Independent snapshot comparison confirms db (including notes/settings) and stub write log unchanged
+  by layout operations. Code diff changes report presentation and one scoped sort-click guard only;
+  financial selection, arithmetic, persistence, outbox, reads/auth/schema remain unchanged. Worked
+  fixture remains12660 billed,6300 collected,6360 balance. Existing report/note regressions all pass.
+- UI quick checks: normal-size layout/targets/focus/labels/feedback pass; breakpoint safety and enlarged
+  text panel reflow fail as above. No new loading/error/request state exists. Human checks for physical
+  iOS/Android touch/drag, feel and printers remain pending in STATUS.md; long-note pagination inherited.
+
+Verdict: **rework**, TASK-010 status returns to codex. Fix both findings and repeat affected/full checks,
+then request independent recheck. Eventual approval remains held **approved**, never done, under D-032
+because financial artifact alignment is protected. Reviewer edited only REVIEW.md and TASK-010 status;
+no app/test changes, commit, push, merge, deployment or production operation performed.
+
+## TASK-010 final independent recheck — 2026-12-07 — APPROVED (held)
+
+Both must-fix findings are resolved in the final diff. applyBillSheetWidths avoids mobile card geometry;
+the scoped matchMedia breakpoint listener rerenders only the active bill sheet when card/table modes
+change. New disclosure/fieldset bounds and wrapping mobile control rows keep enlarged-text controls
+inside the panel. No additional financial/data/persistence surface changed in rework. STATUS.md is
+explicitly listed only for QA.md-required pending physical verification, consistent with its actual diff.
+
+Independent verification of final code, using the isolated local fixture and external-network blocking:
+
+- npm test -- --workers=1: **51 passed,0 failed (28.9s)**, including both new regressions. Docs check:
+  no drift; Verify-Decisions **8/8**; git diff --check passes.
+- Repeated the original390px Tenant220/TotalDue64 edit then1366px resize without month/tab action.
+  Tenant remains220; TotalDue safely becomes84; **no tbody/footer cell has horizontal text overflow**,
+  and no badge/note action spills. The table is1428px and remains contained in its report wrapper.
+  Repeat transitions are also exercised by the passing new regression. Tab rerender keeps Tenant220.
+- Repeated360px/root200% text: panel outer width288, clientWidth286, scrollWidth286. Labels wrap and
+  move controls remain contained and usable. Existing enlarged-text header/page overflow remains
+  inherited and outside this bounded fix; this is not a blanket application zoom certification.
+- Independently rerendered and individually viewed final screenshots under
+  C:/Users/DevLabs-Test/AppData/Local/Temp/task010-independent-recheck/:
+  review-360.png, review-390.png, review-768.png, review-1366.png, review-1600.png,
+  review-print.png, review-custom.png, review-mobile-width-to-desktop.png,
+  review-zoom200.png and review-320.png. Final normal-size mobile captures wait for the existing
+  table-label observer after breakpoint rendering; field labels are present and correctly associated.
+  Normal320/360/390 have no document horizontal overflow; tablet overflow remains contained. Desktop
+  financial amounts/reference dates and multiline notes remain readable, with mandatory identities.
+- Real header drag, Alt+Arrow retained focus/solid visible outline, desktop width edit, sorting after
+  drag and no-write snapshot checks repeated independently. Full51-case suite also verifies menu drag,
+  move buttons, keyboard, reset/fit, hidden/reference/month/tab retention and exact financial cell keys.
+  Screen-only fixed widths clear for print, moved Total Due remains first with its12660 total, and note
+  controls/layout controls remain hidden. Printed layout independently viewed; printer hardware pending.
+- New controls retain existing tokens. Calculated text/control contrast: blue/white5.17:1,
+  blue/g50 background4.95:1, g700/g50 background9.86:1, g500/g50 background4.63:1; AA text passes.
+  Normal-size buttons/width fields are >=44px high; full keyboard alternatives, labels and live feedback
+  remain. No motion or new request/loading/error states were added. UI quick checks: pass for scope.
+- db including settings/notes and stub write log remain byte-identical after layout operations; worked
+  fixture remains12660 billed,6300 collected,6360 balance. Final diff still excludes billing arithmetic,
+  auth/scoping, persistence/outbox/schema and production data. No new heuristic issue remains.
+
+All TASK-010 acceptance criteria pass by final diff inspection, independent rendered/interaction QA
+and51-case regression verification. Physical iOS Safari/Android Chrome interaction, printer output and
+long-note pagination limitations remain honestly pending/disclosed; session-only layout resets on reload.
+
+Gate: **approved**, never done. TASK-010 remains held for explicit human integration under D-032 because
+financial artifact alignment is protected. This fresh-context same-provider review satisfies the role
+separation; same-provider correlated blind spots remain possible. Reviewer changed only REVIEW.md and
+TASK-010 status; no app/test fixes, credential access, live writes, commit/push/merge or deployment.

@@ -28,7 +28,7 @@ async function openReport(app, page, data = reportRows()) {
   await page.selectOption('#bs-m', '5');
 }
 const rows = page => page.locator('#bs-table tbody tr');
-const rowFor = (page, room) => rows(page).filter({ has: page.locator('td:first-child strong', { hasText: new RegExp('^' + room + '$') }) });
+const rowFor = (page, room) => rows(page).filter({ has: page.locator('td[data-bs-column="room"] strong', { hasText: new RegExp('^' + room + '$') }) });
 const footer = page => page.locator('#bs-table tfoot');
 
 async function showReadings(page) {
@@ -95,7 +95,7 @@ test('column combinations keep headers, no-bill rows and totals aligned, includi
   page.on('pageerror', error => errors.push(error.message));
   await page.locator('#bs-table th[data-bs-column="currReading"]').click();
   expect(errors).toEqual([]);
-  const columns = page.locator('#bs-column-options input');
+  const columns = page.locator('#bs-column-options input[type="checkbox"]');
   for (const checkbox of await columns.all()) {
     await checkbox.uncheck();
     const widths = await page.locator('#bs-table tr').evaluateAll(trs => trs.map(tr => [...tr.children].reduce((sum, cell) => sum + cell.colSpan, 0)));
@@ -342,4 +342,109 @@ test('offline storage failure never claims that a note was saved', async ({ app,
   await expect(page.locator('#bs-note-save')).toBeEnabled();
   expect(await app.outbox()).toHaveLength(0);
   await expect(page.locator('#toast')).toContainText('Note not saved');
+});
+
+
+test('dragging columns preserves every row/total association, notes and hidden-column order without writes', async ({ app, page }) => {
+  await openReport(app,page); await showReadings(page); await page.check('#bs-room-details');
+  const before=await app.db(), writes=await app.writeLog();
+  const money=await rowFor(page,'101').locator('[data-bs-column="totalDue"]').innerText();
+  await page.locator('#bs-table th[data-bs-column="totalDue"]').dragTo(page.locator('#bs-table th[data-bs-column="room"]'));
+  await expect(page.locator('#bs-table th').first()).toHaveAttribute('data-bs-column','totalDue');
+  await expect(rowFor(page,'101').locator('[data-bs-column="totalDue"]')).toHaveText(money);
+  await expect(footer(page).locator('[data-bs-column="totalDue"]')).toHaveText('₱12,660.00');
+  const order=await page.locator('#bs-table th').evaluateAll(es=>es.map(e=>e.dataset.bsColumn));
+  for(const tr of await page.locator('#bs-table tbody tr, #bs-table tfoot tr').all()) {
+    expect(await tr.locator('td').evaluateAll(es=>es.map(e=>e.dataset.bsColumn))).toEqual(order);
+  }
+  await page.uncheck('#bs-col-totalDue'); await page.check('#bs-col-totalDue');
+  await expect(page.locator('#bs-table th').first()).toHaveAttribute('data-bs-column','totalDue');
+  await page.selectOption('#bs-m','6'); await page.selectOption('#bs-m','5');
+  await page.evaluate(()=>{showTab('dashboard');showTab('billsheet');});
+  await expect(page.locator('#bs-table th').first()).toHaveAttribute('data-bs-column','totalDue');
+  await page.locator('#bs-table th[data-bs-column="tenant"]').focus();
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(page.locator('#bs-table th[data-bs-column="tenant"]')).toBeFocused();
+  await page.locator('#bs-column-options').scrollIntoViewIfNeeded();
+  await page.locator('[data-bs-layout="tenant"]').scrollIntoViewIfNeeded();
+  await page.locator('.bs-grip[data-bs-move="room"]').dragTo(page.locator('.bs-grip[data-bs-move="tenant"]'));
+  const finalKeys=await page.locator('#bs-table th').evaluateAll(es=>es.map(e=>e.dataset.bsColumn));
+  expect(finalKeys.indexOf('room')).toBeLessThan(finalKeys.indexOf('tenant'));
+  await expect(rowFor(page,'101').locator('[data-bs-column="rent"]')).toHaveText('₱5,000.00');
+  await page.waitForTimeout(300); // Let the deliberate post-drag click guard expire.
+  await page.locator('#bs-table th[data-bs-column="totalDue"]').click();
+  await expect(page.locator('#bs-table th[data-bs-column="totalDue"]')).toHaveAttribute('data-dir','asc');
+  expect(await app.db()).toEqual(before); expect(await app.writeLog()).toEqual(writes);
+});
+
+test('width controls, Auto-fit and Reset are session-only and print keeps key order', async ({ app,page },testInfo)=>{
+  await openReport(app,page); await showReadings(page); await page.check('#bs-room-details');
+  const before=await app.db(), writes=await app.writeLog();
+  const natural=await page.locator('#bs-table').evaluate(el=>el.getBoundingClientRect().width);
+  await page.locator('#bs-width-tenant').fill('220'); await page.locator('#bs-width-tenant').press('Tab');
+  expect(await page.locator('#bs-table th[data-bs-column="tenant"]').evaluate(el=>el.getBoundingClientRect().width)).toBeCloseTo(220,0);
+  await page.locator('#bs-width-totalDue').fill('64'); await page.locator('#bs-width-totalDue').press('Tab');
+  expect(await page.locator('#bs-table tbody td[data-bs-column="totalDue"]').evaluateAll(es=>es.every(e=>e.scrollWidth<=e.clientWidth+1))).toBe(true);
+  await page.getByRole('button',{name:'Move Notes left',exact:true}).click();
+  const order=await page.locator('#bs-table th').evaluateAll(es=>es.map(e=>e.dataset.bsColumn));
+  await page.emulateMedia({media:'print'}); await page.evaluate(()=>document.body.classList.add('printing-billsheet'));
+  expect(await page.locator('#bs-table th').evaluateAll(es=>es.map(e=>e.dataset.bsColumn))).toEqual(order);
+  await expect(page.locator('.bs-layout-tools')).toBeHidden();
+  await page.screenshot({path:testInfo.outputPath('layout-print.png'),fullPage:true});
+  await page.emulateMedia({media:'screen'}); await page.evaluate(()=>document.body.classList.remove('printing-billsheet'));
+  await page.getByRole('button',{name:'Auto-fit columns',exact:true}).click();
+  expect(await page.locator('#bs-table').evaluate(el=>el.getBoundingClientRect().width)).toBeCloseTo(natural,0);
+  await page.getByRole('button',{name:'Reset layout',exact:true}).click();
+  await expect(page.locator('#bs-table th').first()).toHaveAttribute('data-bs-column','room');
+  expect(await app.db()).toEqual(before); expect(await app.writeLog()).toEqual(writes);
+  for(const width of [360,390,768,1366,1600]) {
+    await page.setViewportSize({width,height:1000});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:testInfo.outputPath('layout-'+width+'.png'),fullPage:true});
+  }
+});
+
+
+test('a smaller column selection packs to its content instead of stretching empty space', async ({app,page})=>{
+  await openReport(app,page);
+  await page.setViewportSize({width:1600,height:1000});
+  await page.locator('.bs-options summary').click();
+  for(const key of ['electricity','water','wifi','prevBalance','paidAmount','balance','status','notes']) await page.uncheck('#bs-col-'+key);
+  const sizes=await page.locator('#bs-table').evaluate(table=>({table:table.getBoundingClientRect().width,available:table.parentElement.clientWidth}));
+  expect(sizes.table).toBeLessThan(sizes.available*0.8);
+  await expect(rowFor(page,'101').locator('[data-bs-column="totalDue"]')).toHaveText('₱6,300.00');
+});
+
+
+test('widths chosen on mobile remeasure readable desktop columns on widening', async ({app,page})=>{
+  await openReport(app,page); await showReadings(page); await page.check('#bs-room-details');
+  const before=await app.db(),writes=await app.writeLog();
+  await page.setViewportSize({width:390,height:1000});
+  await page.locator('#bs-width-tenant').fill('220'); await page.locator('#bs-width-tenant').press('Tab');
+  await page.locator('#bs-width-totalDue').fill('64'); await page.locator('#bs-width-totalDue').press('Tab');
+  await page.setViewportSize({width:1366,height:1000});
+  await expect.poll(()=>page.locator('#bs-table th[data-bs-column="tenant"]').evaluate(el=>el.getBoundingClientRect().width)).toBeCloseTo(220,0);
+  const amounts=page.locator('#bs-table tbody td[data-bs-column="rent"], #bs-table tbody td[data-bs-column="totalDue"], #bs-table tbody td[data-bs-column="paidAmount"], #bs-table tfoot td[data-bs-column="totalDue"]');
+  expect(await amounts.evaluateAll(es=>es.every(el=>el.scrollWidth<=el.clientWidth+1))).toBe(true);
+  await expect(rowFor(page,'101').locator('[data-bs-column="totalDue"]')).toHaveText('₱6,300.00');
+  await page.setViewportSize({width:390,height:1000});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.setViewportSize({width:1366,height:1000});
+  await expect.poll(()=>amounts.evaluateAll(es=>es.every(el=>el.scrollWidth<=el.clientWidth+1))).toBe(true);
+  expect(await app.db()).toEqual(before); expect(await app.writeLog()).toEqual(writes);
+});
+
+
+test('column panel reflows its controls at mobile enlarged text',async({app,page},testInfo)=>{
+  await openReport(app,page);await page.setViewportSize({width:360,height:1000});
+  await page.locator('.bs-options summary').click();
+  await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+  const panel=page.locator('#bs-column-options');
+  expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  const bounds=await panel.boundingBox();expect(bounds.x+bounds.width).toBeLessThanOrEqual(360);
+  for(const button of await page.locator('[data-bs-layout="room"] button').all()) {
+    const box=await button.boundingBox();expect(box.x+box.width).toBeLessThanOrEqual(bounds.x+bounds.width);
+    expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.screenshot({path:testInfo.outputPath('layout-zoom200.png'),fullPage:true});
 });

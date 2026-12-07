@@ -218,3 +218,58 @@ Final independent recheck approved TASK-009, held for human merge. Reviewer inde
 ordering for network/rejection, storage-quota not-saved UI and recovered retry, boolean compatibility,
 new-control contrast/mobile editor reflow and affected20/20 tests(15.1s); docs8/8,diffcheck pass.
 No must-fix remains; see final TASK-009 entry in REVIEW.md. No production or global-instruction changes.
+
+
+## TASK-010 · 2026-12-07
+suite: npm test -- --workers=1
+result:49 passed,0 failed (Playwright last-run status passed, no failedTests); no coverage metric collected.
+Three new regressions exercise real header/menu-grip drag, move buttons, Alt+Arrow focus, sort after drag,
+exact header/body/footer key order including mandatory Room/Tenant, custom width safety, Auto-fit/Reset,
+hidden/month/tab retention, compact subset, print order and unchanged financial db/write log.
+Early verification caught max-content overflow and a compressed tablet identity badge; both corrected.
+An initial menu drag test targeted offscreen coordinates; explicit visible source/target scrolling fixed
+its real-event geometry, and the subsequent complete49-case run passed.
+
+Builder SELF_REVIEW: scoped vanilla JS, session-only stable-key state, reused existing render/sort/note
+paths, no dependencies/debug code or adjacent refactor. Every new handler is defined/referenced.
+Would I ship this code: yes, subject to the held independent review and human release gate.
+Applicable QA: financial computeBill,rowPayload,persistUpsert,flushOutbox,loadDB,getBillSheetNote,
+openBillSheetNote,saveBillSheetNote and printBillSheet function bodies byte-identical to main; no auth,
+schema, stored shape, outbox or import/export change. Fixture example remains12660 billed,6300 paid,
+6360 balance; monetary column identities and totals checked after reordering. No layout writes.
+Check-DocsConsistency no drift; Verify-Decisions8/8; git diff --check passes. Features docs updated;
+data/architecture docs unchanged because no persisted model/subsystem changed. QA placeholder app items
+are inapplicable; no new read/write/destructive operation to gate. Branch task-010; scoped diff only.
+
+Builder individually viewed responsive360/390/768/1366/1600 and print screenshots under test-results/
+bill-sheet-width-controls--b732a-y-and-print-keeps-key-order-chromium (layout-*.png). Re-viewed final768,
+1600 and print after identity-cell minimum fix. Compact desktop amounts and reference data readable;
+tablet keeps contained horizontal scroll, mobile existing cards. Print hides controls, preserves order,
+automatically fits paper widths. UI quick checks: pass for added controls (44px buttons,16px inputs,
+visible focus, labels, keyboard alternatives/live feedback and existing tokens). No new loading/error
+requests or destructive actions. Final independent visual/interaction review requested.
+untested: physical iOS/Android touch/drag and printer output; long-note pagination remains a known limit.
+All-column tablet reports can require contained scrolling. Order/width preferences reset on reload;
+no cross-device persistence added. No production data, credentials, deployment or global edits.
+
+
+### TASK-010 independent rework — 2026-12-07
+Reviewer found two real gaps despite49 passing cases: mobile measurements reused on desktop clipped
+amounts; new Columns panel overflowed at enlarged text. Both fixed within report layout. Skip desktop
+measurement on mobile and re-render active report when crossing640px; open disclosure bounded to viewport,
+fieldset minimum reset, mobile control rows reflow and labels wrap. Existing whole-page enlarged-text
+header overflow is inherited and outside this panel fix; no blanket200%-zoom certification claimed.
+New regression sets Tenant220/TotalDue64 at390px, widens to1366 without tab rerender, checks readable
+rent/paid/total/footer and repeat shrink/widen plus unchanged writes. Other regression opens panel at360px,
+root200%, checks no panel horizontal overflow, contained44px move buttons and captures enlarged screenshot.
+One draft zoom test accidentally measured closed details; corrected to open disclosure before asserting.
+Focused3/3 passed(4.2s), final npm test -- --workers=1:51 passed,0 failed(27.6s).
+Builder viewed layout-zoom200.png and final responsive renders. No unrelated header redesign. Docs no drift,
+Verify-Decisions8/8 and diffcheck pass. Self-review/applicable QA still pass; fresh independent recheck
+requested. No financial, stored-data, note, auth or release changes; physical-device/printer checks pending.
+
+
+Final independent recheck: approved/held, no must-fix. Reviewer independently reran full51/51(28.9s),
+docs no drift8/8,diffcheck and viewed final responsive/enlarged/print renders.390→1366 width transition
+Tenant220/Total84 had no overflowing body/footer cells;360px/root200% panel288 outer/286client/286scroll.
+Keyboard, drag, print order and no-write checks repeated. REVIEW.md holds detailed evidence/limitations.

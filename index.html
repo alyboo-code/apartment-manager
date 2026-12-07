@@ -151,10 +151,12 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
 .bs-options { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; }
 .bs-options label { min-height: 2.75rem; display: flex; align-items: center; gap: .4rem; font-size: .875rem; }
 .bs-options input { width: auto; }
+.bs-options details { min-width: 0; max-width: 100%; }
+.bs-options details[open] { width: min(80vw, 36rem); }
 .bs-options summary { min-height: 2.75rem; display: inline-flex; align-items: center; }
 .bs-options input:focus-visible, .bs-options summary:focus-visible { outline: 2px solid var(--p); outline-offset: 2px; }
-.bs-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .75rem; margin-top: .5rem; width: min(80vw, 36rem); padding: 1rem; border: 1px solid var(--g200); border-radius: var(--r); }
-.bs-columns legend { font-size: .8125rem; color: var(--g500); }
+.bs-columns { min-width: 0; max-width: 100%; display: grid; grid-template-columns: 1fr; max-height: 26rem; overflow: auto; gap: .75rem; margin-top: .5rem; width: 100%; padding: 1rem; border: 1px solid var(--g200); border-radius: var(--r); }
+.bs-columns legend { max-width: 100%; font-size: .8125rem; color: var(--g500); }
 #bs-table [data-bs-column="totalDue"], #bs-table [data-bs-column="balance"] { font-weight: 700; }
 #bs-table [data-bs-column="paidAmount"] { color: var(--ok); }
 #bs-table tfoot [data-bs-column="balance"] { color: var(--err); }
@@ -171,11 +173,35 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
 @media screen and (min-width: 641px) {
   main:has(#tab-billsheet.active) { max-width: none; padding: 1rem; }
   #bs-printable { padding: 1rem; }
-  #bs-table { font-size: .8125rem; }
+  #bs-table { font-size: .8125rem; width: auto; }
+  #bs-table th { min-width: 2.75rem; height: 2.75rem; }
+  #bs-table th:focus-visible { outline: 2px solid var(--p); outline-offset: -2px; }
   #bs-table th { white-space: normal; font-size: .6875rem; letter-spacing: normal; }
   #bs-table th, #bs-table td { padding: .5rem .35rem; }
   #bs-table td[data-bs-column] { white-space: nowrap; }
+  #bs-table td[data-bs-column="room"], #bs-table td[data-bs-column="tenant"] { min-width: 6rem; white-space: normal; overflow-wrap: anywhere; }
+  #bs-table td[data-bs-column="room"] .badge { white-space: nowrap; }
   #bs-table td[data-bs-column="notes"] { white-space: normal; min-width: 5rem; max-width: 14rem; }
+}
+
+.bs-col-row { display: grid; grid-template-columns: 2.75rem minmax(0,1fr) 2.75rem 2.75rem; gap: .5rem; align-items: center; }
+.bs-col-row label { min-width: 0; overflow-wrap: anywhere; }
+.bs-col-row .btn { min-width: 2.75rem; min-height: 2.75rem; padding: .25rem; }
+.bs-width-label { grid-column: 2 / -1; }
+.bs-columns .bs-width { width: 6rem; min-height: 2.75rem; font-size: 1rem; }
+.bs-grip { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; min-width: 2.75rem; color: var(--p); border: 1px solid var(--p); border-radius: var(--r); }
+.bs-grip, #bs-table th { cursor: grab; }
+.bs-drop-target { outline: 2px solid var(--p); outline-offset: -2px; }
+.bs-col-row :focus-visible { outline: 2px solid var(--p); outline-offset: 2px; }
+.bs-layout-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; font-size: .8125rem; color: var(--g700); }
+.bs-layout-tools .btn { min-height: 2.75rem; }
+
+@media screen and (max-width: 640px) {
+  .bs-col-row { grid-template-columns: 2.75rem minmax(0,1fr); }
+  .bs-width-label { grid-column: 1 / -1; flex-wrap: wrap; }
+  .bs-columns .bs-width { max-width: 100%; }
+  #bs-table { width: 100% !important; table-layout: auto !important; }
+  #bs-table col { width: auto !important; }
 }
 
 /* PRINT */
@@ -193,11 +219,12 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   body.printing-billsheet #app-root > nav { display: none !important; }
   body.printing-billsheet main > section { display: none !important; }
   body.printing-billsheet main > #tab-billsheet { display: block !important; }
-  body.printing-billsheet .sec-hdr, body.printing-billsheet .bs-options { display: none !important; }
+  body.printing-billsheet .sec-hdr, body.printing-billsheet .bs-layout-tools, body.printing-billsheet .bs-options { display: none !important; }
   body.printing-billsheet .bs-note-edit, body.printing-billsheet #toast { display: none !important; }
   body.printing-billsheet #bs-table td[data-bs-column="notes"] { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 12rem; }
   body.printing-billsheet .tbl-wrap { overflow: visible; }
-  body.printing-billsheet #bs-table { font-size: 9px; }
+  body.printing-billsheet #bs-table { font-size: 9px; width: 100% !important; table-layout: auto !important; }
+  body.printing-billsheet #bs-table col { width: auto !important; }
   body.printing-billsheet #bs-table th { white-space: normal; font-size: 8px; }
   body.printing-billsheet #bs-table td, body.printing-billsheet #bs-table th { padding: .3rem; }
   body.printing-billsheet #bs-table thead { display: table-header-group; position: static; }
@@ -577,6 +604,12 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
       <summary class="btn btn-out">Columns</summary>
       <fieldset id="bs-column-options" class="bs-columns"><legend>Report columns (Room and Tenant always shown)</legend></fieldset>
     </details>
+  </div>
+  <div class="bs-layout-tools">
+    <button class="btn btn-out" onclick="fitBillSheetColumns(false)">Auto-fit columns</button>
+    <button class="btn btn-out" onclick="fitBillSheetColumns(true)">Reset layout</button>
+    <span>Drag headers to reorder. Use Columns for move buttons and widths.</span>
+    <span id="bs-layout-status" role="status" aria-live="polite"></span>
   </div>
   <div id="billsheet-content"></div>
 </section>
@@ -4274,6 +4307,8 @@ function confirmImport() {
 
 // ======================== BILL SHEET ========================
 const BILL_SHEET_COLUMNS = [
+  { key: 'room', label: 'Room', align: 'left', fixed: true },
+  { key: 'tenant', label: 'Tenant', align: 'left', fixed: true },
   { key: 'rent', label: 'Rent', align: 'right' },
   { key: 'prevReading', label: 'Previous reading', align: 'right', reading: true },
   { key: 'currReading', label: 'Current reading', align: 'right', reading: true },
@@ -4290,14 +4325,124 @@ const BILL_SHEET_COLUMNS = [
   { key: 'roomRent', label: 'Room rent (reference)', align: 'right', reference: true },
   { key: 'lastReading', label: 'Last reading (month)', align: 'right', reference: true },
 ];
+// Session-only presentation state. Stable keys keep header/cells/totals aligned.
+const billSheetLayout = { order: BILL_SHEET_COLUMNS.map(c => c.key), widths: {} };
+let billSheetDragKey = null;
+let billSheetSuppressSortUntil = 0;
+// Mobile uses cards; remeasure desktop widths when crossing the card breakpoint.
+window.matchMedia('(max-width: 640px)').addEventListener('change', () => {
+  if (document.getElementById('tab-billsheet').classList.contains('active')) renderBillSheet();
+});
+
+function moveBillSheetColumn(key, target) {
+  if (key === target) return;
+  const from = billSheetLayout.order.indexOf(key), to = billSheetLayout.order.indexOf(target);
+  if (from < 0 || to < 0) return;
+  billSheetLayout.order.splice(from, 1);
+  billSheetLayout.order.splice(to, 0, key);
+  const options = document.getElementById('bs-column-options');
+  const active = document.activeElement;
+  billSheetLayout.order.forEach(k => options.appendChild(options.querySelector('[data-bs-layout="' + k + '"]')));
+  renderBillSheet();
+  if (active && active.isConnected) active.focus();
+  document.getElementById('bs-layout-status').textContent = 'Moved ' + BILL_SHEET_COLUMNS.find(c => c.key === key).label;
+}
+
+function stepBillSheetColumn(key, step, visibleOnly) {
+  const order = visibleOnly ? [...document.querySelectorAll('#bs-table th')].map(th => th.dataset.bsColumn) : billSheetLayout.order;
+  const i = order.indexOf(key), target = order[i + step];
+  if (target) moveBillSheetColumn(key, target);
+}
+
+function dragBillSheetColumn(event, key) {
+  billSheetDragKey = key;
+  event.dataTransfer.setData('text/plain', key);
+  event.dataTransfer.effectAllowed = 'move';
+}
+
+function dropBillSheetColumn(event, target) {
+  event.preventDefault();
+  event.currentTarget.classList.remove('bs-drop-target');
+  if (billSheetDragKey) moveBillSheetColumn(billSheetDragKey, target);
+  billSheetDragKey = null;
+  billSheetSuppressSortUntil = Date.now() + 250;
+}
+
+function keyBillSheetColumn(event, key) {
+  if (event.altKey && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    event.preventDefault();
+    stepBillSheetColumn(key, event.key === 'ArrowLeft' ? -1 : 1, true);
+    document.querySelector('#bs-table th[data-bs-column="' + key + '"]').focus();
+  } else if (['Enter', ' '].includes(event.key)) {
+    event.preventDefault(); event.currentTarget.click();
+  }
+}
+
+function fitBillSheetColumns(resetOrder) {
+  billSheetLayout.widths = {};
+  if (resetOrder) {
+    billSheetLayout.order = BILL_SHEET_COLUMNS.map(c => c.key);
+    const options = document.getElementById('bs-column-options');
+    billSheetLayout.order.forEach(k => options.appendChild(options.querySelector('[data-bs-layout="' + k + '"]')));
+  }
+  document.querySelectorAll('.bs-width').forEach(input => { input.value = ''; });
+  renderBillSheet();
+  document.getElementById('bs-layout-status').textContent = resetOrder ? 'Default layout restored' : 'Columns fitted to content';
+}
+
+function sizeBillSheetColumn(key, input) {
+  if (input.value === '') delete billSheetLayout.widths[key];
+  else {
+    const width = Number(input.value);
+    if (!Number.isFinite(width)) return;
+    billSheetLayout.widths[key] = Math.max(64, Math.min(600, width));
+  }
+  renderBillSheet();
+}
+
+function applyBillSheetWidths(columns) {
+  const table = document.getElementById('bs-table');
+  if (!table || window.matchMedia('(max-width: 640px)').matches || !Object.keys(billSheetLayout.widths).length) return;
+  const widths = columns.map(c => {
+    const header = table.querySelector('th[data-bs-column="' + c.key + '"]');
+    let minimum = ['room', 'tenant'].includes(c.key) ? 96 : 64;
+    if (c.key === 'notes') {
+      table.querySelectorAll('.bs-note-edit').forEach(button => { minimum = Math.max(minimum, Math.ceil(button.getBoundingClientRect().width + 16)); });
+    }
+    if (!['room', 'tenant', 'notes'].includes(c.key)) {
+      table.querySelectorAll('tbody td[data-bs-column="' + c.key + '"], tfoot td[data-bs-column="' + c.key + '"]').forEach(cell => {
+        const range = document.createRange(); range.selectNodeContents(cell);
+        minimum = Math.max(minimum, Math.ceil(range.getBoundingClientRect().width + 16));
+      });
+    }
+    const requested = billSheetLayout.widths[c.key];
+    const width = requested ? Math.max(requested, minimum) : header.getBoundingClientRect().width;
+    if (requested) {
+      billSheetLayout.widths[c.key] = width;
+      document.getElementById('bs-width-' + c.key).value = width;
+    }
+    return width;
+  });
+  table.style.tableLayout = 'fixed';
+  table.style.width = widths.reduce((sum, width) => sum + width, 0) + 'px';
+  table.querySelectorAll('col').forEach((col, i) => { col.style.width = widths[i] + 'px'; });
+}
+
 function renderBillSheet() {
   const p = getPer('bs-m', 'bs-y');
   const options = document.getElementById('bs-column-options');
   if (!options.querySelector('input')) {
-    options.insertAdjacentHTML('beforeend', BILL_SHEET_COLUMNS.filter(c => !c.reference).map(c => `<label><input type="checkbox" id="bs-col-${c.key}" ${c.reading ? '' : 'checked'} onchange="renderBillSheet()">${c.label}</label>`).join(''));
+    options.insertAdjacentHTML('beforeend', BILL_SHEET_COLUMNS.map(c => `<div class="bs-col-row" data-bs-layout="${c.key}" ondragover="event.preventDefault(); this.classList.add('bs-drop-target')" ondragleave="this.classList.remove('bs-drop-target')" ondrop="dropBillSheetColumn(event, '${c.key}')">
+      <span class="bs-grip" draggable="true" data-bs-move="${c.key}" title="Drag ${c.label} column, or use the move buttons" aria-hidden="true" ondragstart="dragBillSheetColumn(event, '${c.key}')" ondragend="billSheetDragKey = null">⠿</span>
+      <label>${c.fixed || c.reference ? '' : `<input type="checkbox" id="bs-col-${c.key}" ${c.reading ? '' : 'checked'} onchange="renderBillSheet()">`}${c.label}${c.reference ? ' (room details)' : ''}</label>
+      <button type="button" class="btn btn-out" aria-label="Move ${c.label} left" onclick="stepBillSheetColumn('${c.key}', -1)">←</button>
+      <button type="button" class="btn btn-out" aria-label="Move ${c.label} right" onclick="stepBillSheetColumn('${c.key}', 1)">→</button>
+      <label class="bs-width-label">Width <input type="number" class="bs-width" id="bs-width-${c.key}" aria-label="${c.label} width in pixels" min="64" max="600" step="8" placeholder="Auto" onchange="sizeBillSheetColumn('${c.key}', this)"></label>
+    </div>`).join(''));
   }
   const showDetails = document.getElementById('bs-room-details').checked;
-  const columns = BILL_SHEET_COLUMNS.filter(c => c.reference ? showDetails : document.getElementById('bs-col-' + c.key).checked);
+  const columns = billSheetLayout.order.map(key => BILL_SHEET_COLUMNS.find(c => c.key === key))
+    .filter(c => c.fixed || (c.reference ? showDetails : document.getElementById('bs-col-' + c.key).checked));
   const includeVacant = document.getElementById('bs-include-vacant').checked;
   const occupancy = getOccupancy(p);
   const vacantNumbers = new Set(occupancy.vacant.map(r => r.number));
@@ -4363,7 +4508,8 @@ function renderBillSheet() {
   };
   const totalValue = c => {
     if (c.reading || c.reference) return '—';
-    if (c.key === 'status' || c.note) return '';
+    if (c.key === 'room') return 'TOTAL';
+    if (c.key === 'tenant' || c.key === 'status' || c.note) return '';
     if (c.key === 'kWh') return fmtKwh(totals[c.key]);
     if (['wifi', 'prevBalance'].includes(c.key) && !totals[c.key]) return '—';
     return fmt(totals[c.key]);
@@ -4394,11 +4540,10 @@ function renderBillSheet() {
 
       <div class="tbl-wrap">
         <table id="bs-table">
+          <colgroup>${columns.map(c => `<col data-bs-column="${c.key}">`).join('')}</colgroup>
           <thead>
             <tr>
-              <th>Room</th>
-              <th>Tenant</th>
-              ${columns.map(c => `<th data-bs-column="${c.key}" style="text-align:${c.align}">${c.label}</th>`).join('')}
+              ${columns.map(c => `<th data-bs-column="${c.key}" tabindex="0" draggable="true" title="Click to sort; drag to reorder; Alt+Left/Right moves this column" ondragstart="dragBillSheetColumn(event, '${c.key}')" ondragend="billSheetDragKey = null; billSheetSuppressSortUntil = Date.now() + 250" ondragover="event.preventDefault(); this.classList.add('bs-drop-target')" ondragleave="this.classList.remove('bs-drop-target')" ondrop="dropBillSheetColumn(event, '${c.key}')" onkeydown="keyBillSheetColumn(event, '${c.key}')" style="text-align:${c.align}">${c.label}</th>`).join('')}
             </tr>
           </thead>
           <tbody>
@@ -4410,6 +4555,8 @@ function renderBillSheet() {
               const details = showDetails ? reference(r) : {};
               const note = getBillSheetNote(r.number, p);
               const cells = columns.map(c => {
+                if (c.key === 'room') return `<td data-bs-column="room"><strong>${esc(number)}</strong> ${badge}</td>`;
+                if (c.key === 'tenant') return `<td data-bs-column="tenant">${vacant ? '—' : esc(tenant)}${!b ? '<div class="bs-no-bill">No bill generated</div>' : ''}</td>`;
                 if (c.note) return `<td data-bs-column="notes"><div class="bs-note-text">${esc(note)}</div><button class="btn btn-out bs-note-edit" data-room-number="${escAttr(r.number)}" data-period="${escAttr(p)}" onclick="openBillSheetNote(this)">${note ? 'Edit note' : 'Add note'}</button></td>`;
                 if (c.reference) return `<td data-bs-column="${c.key}" style="text-align:${c.align}">${details[c.key]}</td>`;
                 if (!b) return `<td data-bs-column="${c.key}" style="text-align:${c.align};font-style:italic">—</td>`;
@@ -4417,16 +4564,11 @@ function renderBillSheet() {
                   : c.key === 'prevBalance' && b.prevBalance > 0 ? 'var(--err)' : '';
                 return `<td data-bs-column="${c.key}" style="text-align:${c.align};${color ? 'color:' + color : ''}">${value(b, c)}</td>`;
               }).join('');
-              return `<tr>
-                <td><strong>${esc(number)}</strong> ${badge}</td>
-                <td>${vacant ? '—' : esc(tenant)}${!b ? '<div class="bs-no-bill">No bill generated</div>' : ''}</td>
-                ${cells}
-              </tr>`;
+              return `<tr>${cells}</tr>`;
             }).join('')}
           </tbody>
           <tfoot>
             <tr style="font-weight:700;border-top:2px solid var(--g200);background:var(--g50)">
-              <td colspan="2">TOTAL</td>
               ${columns.map(c => `<td data-bs-column="${c.key}" style="text-align:${c.align}">${totalValue(c)}</td>`).join('')}
             </tr>
           </tfoot>
@@ -4439,6 +4581,7 @@ function renderBillSheet() {
       </div>
     </div>
   `;
+  applyBillSheetWidths(columns);
 }
 
 // Notes belong to the physical room and month, not a tenancy or a generated bill.
@@ -4622,6 +4765,7 @@ function startTableLabeler() {
 document.addEventListener('click', e => {
   const th = e.target.closest('thead th');
   if (!th || !th.textContent.trim()) return;
+  if (th.closest('#bs-table') && Date.now() < billSheetSuppressSortUntil) return;
   if (th.closest('#modal-box') || th.closest('#print-area')) return;
   const table = th.closest('table');
   if (!table) return;

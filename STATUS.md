@@ -162,3 +162,10 @@ one run, it does not flip `$AUTOMATION_ENABLED`.
 Investigate before the next scheduled run. Nothing further was committed, pushed, or notified this run.
 
 <!-- stray test edit -->
+
+
+## TASK-010 — Needs human verification (2026-12-07)
+Bill-sheet column layout is on task-010, not released. Pending physical iOS Safari/Android Chrome
+usability, touch/move controls and printer output checks. Headless screenshots cover360/390/768/1366/
+1600 and print; long notes can still span pages, and preferences are page-session only. Independent
+review and explicit integration approval are required before release. No production records changed.

@@ -681,3 +681,57 @@ No arithmetic/auth/schema/global-instruction changes; persistence exception limi
 release. High risk by financial report context: independent review and held human merge. Run npm test
 with stub fixtures; test multiple tenancies, missing/zero/future readings, configured-vs-billed rent,
 unchanged totals/writes from display controls; settings-only scoped note writes, reload/clear/XSS/failed-save/account-isolation cases, print and widths. No unrelated tasks or preference persistence work.
+
+<!-- TASK-010: explicit human request; Risk: High; Execution: Solo -->
+
+### TASK-010 — Compact, reorderable and adjustable bill-sheet columns
+
+status: approved
+owner: builder
+source: explicit human request (2026-12-07)
+risk: High
+checkpoint: Report layout preserves every financial field association
+
+#### Objective and approach
+
+Remove stretched empty column space, enable dragging column headers/layout rows to reorder, and adjustable
+widths in Columns with accessible move buttons and Auto-fit/Reset layout. Room/Tenant stay mandatory but
+may move. Model order and widths by stable column keys in page memory, not column indices or cloud data.
+Complex interaction uses formal verification; financial header/value/footer alignment warrants held review.
+
+#### Files
+
+index.html (Bill Sheet rendering/layout controls and scoped sort-event guard only), tests/bill-sheet.spec.js,
+TASKS.md (TASK-010 only), CHANGELOG.md, TEST_REPORT.md, STATUS.md (pending physical QA only), docs/FEATURES.md; REVIEW.md independent reviewer only.
+
+#### Acceptance criteria
+
+- Default compact table uses content width, not stretched100% space. Keep full-width report container,
+  readable amounts, mobile cards and contained table scrolling for many/wide columns.
+- Drag headers or Columns rows into order; all columns including Room/Tenant/reference fields can move.
+  Buttons and Alt+Left/Right header shortcuts provide keyboard/touch alternatives; sort click still works.
+- Columns width inputs resize by stable key; min widths prevent monetary text clipping; Auto-fit clears
+  widths, Reset layout restores default order and widths without changing selected fields.
+- Header, body, unbilled/vacant rows, notes/actions and footer cells always use the same ordered keys.
+  Existing identity/status text, sums and metadata stay associated with their field. No missing cells.
+- Order/width survive month/tab/rerenders and column hiding/reference toggling in this page session.
+  No storage/cloud persistence added. Print preserves order and fits widths automatically to the page.
+- Financial db/notes/settings and write log unchanged by layout controls. No calculation, auth, schema,
+  persistence, global instructions or infrastructure changes. Regression/focused tests and independent QA pass.
+
+#### UI brief (tier2)
+
+Existing tokens/native controls; Print remains primary. Columns disclosure contains drag grip, visible
+field label, left/right buttons and labeled width input. Min44px controls,8px gaps, visible focus,
+keyboard drag alternatives and live reordered feedback. Short hint explains dragging and sizing.
+Compact content-fit default avoids wasted space; overflow stays inside table on smaller screens. Empty
+report keeps layout controls. No loading/error request states added; fields with no data stay absent.
+No motion/destructive action. Test360/390/768/1366/1600 and print, keyboard, drag and long/missing fields.
+Physical devices/printers and earlier long-note pagination limitations stay disclosed.
+
+#### Constraints and verification
+
+Vanilla JS/no dependencies; one scoped task, no unrelated improvements, record writes or deployment.
+Run npm test and docs checks; test actual drag, resize/hide/reorder cycles, sort interaction, all-visible
+and no-optional fields, exact numeric/total association and no writes. Render and inspect screenshots.
+Independent final review required; hold integration for human because financial artifact alignment matters.
