@@ -175,5 +175,6 @@ Optional bill-sheet due/security-deposit fields and independent room-reference c
 awaiting independent review and held human release. Pending physical iOS Safari/Android Chrome and printer
 output checks. Fixture screenshots cover320/360/390/768/1366/1600, print and Columns panel200% text.
 Existing whole-page header enlarged-text overflow and long-note print pagination remain outside scope.
-Display settings now save on this device per account; security deposit is the exact tenancy's configured reference rather
-than a historical snapshot and vacant rows show absent. No production records changed.
+Display settings now sync through the existing account cloud settings row; security deposit is the exact tenancy's configured reference rather
+than a historical snapshot and vacant rows show absent. Shared settings-row last-write-wins remains; concurrent devices/rate editors may overwrite settings.
+No production records changed or cloud synchronization verified against production.

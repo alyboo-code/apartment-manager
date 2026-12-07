@@ -610,8 +610,9 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
     <button class="btn btn-out" onclick="fitBillSheetColumns(false)">Auto-fit columns</button>
     <button class="btn btn-out" onclick="fitBillSheetColumns(true)">Reset layout</button>
     <span>Drag headers to reorder. Use Columns for move buttons and widths.</span>
-    <span>Saved settings apply to this browser and account.</span>
+    <span>Settings sync across your devices for this account.</span>
     <span id="bs-preferences-status" role="status" aria-live="polite"></span>
+    <button id="bs-preferences-retry" class="btn btn-out" style="display:none" onclick="syncBillSheetPreferences()">Retry settings sync</button>
     <span id="bs-layout-status" role="status" aria-live="polite"></span>
   </div>
   <div id="billsheet-content"></div>
@@ -4330,15 +4331,91 @@ const BILL_SHEET_COLUMNS = [
   { key: 'roomRent', label: 'Room rent (reference)', align: 'right', reference: true },
   { key: 'lastReading', label: 'Last reading (month)', align: 'right', reference: true },
 ];
-// Presentation preferences are stored per account on this device; no financial data or cloud writes.
+// Report preferences share the existing account settings row; financial records stay untouched.
 const billSheetLayout = { order: BILL_SHEET_COLUMNS.map(c => c.key), widths: {} };
 let billSheetDragKey = null;
 let billSheetSuppressSortUntil = 0;
 let billSheetPreferenceOwner;
-const BILL_SHEET_PREFERENCES_KEY = 'apt_bill_sheet_preferences:';
+let billSheetPreferenceState;
+let billSheetSettingsWrites = Promise.resolve();
+
+// Only Bill Sheet auto-save and Notes share this lane. Merge latest settings after waiting.
+function queueBillSheetSettingsWrite(owner, action) {
+  const next = billSheetSettingsWrites.catch(() => {}).then(() => {
+    if (_session && _session.user.id === owner) return action();
+  });
+  billSheetSettingsWrites = next.catch(() => {});
+  return next;
+}
+
+function billSheetPreferenceStatus(state, text, retry) {
+  if (state !== billSheetPreferenceState || !_session || _session.user.id !== state.owner) return;
+  document.getElementById('bs-preferences-status').textContent = text;
+  document.getElementById('bs-preferences-retry').style.display = retry ? '' : 'none';
+}
+
+function pendingBillSheetSettings(owner) {
+  return loadOutbox().filter(op => op.table === 'settings' && op.payload && op.payload.user_id === owner);
+}
+
+async function syncBillSheetPreferences(state = billSheetPreferenceState) {
+  if (!state || !state.draft || state.running) return;
+  state.running = true;
+  const current = () => state === billSheetPreferenceState && _session && _session.user.id === state.owner;
+  billSheetPreferenceStatus(state, 'Saving settings…', false);
+  try {
+    await queueBillSheetSettingsWrite(state.owner, async () => {
+      while (current() && state.draft) {
+        // Another reconnect flush can already be active. Let it finish before checking older snapshots.
+        while (_flushing && current()) await new Promise(resolve => setTimeout(resolve, 25));
+        if (!current()) return;
+        if (loadOutbox().some(op => op.payload && op.payload.user_id !== state.owner)) {
+          billSheetPreferenceStatus(state, 'Settings not synced. Sign in to the account with pending changes first, then retry.', true);
+          return;
+        }
+        if (pendingBillSheetSettings(state.owner).length) {
+          await flushOutbox();
+          if (!current()) return;
+          if (pendingBillSheetSettings(state.owner).length) {
+            const rejected = pendingBillSheetSettings(state.owner).some(op => op.hardError);
+            billSheetPreferenceStatus(state, rejected
+              ? 'Settings not synced — server rejected a change. See the sync warning and retry.'
+              : 'Settings waiting to sync. Keep this page open for your latest changes.', true);
+            return;
+          }
+        }
+        const draft = state.draft, revision = state.revision;
+        // Read after every wait: an intervening note/rate update must not be replaced by an old snapshot.
+        db.settings = { ...db.settings, billSheetPreferences: draft };
+        const saved = await persistUpsert('settings', db.settings);
+        if (!current()) return;
+        state.observed = JSON.stringify(draft);
+        if (!saved) {
+          const pending = pendingBillSheetSettings(state.owner);
+          if (!pending.length) toast('Settings not saved — keep this page open and retry', 't-err');
+          billSheetPreferenceStatus(state, !pending.length
+            ? 'Settings not saved to cloud or offline storage. Keep this page open and retry.'
+            : pending.some(op => op.hardError)
+            ? 'Settings not synced — server rejected the change. See the sync warning and retry.'
+            : 'Settings waiting to sync. Keep this page open for your latest changes.', true);
+          return;
+        }
+        if (revision === state.revision) state.draft = null;
+      }
+      if (current()) billSheetPreferenceStatus(state, 'Settings synced across your devices.', false);
+    });
+  } catch (e) {
+    billSheetPreferenceStatus(state, 'Settings not synced. Keep this page open and retry.', true);
+  } finally {
+    state.running = false;
+  }
+}
+
+window.addEventListener('online', () => { syncBillSheetPreferences(); });
 
 function restoreBillSheetPreferences(owner) {
   billSheetPreferenceOwner = owner;
+  billSheetPreferenceState = { owner, draft: null, revision: 0, running: false, observed: JSON.stringify(db.settings.billSheetPreferences) };
   billSheetLayout.order = BILL_SHEET_COLUMNS.map(c => c.key);
   billSheetLayout.widths = {};
   billSheetDragKey = null;
@@ -4348,11 +4425,11 @@ function restoreBillSheetPreferences(owner) {
   document.getElementById('bs-layout-status').textContent = '';
   const status = document.getElementById('bs-preferences-status');
   status.textContent = '';
+  document.getElementById('bs-preferences-retry').style.display = 'none';
   if (!owner) return;
   try {
-    const raw = localStorage.getItem(BILL_SHEET_PREFERENCES_KEY + owner);
-    if (!raw) return;
-    const saved = JSON.parse(raw);
+    const saved = db.settings.billSheetPreferences;
+    if (saved === undefined || saved === null) return;
     if (!saved || Array.isArray(saved) || saved.version !== 1) throw new Error('Unsupported preferences');
     const keys = BILL_SHEET_COLUMNS.map(c => c.key);
     if (Array.isArray(saved.order)) {
@@ -4373,7 +4450,7 @@ function restoreBillSheetPreferences(owner) {
     if (typeof saved.includeVacant === 'boolean') document.getElementById('bs-include-vacant').checked = saved.includeVacant;
     if (typeof saved.showDetails === 'boolean') document.getElementById('bs-room-details').checked = saved.showDetails;
   } catch (e) {
-    status.textContent = 'Saved Bill Sheet settings unavailable on this device. Using defaults.';
+    status.textContent = 'Saved Bill Sheet settings unavailable. Using defaults.';
   }
   const options = document.getElementById('bs-column-options');
   billSheetLayout.order.forEach(k => options.appendChild(options.querySelector('[data-bs-layout="' + k + '"]')));
@@ -4385,16 +4462,12 @@ function saveBillSheetPreferences() {
   if (!owner || owner !== billSheetPreferenceOwner) return;
   const selected = {};
   BILL_SHEET_COLUMNS.filter(c => !c.fixed).forEach(c => { selected[c.key] = document.getElementById('bs-col-' + c.key).checked; });
-  const status = document.getElementById('bs-preferences-status');
-  try {
-    localStorage.setItem(BILL_SHEET_PREFERENCES_KEY + owner, JSON.stringify({version: 1, selected,
-      order: billSheetLayout.order, widths: billSheetLayout.widths,
-      includeVacant: document.getElementById('bs-include-vacant').checked,
-      showDetails: document.getElementById('bs-room-details').checked}));
-    status.textContent = 'Bill Sheet settings saved on this device.';
-  } catch (e) {
-    status.textContent = 'Bill Sheet settings not saved on this device. Changes apply until you leave this page.';
-  }
+  const state = billSheetPreferenceState;
+  state.draft = {version: 1, selected, order: [...billSheetLayout.order], widths: {...billSheetLayout.widths},
+    includeVacant: document.getElementById('bs-include-vacant').checked,
+    showDetails: document.getElementById('bs-room-details').checked};
+  state.revision++;
+  syncBillSheetPreferences(state);
 }
 
 function changeBillSheetPreferences() {
@@ -4507,7 +4580,7 @@ function renderBillSheet() {
   const p = getPer('bs-m', 'bs-y');
   const options = document.getElementById('bs-column-options');
   const owner = _session && _session.user && _session.user.id || null;
-  const restore = owner !== billSheetPreferenceOwner;
+  const restore = owner !== billSheetPreferenceOwner || (billSheetPreferenceState && !billSheetPreferenceState.draft && !billSheetPreferenceState.running && billSheetPreferenceState.observed !== JSON.stringify(db.settings.billSheetPreferences));
   if (restore) options.innerHTML = '<legend>Report columns (Room and Tenant always shown)</legend>';
   if (!options.querySelector('input')) {
     options.insertAdjacentHTML('beforeend', BILL_SHEET_COLUMNS.map(c => `<div class="bs-col-row" data-bs-layout="${c.key}" ondragover="event.preventDefault(); this.classList.add('bs-drop-target')" ondragleave="this.classList.remove('bs-drop-target')" ondrop="dropBillSheetColumn(event, '${c.key}')">
@@ -4715,20 +4788,33 @@ function billSheetNoteKey(event) {
 
 async function saveBillSheetNote() {
   const form = document.getElementById('bs-note-form');
-  const { roomNumber, period, ownerId } = form.dataset;
-  if (!_session || _session.user.id !== ownerId) { closeModal(); toast('Please reopen the note after signing in', 't-err'); return; }
-  const text = document.getElementById('bs-note-text').value.trim();
   const button = document.getElementById('bs-note-save');
-  if (button.disabled) return;
-  button.disabled = true;
+  if (!form || !button || button.disabled) return;
+  if (!_session || _session.user.id !== form.dataset.ownerId) { closeModal(); toast('Please reopen the note after signing in', 't-err'); return; }
+  const text = document.getElementById('bs-note-text').value.trim();
   const status = document.getElementById('bs-note-status');
+  button.disabled = true;
   status.textContent = 'Saving note…';
-  const pendingSettings = () => loadOutbox().filter(op => op.table === 'settings' && op.payload && op.payload.user_id === ownerId);
+  // Capture the submitted editor before waiting; never read a replacement modal.
+  return queueBillSheetSettingsWrite(form.dataset.ownerId, () => saveBillSheetNoteNow(form, text, button, status));
+}
+
+async function saveBillSheetNoteNow(form, text, button, status) {
+  const currentEditor = () => document.getElementById('bs-note-form') === form && document.getElementById('overlay').classList.contains('open');
+  if (!currentEditor()) return;
+  const { roomNumber, period, ownerId } = form.dataset;
+  if (!_session || _session.user.id !== ownerId) return;
+  const pendingSettings = () => pendingBillSheetSettings(ownerId);
+  if (loadOutbox().some(op => op.payload && op.payload.user_id !== ownerId)) {
+    status.textContent = 'Not saved. Sign in to the account with pending changes first, then retry.';
+    button.disabled = false;
+    return;
+  }
   // Do not write a new settings snapshot ahead of an older queued snapshot: the
   // shared writer replays its outbox after writing, which could restore the old note.
   if (pendingSettings().length) {
     await flushOutbox();
-    if (!_session || _session.user.id !== ownerId) { closeModal(); return; }
+    if (!_session || _session.user.id !== ownerId || !currentEditor()) return;
     if (pendingSettings().length) {
       status.textContent = 'Previous changes are still waiting to sync. This edit is not saved yet; keep this window open and retry.';
       button.disabled = false;
@@ -4742,7 +4828,7 @@ async function saveBillSheetNote() {
   // previously queued note snapshots or any billing records/rates.
   db.settings = { ...db.settings, billSheetNotes: notes };
   const saved = await persistUpsert('settings', db.settings);
-  if (!_session || _session.user.id !== ownerId) { closeModal(); return; }
+  if (!_session || _session.user.id !== ownerId || !currentEditor()) return;
   renderBillSheet();
   const pending = pendingSettings();
   if (!saved) {

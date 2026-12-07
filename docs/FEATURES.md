@@ -126,8 +126,8 @@ month. Saved bills on retained moved-out/inactive room records remain visible wi
 snapshots regardless of that toggle. Vacancy rows contribute no hypothetical rent or charges.
 Columns selects report fields; Room and Tenant remain visible. Previous/current readings display only
 the selected bill's saved values, including zero and fractional precision; missing values are absent.
-Options apply across rerenders/month changes and print. TASK-011 saves display choices in this
-browser per authenticated account across reloads; they are not saved to the cloud database. Amounts and totals use the existing saved bills/payments;
+Options apply across rerenders/month changes and print. TASK-011 saves display choices across devices
+for the authenticated account in the existing cloud settings config. Amounts and totals use the existing saved bills/payments;
 columns and unbilled vacancy rows never recalculate or change financial records.
 
 ### Monthly summary enhancements (TASK-009)
@@ -140,8 +140,8 @@ or substituted for billed amounts. Dates prevent an old meter reading from appea
 Notes is selected by default in Columns. Add/Edit note opens a per-room/month editor with Save/Cancel;
 blank text clears that note. Notes are account-scoped in existing settings storage, not bill or tenant
 notes, and display on print with editing controls/toasts hidden. Explicit save reports confirmed success,
-pending sync or rejection. TASK-011 saves normal report choices on this device per account; monthly notes
-still persist separately in cloud settings.
+pending sync or rejection. TASK-011 saves normal report choices and monthly notes as separate fields in
+the existing account cloud settings row.
 
 ### Bill sheet layout controls (TASK-010)
 
@@ -150,8 +150,8 @@ headers or the Columns panel grips to reorder fields; left/right buttons and Alt
 header offer alternatives. Room and Tenant remain visible but can move. Column width inputs set screen
 widths by stable field key; numeric text minimums prevent clipping. Auto-fit clears custom widths; Reset
 layout also restores default order while preserving field visibility. Changes survive month/tab/rerenders
-and hidden/reference-column toggles. TASK-011 also saves these choices in account-keyed browser storage
-across reloads, without writing financial records or cloud settings.
+and hidden/reference-column toggles. TASK-011 also saves these choices across devices in account cloud
+settings, without writing financial records.
 Print keeps field order and automatically fits widths to paper. Small-screen cards retain the existing
 responsive layout; tables with many or manually widened fields scroll inside the report container.
 
@@ -168,10 +168,16 @@ Show room details still gates these two fields and enables vacancies; turning it
 individual selections. Selections can be edited while the master is off. All four fields share existing
 stable-key order/width/print/mobile behavior. No financial or cloud record writes added.
 
-Display choices now save automatically in this browser for the authenticated account through
-saveBillSheetPreferences/restoreBillSheetPreferences. Saved fields include selections, column order,
-widths, Include vacant rooms and Show room details; month/year and note content are excluded. A different
-account starts with its own saved choices or defaults, including within the same page after login.
-Other browsers/devices do not sync these choices, and clearing browser data removes them. Unsupported
-or unreadable storage falls back to defaults; a failed save explicitly says settings were not saved
-while allowing the current page to keep working. Auto-fit and Reset layout save their changes too.
+Display choices save automatically across devices through saveBillSheetPreferences/syncBillSheetPreferences
+and the existing settings writer/outbox. restoreBillSheetPreferences reads settings.billSheetPreferences
+on report/account load and after normal cloud refresh while no unsaved draft is active. Saved fields are
+selections, order, widths and Include vacant rooms/Show room details; month/year and note content are
+excluded from the preferences object. Old browser-only preference keys are ignored, never uploaded.
+Confirmed writes show synced; offline/rejected/storage-failure messages distinguish unsynced changes.
+Keep the page open for the newest unsaved draft and use Retry settings sync; ordinary reconnect retries.
+Rapid edits coalesce behind one settings write; Notes shares a scoped write lane, merging latest settings
+after waiting and draining older account settings snapshots before newer writes. Pending changes for a
+different account block these report writes until handled in that account. No generic auth/outbox change.
+Settings retain existing whole-row last-write-wins across devices and other settings editors. This is
+reload/normal-refresh sync, not real-time collaboration or field-level conflict resolution. Concurrent
+devices or rate editors can overwrite one another's settings row. No production validation performed.

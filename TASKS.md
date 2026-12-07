@@ -755,11 +755,12 @@ Vacant physical rows have no current tenancy deposit and display a dash. Histori
 another tenancy's deposit. Add independent checked-by-default controls for Room rent (reference) and
 Last reading (month); Show room details remains their visibility master and enables vacancy as before.
 Independent selections remain editable when the master is off and survive master toggles. Save display
-choices across reloads in this browser per authenticated account, with truthful failure feedback.
+choices across devices through the existing per-account settings config and acknowledged writer/outbox.
+The user explicitly selected cross-device sync, superseding the earlier device-only assumption/approval.
 
 #### Files
 
-index.html (Bill Sheet only), tests/bill-sheet.spec.js, docs/FEATURES.md, TASKS.md (TASK-011 only),
+index.html (Bill Sheet preferences and scoped Notes/settings-write coordination only), tests/bill-sheet.spec.js, docs/FEATURES.md, TASKS.md (TASK-011 only),
 CHANGELOG.md, TEST_REPORT.md, STATUS.md (pending physical QA only), docs/DATA_MODEL.md; REVIEW.md independent reviewer only.
 
 #### Acceptance criteria
@@ -773,15 +774,22 @@ CHANGELOG.md, TEST_REPORT.md, STATUS.md (pending physical QA only), docs/DATA_MO
 - Room rent and Last reading can each hide/show independently when Show room details is on; master
   off hides both without clearing choices. Existing room-reference sourcing remains unchanged.
 - New fields work with existing drag, move keys/buttons, width, Auto-fit/Reset, sorting and print;
-  selection/order/width survive rerenders and month/tab changes across reloads in this browser for the authenticated account. Persist only display preferences
-  (selected fields, order, widths, Include vacant rooms, Show room details) in account-keyed localStorage.
-  Month/year, notes and financial records remain excluded; no cloud writes. Headers/row/footer keys align with arbitrary selection/order.
-- Report controls never change db, write log, notes, billing identity or financial totals. Existing
+  selection/order/width survive rerenders, reloads and another device for the same authenticated account.
+  Store display preferences only (selected fields, order, widths, vacancy/details flags) under the
+  existing settings config billSheetPreferences via persistUpsert/outbox. No schema or new API reads.
+  Month/year, note content and financial records excluded from the preferences object. Ignore old local
+  cache; never silently upload stale browser preferences over cloud state. Headers/row/footer keys align with arbitrary selection/order.
+- Report controls change only settings.billSheetPreferences, preserving notes/rates and financial records. Existing
   account filtering preserved; no financial persistence/auth/schema/production/global-instruction changes.
 - Storage uses versioned validated data, ignores unknown/duplicate keys and invalid widths, defaults
   safely for malformed/unsupported/unavailable storage, appends newly introduced columns. Mandatory
   Room/Tenant stay shown. Fresh account initialization resets stale DOM/layout; switching users cannot
-  leak prior settings. Quota/denial failures show truthful concise not-saved feedback while UI works.
+  leak prior settings. Acknowledged sync/pending/rejected/outbox-storage failure statuses are truthful while UI works.
+  Serialize/coalesce rapid preference edits and Notes writes, drain older settings outbox first and
+  re-read settings after waits; newest edit wins locally. Check owner before/after every await. Apply
+  cloud updates on report render after reload/normal refresh only when no unsaved local draft. Retain
+  unsaved latest choices with a Retry settings sync action; do not claim durable storage for memory drafts.
+  Existing shared settings-row last-write-wins remains; not real-time collaborative conflict resolution.
 - Focused/full fixture tests, applicable self-review/QA and rendered responsive checks pass, evidence
   recorded; independent fresh review required, held human integration, no automatic release.
 
@@ -790,8 +798,10 @@ CHANGELOG.md, TEST_REPORT.md, STATUS.md (pending physical QA only), docs/DATA_MO
 Reuse existing tokens, checkbox labels and Columns controls; Print stays primary. Room/Tenant mandatory.
 Add a short panel hint that the two room reference fields require Show room details. Keep normal
 selection feedback through immediate rerender. New read-only cells use existing currency/date/dash
-formatting; no new destructive actions or network loading states. Device-only saved settings and
-truthful local save/unavailable/not-saved statuses reuse the existing live-status treatment. Existing
+formatting; no new destructive actions. Saving/synced/waiting/rejected/not-saved statuses reuse the
+existing live-status treatment. A labeled Retry settings sync button reuses min44px buttons/focus and
+appears only when needed. Cross-device copy distinguishes cloud sync and unsaved edits. Render these
+states at390/1366 and preserve320+,200% panel and print behavior. Existing
 financial empty/loading/error behavior retained. Labels and native keyboard/focus affordances maintained, touch targets >=44px.
 Render360/390/768/1366/1600 and print, check320 reflow and200% text. No animation added; existing reduced
 motion behavior retained. Contrast inherits existing controls/tokens and is checked for new text.
@@ -802,7 +812,9 @@ Real mobile devices and physical printers remain pending human checks.
 High/Solo for financial report selection; builder ends review, cannot approve or merge. Vanilla JS,
 no dependencies or architecture changes. Stub fixtures only: due rollover, billed/historical/unbilled/
 vacant rows, exact tenancy and missing/zero/invalid deposit, independent reference selections/master,
-layout/print, unchanged totals/db/writes. Run npm test -- --workers=1, docs consistency/decisions and
-Git diff checks; record actual results and limitations. No commit until parent review handoff. User explicitly added saved-settings scope; after the parent
-asked device-only versus cloud sync and provided time to answer, assume this browser per account.
-Restore/reload/account-switch/malformed-storage/denial tests required; device-only limitation visible.
+layout/print, unchanged financial totals/records/rates/notes and settings-only scoped writes. Run npm test -- --workers=1, docs consistency/decisions and
+Git diff checks; record actual results and limitations. No commit until parent review handoff.
+Add two independent fixture browser contexts to prove cloud reload, account switch during delayed write,
+rapid edits, offline old snapshot/new draft/recovery and Notes coordination, rejection/quota and truthful
+statuses. Current UI/Supabase skills apply; no credentials/live accounts. Prior approval for4b765ba does
+not cover this extension; fresh independent review and held human merge required.

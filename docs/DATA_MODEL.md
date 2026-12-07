@@ -112,7 +112,6 @@ can overwrite the settings row); this feature does not introduce conflict resolu
 | Key | Constant | Contents | Owner |
 |---|---|---|---|
 | `apt_outbox` | `OUTBOX_KEY` | JSON array of queued write ops | `loadOutbox()` / `writeOutbox()` |
-| `apt_bill_sheet_preferences:<user id>` | `BILL_SHEET_PREFERENCES_KEY` (prefix) | Versioned Bill Sheet display choices only | `restoreBillSheetPreferences()` / `saveBillSheetPreferences()` |
 | `apt_sort_prefs` | `SORT_KEY` | Per-table sort preferences | `loadSortPrefs()` / `saveSortPrefs()` |
 | `apt_local_db` | — | **Legacy.** Whole-db backup from the old scheme | `syncLocalBackup()`, delete-on-migrate |
 | `apt_unsynced_at` | — | **Legacy.** Companion timestamp | `syncLocalBackup()`, delete-on-migrate |
@@ -121,15 +120,23 @@ can overwrite the settings row); this feature does not introduce conflict resolu
 `apt_local_db` and `apt_unsynced_at` are read once by `syncLocalBackup()` and removed. New code must
 never write them — that scheme is what Hard Rule 3 exists to prevent.
 
-TASK-011 Bill Sheet browser preferences are {version:1, selected:{columnKey:boolean}, order:[columnKey],
-widths:{columnKey:number}, includeVacant:boolean, showDetails:boolean}. Keys come only from
-BILL_SHEET_COLUMNS; Room/Tenant are mandatory and not stored as optional selections. Widths restore only
-finite numbers in64..600; unknown/duplicate order keys are removed and new columns append with defaults.
-Unsupported/malformed JSON or denied storage defaults safely with visible feedback. Saving happens only
-for the authenticated account's current display choices; failures retain this page's choices and report
-not saved. This device-only key contains no bills, payments, note text, month/year or authentication data.
-It is separate from the cloud settings row, financial writers and outbox. Account changes reset prior
-report controls/layout before restoring that account. Cloud reads/writes and schema are unchanged.
+TASK-011 settings config field billSheetPreferences is {version:1, selected:{columnKey:boolean},
+order:[columnKey], widths:{columnKey:number}, includeVacant:boolean, showDetails:boolean}. Cloud settings
+is the source of truth; obsolete apt_bill_sheet_preferences:<user id> browser values are ignored and
+never migrated/uploaded automatically. Keys come from BILL_SHEET_COLUMNS; Room/Tenant stay mandatory.
+Only finite numeric widths64..600 restore; unknown/duplicate order keys are removed, new columns append
+with defaults and invalid/unsupported config safely defaults. No month/year, bills, payments or note text
+inside this object. billSheetNotes remains its separate config field. No schema/table/API-read change.
+Preference saves use persistUpsert('settings', db.settings) and its existing server acknowledgement/outbox.
+A scoped queueBillSheetSettingsWrite lane serializes preference/Notes writes and merges current settings
+after waits. Older queued account settings drain first so success cannot replay an older snapshot over
+newer report settings. Latest preference drafts coalesce in memory; retain page and Retry if unsynced.
+Acknowledged sync differs from offline pending, rejected and outbox-storage failure. Account checks
+before/after awaits prevent an old save updating new-account UI/state; report calls refuse to trigger
+writes/flushes with foreign-account pending upserts. Generic outbox/auth behavior remains unchanged.
+Cloud settings apply on report load/normal refresh only when no dirty draft is active. No real-time
+subscription, field merge or cross-device conflict resolution: existing whole-settings-row last-write-wins
+still applies to concurrent devices/rate editors. No live/production synchronization test was performed.
 
 ### Outbox op shape
 

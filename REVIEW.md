@@ -528,3 +528,98 @@ Gate: **approved**, never done, held for explicit human release under D-032 beca
 identity/alignment is protected and this is a High/Solo task. Fresh same-provider review satisfies role
 separation; correlated blind spots remain possible. Reviewer edited only REVIEW.md and TASK-011 status.
 No code/test fixes, credential access, live data operation, commit, push, merge or deployment performed.
+
+## TASK-011 cloud revision independent review — 2026-12-07 — REWORK
+
+Reviewed main fc2dccc..task-011 working tree, including cloud extension after4b765ba, in a fresh
+authorized context. Prior device-only approval does not cover this revision. Read project workflow,
+contract, relevant architecture/data/decisions and evidence; applied UI tier2 and Supabase skills.
+
+Must fix (P1), stable anchors saveBillSheetNote / saveBillSheetNoteNow:
+The new serialized Notes callback reads the current editor only after waiting for a preference write.
+It does not capture the submitted form/room/text or disable Save/show progress at submission. A user
+can cancel the queued editor and open another room; the callback then saves the replacement editor's
+unsubmitted text to the replacement room, closes it, and reports Note saved. This violates Notes
+preservation, user control and truthful feedback (H1/H3/H5 severity3).
+
+Independent reproduction using scratch Playwright with the existing fixture double, blocked service
+workers and no external Supabase traffic: hold a preference settings upsert; submit room101 June2026
+text Submitted room101 note; observe Save still enabled and empty note status; Cancel; open room102;
+type Unsubmitted room102 private draft without submitting; release preference write. Server fixture
+contains only room102's unsubmitted draft, room101's submitted note is lost, replacement modal closes,
+and final toast is Note saved. Zero page errors. Scratch reproduction and screenshot:
+C:/Users/DevLabs-Test/AppData/Local/Temp/task011-cloud-review.cjs and task011-cloud-wrong-note.png.
+Capture submission identity/text and immediate in-flight feedback before enqueueing, then guard the
+original editor/session across waits; cancel/replacement must never cause a replacement draft write
+or replacement UI mutation. Add this exact regression and repeat affected/full verification.
+
+Independent verification on reviewed final code: npm test -- --workers=1 **61 passed,0 failed(42.1s)**;
+Check-DocsConsistency no drift; Verify-Decisions **8/8**; git diff --check passes. Passing suite covers
+fresh second browser/reload, ignored obsolete local preferences, sanitization, delayed coalescing,
+Notes/preference ordering, offline older snapshot drain, dirty refresh, account switch and reject/quota.
+Those existing cases do not cover the reproduced queued-editor replacement interaction.
+
+Independently viewed screenshots from this rerun: test-results/bill-sheet-cloud-display-p-f6016-e-status-
+is-truthful-reject-chromium/cloud-reject-390.png, bill-sheet-cloud-display-p-4c9ae-s-is-truthful-network-
+quota-chromium/cloud-network-quota-390.png, and bill-sheet-new-optional-fi-0ae3e-ues-and-responsive-controls-
+chromium/optional-1366.png. Changed sync/error copy and Retry remain readable; quota final toast correctly
+says not saved; desktop optional identities/reference cells and synced feedback align. Passing runner
+also performs keyboard,320..1600 reflow,200% Columns panel,contrast and print checks; remaining screenshots
+were generated but not visually inspected in this review. The independent scratch browser verified the
+failed delayed Note interaction at390px. No blanket UI pass while that failure remains.
+
+Cloud source/versioned display-only config, current-account preference state checks, scoped writer and
+outbox drain appear consistent with the contract. No schema/auth/generic writer modification. Existing
+whole-settings-row cross-device/rate-editor last-write-wins and keep-page-open memory draft limits are
+explicitly disclosed and acceptable within the approved bounded contract; they do not excuse the new
+local editor regression. No live cloud, physical device/printer or PWA cache verification performed.
+
+Verdict: **rework**, TASK-011 returned to status: codex. After fixes, a fresh recheck is required; any
+approval remains **approved**, never done, held for human integration under D-032. Reviewer changed only
+REVIEW.md and TASK-011 status; no fixes, production/credential access, commit, push, merge or deployment.
+
+## TASK-011 cloud revision recheck — 2026-12-07 — APPROVED (held)
+
+Independently reviewed final Notes rework and two added regressions in the same fresh review context.
+The previous P1 is resolved. saveBillSheetNote now captures original form/text/button/status before
+queueing, checks its owner immediately, disables Save and announces Saving note immediately. The worker
+checks original form identity and open state before starting and after awaits; completion cannot read,
+close or alter a replacement editor. No remaining must-fix identified in the bounded final diff.
+
+Repeated independent original reproduction with scratch task011-cloud-recheck.cjs: held preference
+write, submitted101, observed disabled Save and Saving note, canceled/opened102/typed unsubmitted draft,
+released. No Notes entry written, replacement overlay remains open, its exact text is retained, Save
+enabled, no status/toast falsely reports saved, zero page errors. Independently captured and viewed
+C:/Users/DevLabs-Test/AppData/Local/Temp/task011-cloud-queued-saving-fixed.png and
+task011-cloud-replacement-fixed.png at390px; pending progress and retained replacement draft are readable.
+Full-suite second new regression also proves an already-started original101 write saves only its captured
+101 text and cannot close/change the new102 editor. Existing invalid-owner submission behavior passes.
+
+Independent final npm test -- --workers=1: **63 passed,0 failed(42.0s)**. Docs consistency: no drift;
+Verify-Decisions **8/8**; git diff --check passes. All cloud synchronization, queue/rejection/quota,
+keyboard/native focus, optional date/deposit/room-reference identities, financial preservation and
+account-scoping cases pass on final code. Reviewed these tests against the contract; fresh second
+context restoration uses acknowledged fixture settings rather than local cached preferences.
+
+Expanded independent visual inspection to all optional-field screenshots generated by this final rerun:
+test-results/bill-sheet-new-optional-fi-0ae3e-ues-and-responsive-controls-chromium/optional-320.png,
+optional-360.png, optional-390.png, optional-768.png, optional-1600.png, optional-print.png and
+optional-zoom200.png. Together with prior inspected1366 and reject/quota390 captures, these verify the
+changed report controls and feedback fit existing tokens/hierarchy, mobile reference labels remain
+readable, numeric/total field associations survive layout, print hides controls, and200% Columns panel
+remains contained. Automated final checks verify no normal-size document overflow,44px targets,keyboard
+and hint contrast>=4.5:1. Wider tables scroll within the report; inherited whole-page enlarged-text
+header overflow remains disclosed. UI quick checks pass for scope; earlier H1/H3/H5 finding resolved.
+
+All acceptance criteria pass within fixture/headless verification. Existing whole-settings-row
+last-write-wins across concurrent devices/rate editors and newer offline draft keep-page-open limit
+are documented accepted contract limits. Physical iOS/Android, actual printer output, live production
+cloud/device synchronization and deployed PWA cache/update behavior remain unverified; tests use the
+documented CDN double/SRI substitution and service-worker block for reload determinism. No claim of
+real-time collaboration, field-level conflict resolution or global application accessibility is made.
+
+Gate: **approved**, never done. Held for explicit human integration under D-032 because settings
+persistence and financial artifact identity are protected. This supersedes the immediately preceding
+cloud rework verdict only after the verified fix. Same-provider review is a separate authorized context;
+correlated blind spots remain possible. Reviewer changed only REVIEW.md and TASK-011 status. No app/test
+fix, credential/live data access, commit, push, merge or deployment performed.

@@ -193,3 +193,28 @@ keyboard and print checks repeated; evidence and fixture service-worker limitati
 Builder self-review/applicable QA passed, independent review requested, held human release. No commit,
 merge/push/deploy or credentials/production access. Initial page-session-only implementation is now
 superseded by this authorized device-only saved-setting extension.
+
+### TASK-011 — user-selected cross-device sync supersedes device-only approval (2026-12-07)
+Branch task-011, extension from4b765ba; prior approval no longer covers current scope. User explicitly
+chose Sync across my devices. Formal High/Solo contract updated before code. Existing settings config
+billSheetPreferences is now authoritative; old browser-only values ignored, never uploaded. Preferences
+use existing acknowledged persistUpsert/outbox, no schema/API-read/auth/generic-writer changes. Source
+anchors: restoreBillSheetPreferences,saveBillSheetPreferences,syncBillSheetPreferences,
+queueBillSheetSettingsWrite and saveBillSheetNote/saveBillSheetNoteNow. Scoped Notes serialization is
+necessary because automatic preference writes share the same settings snapshot; merge latest db.settings
+after waits, drain old account snapshots, coalesce rapid drafts, check account before/after awaits.
+Cloud reload/normal refresh applies saved choices when clean; dirty newest choices retained until retry.
+Saving/synced/pending/rejected/unretained failure live status plus Retry settings sync preserve truth.
+Quota failure replaces inherited writer Saved offline toast with scoped Not saved, matching Notes behavior.
+Existing due/deposit/reference behavior preserved. FEATURES/DATA_MODEL/STATUS reconciled to cloud behavior.
+Tests/evidence:61 full passed, then2 affected failure cases passed after quota-toast correction; details
+in TEST_REPORT. Self-review/applicable QA passed; fresh independent review requested, held human merge.
+Limitations: shared settings whole-row LWW across devices/rate editors, no real-time collaboration,
+newer unsaved draft can remain memory-only (explicit keep-page-open warning), physical devices/printers
+and deployed PWA/production cloud not verified. No live data/credentials/global changes or commit/release.
+
+
+### TASK-011 cloud review rework
+Capture Notes submission/editor before settings queue wait; immediately disable Save, skip canceled queued
+forms, keep replacement editor untouched after in-flight completion. Two regression cases; full63/63 passes.
+Returned review for independent recheck; no release or financial changes.

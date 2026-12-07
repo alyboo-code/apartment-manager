@@ -361,3 +361,69 @@ checks pass for changed components; existing global200% header overflow not clai
 scope visibly stated. Clearing browser data removes settings; no cross-device sync. Physical devices,
 printers, offline PWA reload/cache behavior and long-note pagination remain unverified/known limitations.
 Independent fresh review and held human release remain required. No commit/merge/push/deploy performed.
+
+### TASK-011 final scope — cross-device preference sync — 2026-12-07
+Supersedes prior device-only assumptions and4b765ba approval. No release action. Full npm test --
+--workers=1:61 passed0 failed(39.7s), first cloud run. Seven replacement cloud-preference cases cover two
+fresh isolated browser contexts, server fixture reload, stale browser key ignored, independent optional
+fields/order/widths and Auto-fit/Reset; delayed coalesced writes; layout→note and note→layout; preserving
+latest electricity19 and Second note after waits; offline old snapshot/latest draft/reconnect; cloud
+refresh while dirty; account switch during in-flight write; rejection/quota Retry; validated config.
+The first context's acknowledged server fixture row seeds the second independent context, simulating
+one account on another browser without shared localStorage. These are fixture tests, not a live cloud
+or concurrent production project test. New describe keeps serviceWorkers:block as before for deterministic
+fixture reload. No production authentication, credentials or queries performed.
+
+After full run, rendered quota screenshot exposed generic writer's existing Saved offline toast despite
+outbox storage failure. Added scoped preference toast override (same pattern as Notes; generic writer
+unchanged). Affected npm test -- --workers=1 -g 'cloud preference failure status':2 passed0 failed(2.7s).
+No further full rerun for this localized tested change. Existing61 full run and targeted final2 constitute
+recorded verification; do not call final code a newly rerun full61. No other observed failures.
+
+Every original report test now permits only preference settings writes; financial/db comparisons exclude
+only settings.billSheetPreferences, retaining rates/notes assertions. New cloud test asserts all writes
+are settings foruser-1 and financial records/rates/notes unchanged. Account-switch test delayed original
+payload retainsuser-1, next-account UI/settings remain Second/electricity25, then own preference save
+usesuser-2. No generic auth/writer change. Source bodies compared byte-identical to4b765ba for billDueDate,
+dueDateInfo,computeBill,loadDB,persistUpsert,persistDelete,flushOutbox,rowPayload,doLogin,doLogout,
+getBillSheetNote. Notes now joins scoped report settings lane; its existing account guard, queue drain,
+acknowledgement/error messages remain. Both ordering tests prove Notes and latest preferences survive.
+
+Security/QA: no new account queries or API, no schema/authorization change or secret. Per-row settings
+writer suppliesuser_id. Report calls block if foreign-account upserts exist before they can trigger
+shared flush. Generic existing automatic outbox processing remains unmodified; its broader cross-account
+behavior is inherited and not certified by this task. Cached local preference key is neither read nor
+written. Latest draft is never claimed durable if only in memory. Existing whole-settings-row LWW across
+devices and rate editors remains: a concurrent settings snapshot can overwrite another device; no
+field-level conflict resolution or real-time subscription. Normal cloud refresh remains existing flow.
+
+Builder SELF_REVIEW: bounded report helpers/native patterns, no framework/dependencies/CSS/colors/debug
+code, no financial calculation or production data change. Small shared report-write lane necessary to
+avoid automatic layout writes racing Notes. Would ship code subject to fresh independent review and held
+release. DATA_MODEL/FEATURES/STATUS updated; contract High/Solo status review. Docs consistency no drift,
+Verify-Decisions8/8 and git diff --check pass. Existing hard-rule suites all passed in full61 run.
+
+Rendered UI: viewed synced controls at360/1366, print and200% panel from full run under
+ test-results/bill-sheet-new-optional-fi-0ae3e-ues-and-responsive-controls-chromium/optional-*.png;
+viewed final reject/quota390 screenshots in test-results/bill-sheet-cloud-display-p-f6016-e-status-is-
+truthful-reject-chromium/cloud-reject-390.png and bill-sheet-cloud-display-p-4c9ae-s-is-truthful-network-
+quota-chromium/cloud-network-quota-390.png. Full-run transient screenshots were replaced by the focused
+runner and regenerate with full suite. Retry/failed-status text wraps; button follows existing44px
+controls/focus/labels; print hides controls. UI quick checks pass for changed status flow. Existing AA
+contrast uses unchanged g700/g50; new hint contrast test remains passing. No new severity3-4 finding.
+Saving/pending states exercised by held/offline tests; no separate screenshot claim. Physical iOS/Android,
+printer output, PWA cache behavior and actual production cross-device sync remain unverified. Existing
+global200%-header overflow/long-note pagination unchanged. No commit/push/merge/deploy performed.
+
+
+### TASK-011 cloud independent rework — submitted Notes editor identity
+Reviewer reproduced queued preference save, submit room101 note, cancel/open102/type unsubmitted text,
+then release: deferred Notes read replacement editor and saved wrong room. Fixed saveBillSheetNote to
+capture form/text/button/status synchronously, disable Save/set Saving immediately, then queue immutable
+submission. saveBillSheetNoteNow checks original editor identity/open state before starting and after
+awaits; canceled/replaced queued editors skip, in-flight original saves cannot close/change newer editor.
+Original owner guard restored before queue; no generic writer/auth/billing change. Added regressions for
+queued cancellation/replacement and already-in-flight completion/new editor; both preserve intended records
+and unsent drafts. First focused draft2 pass1 fail exposed missing immediate invalid-owner close guard;
+restored that existing behavior, final full npm test -- --workers=1:63 passed,0 failed(41.0s).
+Docs no drift, decisions8/8,diffcheck pass. Scoped self-review/QA complete; independent recheck requested.
