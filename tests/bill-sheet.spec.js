@@ -155,3 +155,45 @@ test('print uses the selected columns and vacancy rows and hides controls even o
   expect(await page.locator('#bs-table thead').evaluate(el => getComputedStyle(el).position)).toBe('static');
   expect(await rowFor(page, '103').evaluate(el => getComputedStyle(el).display)).toBe('table-row');
 });
+
+test('room details include vacant inventory with configured rent and dated historical readings, never future data', async ({ app, page }) => {
+  const data = reportRows();
+  data.rooms.find(r => r.id === 'old-103').moveOut = '2026-05-31';
+  data.rooms.find(r => r.id === 'inactive-billed').rent = 4000;
+  data.bills.find(b => b.id === 'bill-3').rent = 0;
+  data.bills.push(
+    { ...data.bills[0], id: 'history-103', roomId: 'older-103', period: '2026-04', currReading: 765.125 },
+    { ...data.bills[0], id: 'future-103', roomId: 'old-103', period: '2026-07', currReading: 999 },
+  );
+  await openReport(app, page, data);
+  const before = await app.db(), writes = await app.writeLog(), totals = await footer(page).innerText();
+  await page.check('#bs-room-details');
+  await expect(page.locator('#bs-include-vacant')).toBeChecked();
+  await expect(rowFor(page, '103').locator('[data-bs-column="roomRent"]')).toHaveText('₱8,000.00');
+  await expect(rowFor(page, '103').locator('[data-bs-column="lastReading"]')).toHaveText('765.125 (April 2026)');
+  await expect(rowFor(page, '106').locator('[data-bs-column="rent"]')).toHaveText('₱0.00');
+  await expect(rowFor(page, '106').locator('[data-bs-column="roomRent"]')).toHaveText('₱4,000.00');
+  await expect(rowFor(page, '105').locator('[data-bs-column="lastReading"]')).toHaveText('—');
+  await expect(footer(page).locator('[data-bs-column="roomRent"]')).toHaveText('—');
+  await page.uncheck('#bs-room-details');
+  expect(await footer(page).innerText()).toBe(totals);
+  expect(await app.db()).toEqual(before); expect(await app.writeLog()).toEqual(writes);
+});
+
+test('desktop bill sheet uses available width and fits every original column with readings', async ({ app, page }, testInfo) => {
+  await openReport(app, page);
+  await showReadings(page);
+  await page.check('#bs-room-details');
+  for (const width of [1366, 1600]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const geometry = await page.locator('#bs-table').evaluate(table => ({
+      mainWidth: document.querySelector('main').getBoundingClientRect().width,
+      scrollWidth: table.parentElement.scrollWidth, clientWidth: table.parentElement.clientWidth,
+    }));
+    expect(geometry.mainWidth).toBeGreaterThan(width - 40);
+    expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth + 1);
+    await page.screenshot({ path: testInfo.outputPath('wide-' + width + '.png'), fullPage: true });
+  }
+  await page.evaluate(() => showTab('dashboard'));
+  expect(await page.locator('main').evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(1200);
+});

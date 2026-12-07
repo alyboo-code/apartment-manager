@@ -616,3 +616,57 @@ Use only fixture-stubbed data. Test vacant, active-unbilled, moved-out/inactive 
 history, different periods, saved/missing/zero readings, all column selections, printed markup and no writes.
 Check unchanged bill/payment objects and financial totals across toggles. Record a worked moved-out bill
 case and merge/integration evidence. Run npm test, applicable QA/docs checks and independent fresh review.
+
+<!-- TASK-009: explicit human request; Risk: High; Execution: Solo -->
+
+### TASK-009 — Full-width bill sheet and optional room reference details
+
+status: blocked
+blocker:
+  - Notes column requested mid-task; awaiting saved-per-room/month versus blank handwriting choice. Width/reference draft verified; no release approval claimed.
+owner: builder
+source: explicit human follow-up; configured rent and dated last reading confirmed
+risk: High
+checkpoint: Room references remain distinct from financial obligations
+
+#### Objective and approach
+
+Use available desktop width on Bill Sheet only and offer Show room details, which also enables vacant
+rooms. Append reference columns for configured room rent and latest saved current reading at or before
+the selected month, including its month. Existing bill values and totals must stay authoritative.
+For physical vacancies use the most recent room tenancy (moveOut/moveIn ordering, matching occupancy
+last-known rent convention); prefer active tenancy where present. Latest reading can span prior tenancy
+records for the same physical number. Never use future readings, invent missing data, or update records.
+
+#### Files
+
+index.html (Bill Sheet only), tests/bill-sheet.spec.js, docs/FEATURES.md, TASKS.md (TASK-009 only),
+CHANGELOG.md, TEST_REPORT.md; REVIEW.md independent reviewer only.
+
+#### Acceptance criteria
+
+- Bill Sheet uses available desktop width; at1366/1600px fixture table with readings fits without clipping.
+  Other tabs retain their1200px layout; mobile cards and contained table scrolling remain available.
+- Optional Show room details enables vacancy rows and adds separately labeled Room rent (reference) and
+  Last reading (month) columns for billed/unbilled/vacant rooms. Existing columns and saved bills unchanged.
+- Rent comes from configured room record; latest saved current reading <= selected month comes from
+  same physical number across tenancy records. Zero retained, missing absent, date shown. Deterministic
+  most-recent record selection; active tenancy preferred. No future data or last reading called current.
+- Reference columns have no totals; financial totals and db/write log unchanged by toggles, including
+  billed rent0 with configured rent>0. Historical identities remain intact. Print includes references.
+- Tests, responsive screenshots, target/keyboard checks, applicable QA and independent review pass.
+
+#### UI brief (tier2)
+
+Preserve existing controls/tokens and Print primary action. Room details is a labeled secondary native
+checkbox; reference values have explicit headings and month provenance. Desktop gets space rather than
+smaller unreadable text; mobile uses existing cards. Targets >=44px, focus visible, keyboard support.
+Empty/missing values use dashes; no new loading/error states or requests; existing errors unchanged.
+No animation, destructive action or new system. Render360/390/768/1366/1600 and print; real printers pending.
+
+#### Constraints and verification
+
+No arithmetic/persistence/auth/schema/global-instruction changes, live data, dependencies or automatic
+release. High risk by financial report context: independent review and held human merge. Run npm test
+with stub fixtures; test multiple tenancies, missing/zero/future readings, configured-vs-billed rent,
+unchanged totals/writes, print and widths. No unrelated tasks or preference persistence work.

@@ -159,6 +159,15 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
 #bs-table [data-bs-column="paidAmount"] { color: var(--ok); }
 #bs-table tfoot [data-bs-column="balance"] { color: var(--err); }
 
+@media screen and (min-width: 641px) {
+  main:has(#tab-billsheet.active) { max-width: none; padding: 1rem; }
+  #bs-printable { padding: 1rem; }
+  #bs-table { font-size: .8125rem; }
+  #bs-table th { white-space: normal; font-size: .6875rem; letter-spacing: normal; }
+  #bs-table th, #bs-table td { padding: .5rem .35rem; }
+  #bs-table td[data-bs-column] { white-space: nowrap; }
+}
+
 /* PRINT */
 #print-area { display: none; }
 @media print {
@@ -551,6 +560,7 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   </div>
   <div class="bs-options">
     <label><input type="checkbox" id="bs-include-vacant" onchange="renderBillSheet()"> Include vacant rooms</label>
+    <label><input type="checkbox" id="bs-room-details" onchange="if(this.checked) document.getElementById('bs-include-vacant').checked = true; renderBillSheet()"> Show room details</label>
     <details>
       <summary class="btn btn-out">Columns</summary>
       <fieldset id="bs-column-options" class="bs-columns"><legend>Report columns (Room and Tenant always shown)</legend></fieldset>
@@ -4262,14 +4272,17 @@ const BILL_SHEET_COLUMNS = [
   { key: 'paidAmount', label: 'Paid', align: 'right' },
   { key: 'balance', label: 'Balance', align: 'right' },
   { key: 'status', label: 'Status', align: 'center' },
+  { key: 'roomRent', label: 'Room rent (reference)', align: 'right', reference: true },
+  { key: 'lastReading', label: 'Last reading (month)', align: 'right', reference: true },
 ];
 function renderBillSheet() {
   const p = getPer('bs-m', 'bs-y');
   const options = document.getElementById('bs-column-options');
   if (!options.querySelector('input')) {
-    options.insertAdjacentHTML('beforeend', BILL_SHEET_COLUMNS.map(c => `<label><input type="checkbox" id="bs-col-${c.key}" ${c.reading ? '' : 'checked'} onchange="renderBillSheet()">${c.label}</label>`).join(''));
+    options.insertAdjacentHTML('beforeend', BILL_SHEET_COLUMNS.filter(c => !c.reference).map(c => `<label><input type="checkbox" id="bs-col-${c.key}" ${c.reading ? '' : 'checked'} onchange="renderBillSheet()">${c.label}</label>`).join(''));
   }
-  const columns = BILL_SHEET_COLUMNS.filter(c => document.getElementById('bs-col-' + c.key).checked);
+  const showDetails = document.getElementById('bs-room-details').checked;
+  const columns = BILL_SHEET_COLUMNS.filter(c => c.reference ? showDetails : document.getElementById('bs-col-' + c.key).checked);
   const includeVacant = document.getElementById('bs-include-vacant').checked;
   const occupancy = getOccupancy(p);
   const vacantNumbers = new Set(occupancy.vacant.map(r => r.number));
@@ -4305,6 +4318,20 @@ function renderBillSheet() {
   const totalPrevBal  = sumBills('prevBalance');
   const totals = { rent: totalRent, kWh: totalKwh, electricity: totalElec, water: totalWater,
     wifi: totalWifi, prevBalance: totalPrevBal, totalDue, paidAmount: totalCollected, balance: totalBal };
+  // Reference details never feed the bill cells or totals. Physical room numbers can
+  // have multiple tenancy records, so find history across those records, excluding future bills.
+  const reference = r => {
+    const records = db.rooms.filter(room => String(room.number) === String(r.number)).sort((a, b) =>
+      Number(roomStatus(b) === 'active') - Number(roomStatus(a) === 'active') ||
+      (b.moveOut || b.moveIn || '').localeCompare(a.moveOut || a.moveIn || '') || a.id.localeCompare(b.id));
+    const ids = new Set(records.map(room => room.id));
+    const reading = db.bills.filter(b => ids.has(b.roomId) && b.period <= p &&
+      b.currReading !== null && b.currReading !== undefined && b.currReading !== '' && Number.isFinite(+b.currReading))
+      .sort((a, b) => b.period.localeCompare(a.period) || (+b.createdAt || 0) - (+a.createdAt || 0) || String(a.id).localeCompare(String(b.id)))[0];
+    const rent = records[0] && records[0].rent;
+    return { roomRent: rent !== null && rent !== undefined && rent !== '' && Number.isFinite(+rent) ? fmt(rent) : '—',
+      lastReading: reading ? `${(+reading.currReading).toLocaleString('en-PH', { maximumFractionDigits: 20 })} (${esc(perLabel(reading.period))})` : '—' };
+  };
   const value = (b, c) => {
     if (c.reading) {
       const reading = b[c.key];
@@ -4320,7 +4347,7 @@ function renderBillSheet() {
     return fmt(b[c.key]);
   };
   const totalValue = c => {
-    if (c.reading) return '—';
+    if (c.reading || c.reference) return '—';
     if (c.key === 'status') return '';
     if (c.key === 'kWh') return fmtKwh(totals[c.key]);
     if (['wifi', 'prevBalance'].includes(c.key) && !totals[c.key]) return '—';
@@ -4365,12 +4392,14 @@ function renderBillSheet() {
               const number = b && b.roomNumber ? b.roomNumber : r.number;
               const badge = vacant ? '<span class="badge b-gray">Vacant</span>'
                 : roomStatus(r) !== 'active' ? statusBadge(r) : '';
-              const cells = b ? columns.map(c => {
+              const details = showDetails ? reference(r) : {};
+              const cells = columns.map((c, i) => {
+                if (c.reference) return `<td data-bs-column="${c.key}" style="text-align:${c.align}">${details[c.key]}</td>`;
+                if (!b) return `<td data-bs-column="${c.key}" style="text-align:${c.align};font-style:italic">${i === 0 ? 'No bill generated' : '—'}</td>`;
                 const color = c.key === 'balance' ? (b.balance > 0 ? 'var(--err)' : 'var(--ok)')
                   : c.key === 'prevBalance' && b.prevBalance > 0 ? 'var(--err)' : '';
                 return `<td data-bs-column="${c.key}" style="text-align:${c.align};${color ? 'color:' + color : ''}">${value(b, c)}</td>`;
-              }).join('')
-                : columns.map((c, i) => `<td data-bs-column="${c.key}" style="text-align:${c.align};font-style:italic">${i === 0 ? 'No bill generated' : '—'}</td>`).join('');
+              }).join('');
               return `<tr>
                 <td><strong>${esc(number)}</strong> ${badge}</td>
                 <td>${vacant ? '—' : esc(tenant)}${!b && !columns.length ? ' — No bill generated' : ''}</td>

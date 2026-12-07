@@ -145,3 +145,17 @@ All six acceptance criteria pass. New-control UI quick checks pass. Existing hea
 200%text was independently reproduced on main; new controls reflow at320px/200% and remain operable.
 This existing whole-page issue and physical device/printer checks remain disclosed, not claimed passed.
 No further feature code change follows the final independent review.
+
+## TASK-009 draft · 2026-12-06
+scope: widened Bill Sheet and optional room reference columns; Notes behavior pending user clarification.
+result: npm test -- --workers=1:39 passed,0 failed (18.8s). Focused report suite7/7 and desktop-only1/1 passed.
+Check-DocsConsistency.ps1 no drift; Verify-Decisions.ps1 all6 pointers pass; git diff --check passes.
+New fixture checks: vacant103 configuredrent8000 and prior-tenancy April reading765.125 shown; futureJuly999
+excluded from June. Inactive106 billedrent0 stays0 while reference configuredrent4000 is separate.
+Toggling roomdetails enables vacancies; no bill/payment values, totals or write-log entries change.
+Desktop table with all original columns, both selected readings and both reference columns fits1366 and1600
+without container overflow; other tabs retain1200px cap. Existing320/390/768 card behavior remains.
+Builder inspected screenshots in test-results/bill-sheet-desktop-bill-sh-7a6a6-iginal-column-with-readings-chromium/
+(wide-1366.png,wide-1600.png) and report390px screenshot. New details checkbox reuses44px label/focus styling.
+Independent read-only review of width/reference draft underway. Notes column is not yet implemented pending
+saved-per-room/month vs blank handwriting choice. No push, merge, live data or financial calculation changes.

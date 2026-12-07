@@ -99,3 +99,10 @@ independent recheck requested. All billing/persistence code remains unchanged.
 
 TASK-008 final handoff: fresh independent review approved the final diff, including bounded UI rework.
 No must-fix findings remain. Status approved, held for human merge; no feature push or deployment.
+
+## TASK-009 — draft (branch: task-009)
+changed: Bill Sheet-only desktop width/spacing and optional Show room details reference columns for
+configured rent and dated last saved current reading (same physical room, no future bills).
+tests:39/39 regression tests; desktop geometry and no-write/unchanged-total assertions pass.
+blockers: Notes column behavior awaits user choice (saved monthly notes vs blank handwriting space).
+deviations: none. Independent width/reference review underway; no release or approval claimed.
