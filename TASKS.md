@@ -563,7 +563,7 @@ Request independent review in a fresh authorized context; fix findings and reche
 
 ### TASK-008 — Monthly bill sheet vacancy toggle and selectable columns
 
-status: approved
+status: done
 owner: builder
 source: explicit human bill-sheet request, resumed after TASK-007 integration
 risk: High
