@@ -526,3 +526,35 @@ Pinned-clock regression now asserts Dec regular/10000 and Jan caretaker/free in 
 helper, alongside unchanged Dec/Jan bill arithmetic. Focused3/3 passed2.6s; final exact npm test -- --workers=1:
 84 passed0 failed58.0s. Docs no drift/10decision pointers/diffcheck pass. Parent viewed final tenants390 and
 schedule desktop screenshots. No other implementation changes; fresh independent recheck requested.
+
+### TASK-013 — Readiness-only evidence (2026-12-07)
+Branch task-013, parent9866484. Commands and actual results:
+- npm test -- --workers=1 tests/older-client-compatibility.spec.js:3 passed0 failed2.1s.
+- npm test -- --workers=1:87 passed0 failed58.3s (earlier86/86 before added hold regression).
+- tools/Check-DocsConsistency.ps1: no drift; tools/Verify-Decisions.ps1:10/10 hold.
+- git diff --check: pass; git diff -- index.html supabase-schema.sql: empty.
+Two cases execute immutable old8dec264 HTML through established offline CDN stub: null/populated
+new metadata, exactly8 nonempty opaque data rows including another owner; owner-filtered/no-write
+read, ordinary same-owner phone edit submits exact unknown/data fields, reload retains metadata,
+all other seven-table fixture rows/financial values unchanged and outbox empty. Stub performs row
+replacement; this is payload/browser proof, not actual PostgREST omitted-field/RLS/database proof.
+Third case demonstrates readiness limitation: null rental day rejected; accepted terms[] returns
+legacy billing, fixture rents5000/4500 and February2027 due day5; no writes. This passing regression
+records a configuration/deployment blocker; it does not establish a safe financial hold or new dates.
+Self-review and applicable QA traced in CHANGELOG.md. No app/UI changes or new physical QA claim.
+SQL artifacts manually reviewed only: NOT executed/parsed by PostgreSQL; actual columns/policies,
+production fingerprints/aggregate counts, backup/PITR/restore, real API/concurrency/old offline queues
+remain unverified. No coverage percentage claimed. Supplied private note export and preview remain
+outside this public packet under parent task; exact owner UUID/effective period/date ambiguity unresolved.
+No migration/deployment/configuration/financial write performed or authorized by this evidence.
+
+
+TASK-013 parent private preview: generated outside repository/vault from the explicitly supplied room-note
+export. Exact source fingerprint, original room IDs and opaque metadata retained privately; no production
+writes or fabricated financial transactions. Latest owner occupancy overrides older notes, reviewed due-day
+candidates retained for review only; ambiguous/transfer/deposit dates are not converted into rental dates.
+Exact owner UUID and effective period are absent, remain required before any future configuration. A safe
+unconfirmed-rental-date hold is not represented by approved app terms: null invalid, empty terms legacy
+fallback. New fixture exposes this limitation; no readiness-only app fix authorized. Fresh reviewer must
+inspect private export/preview without copying private values into public evidence. TASK012 status-token
+mismatch also awaits reviewer-only bookkeeping correction on readiness branch, original9866484 unchanged.

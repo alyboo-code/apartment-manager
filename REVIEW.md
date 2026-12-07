@@ -748,3 +748,71 @@ unreleased. User-reported seven-table RLS,8 orphan receipts and21/18/7/28250 acc
 reported facts, not independently verified production evidence. Phase2/3 remain plans only.
 Reviewer edited only REVIEW.md and TASK-012 status. No credential/production access, code/test fix,
 migration, commit, push, merge or deployment occurred during review.
+
+
+## TASK-013 independent readiness review — 2026-12-07 — APPROVED (held, artifacts only)
+
+Fresh independent context on task-013 against immutable9866484. Reviewed TASK-013, the public
+readiness packet, all three SQL artifacts, immutable old-client tests, builder evidence and the
+explicitly supplied private source/preview. Applied CLAUDE/WORKFLOW and Supabase security checks.
+No remaining must-fix identified within the readiness-only contract. This is NOT approval to execute
+a migration, configure an account, merge, deploy or activate billing. Phase2/3 remain plans only.
+
+Manual SQL inspection: $guard$ refuses existing target columns, altered rooms.data type/nullability/
+literal default, non-bypass snapshot roles and a different owner-only seven-table RLS contract.
+The whole-file transaction takes bounded locks before snapshots; SHARE locks block writes on the
+other five tables, with ACCESS EXCLUSIVE on rooms/bills. Its only persistent mutation is adding
+nullable JSONB management/arrangement without defaults. Temporary full-row snapshots and both
+EXCEPT ALL directions preserve all original seven-table rows, owners, financial references and opaque
+values; original column/default/ACL, table owner/RLS/ACL, policy, constraint and index comparisons
+abort on differences. New values must remain SQL NULL. No backfill, persistent snapshot/function,
+security repair, drop, grant, policy or financial write is introduced. PostgreSQL parsing/execution
+was NOT performed; deployed-version/catalog compatibility and transaction behavior remain unverified.
+
+Read-only pre/post scripts use a private NULL-by-default UUID parameter and explicitly flag missing
+owner evidence. They cover seven-table owner counts/payment totals, database-wide missing versus
+cross-owner references, opaque-data SQL-null markers/hashes, original-row SHA-256 fingerprints and
+security/default/constraint metadata. Only additive fields are removed from original-row fingerprints.
+Privileged visibility, identical owner parameters and a maintenance window are required for meaningful
+comparison. Reported production aggregates/security facts remain owner-supplied, not independently
+verified. Backup/PITR availability, isolated recovery proof, abort/uncertain-commit inspection and
+leaving unused additive columns as rollback are explicit. Canonical-schema rerun and blind Restore
+are prohibited by the packet.
+
+Private review: independently compared the authorized supplied export with the corrected private
+JSON/Markdown preview outside Git/vault. Exact source checksum, all room IDs, opaque values, notes
+hashes and typed existing references match; reviewed due-day candidates remain candidates. Latest
+occupancy/current-history distinctions, reserved/vacant exclusion, separate reminder/move-in dates,
+unknown rental dates and prospective terms are retained without fabricated receipts or carry.
+Rechecked builder clarifications: unknown away is explicit, deposit pending is separate from payment,
+and the obsolete inferred-occupancy flag is corrected. All write-readiness flags are false; exact
+owner UUID/effective period remain absent. No private identifiers, notes or tenant values are copied
+into this review. The preview is NOT a write payload or configuration approval.
+
+Independent verification:
+- npm test -- --workers=1 tests/older-client-compatibility.spec.js:3 passed,0 failed (3.7s).
+- npm test -- --workers=1:87 passed,0 failed (runner1.1m).
+- Check-DocsConsistency: no drift; Verify-Decisions:10/10; git diff --check: pass.
+- index.html and supabase-schema.sql unchanged against9866484; task-012 still points to9866484.
+- Actual8dec264 HTML runs against the fixture double with null/populated metadata and eight opaque
+  rows. Owner-filtered reads make no writes; one ordinary room-edit payload retains loaded unknown
+  fields; other fixture rows/financial values remain exact and outbox empty. Stub row replacement
+  proves submitted payload/browser retention only, not database RLS, PostgREST omitted-column
+  behavior, schema cache, stale queued clients or concurrent writes.
+- The third regression confirms null rental day is invalid and empty terms fall back to legacy
+  billing/due date. This is a verified CONFIGURATION/DEPLOYMENT BLOCKER, never a safe billing hold.
+  No application fix or inferred date is authorized by readiness work. No new UI/device/printer pass
+  is claimed; this change contains no application/UI edit and earlier physical QA holds remain.
+
+Gate: approved, NEVER done, under D-032. Approval covers readiness artifacts and bounded fixture/
+private-preview evidence only. Migration execution stays blocked pending separate exact-SQL approval,
+authorized exact deployed-version/schema/security inspection, protected backup and isolated recovery
+proof, fresh private before/after evidence and real API/two-owner compatibility checks. Account
+configuration/deployment additionally require exact owner/effective terms, unresolved date/away/rate
+decisions, reviewed safe behavior for unknown/no-rent dates, stale client/outbox reconciliation,
+physical device/printer QA and separate human integration/release approval. No production query,
+credential access, migration, account write, commit, push, merge or deployment occurred in this review.
+
+Reviewer edits are limited to this REVIEW.md entry and TASK-013 status. TASK-012 status is also
+reconciled from review to approved solely from its already recorded final local approval at9866484;
+that bookkeeping does not broaden its approval or alter its original commit/branch.

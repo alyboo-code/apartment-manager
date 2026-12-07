@@ -250,3 +250,23 @@ separate migration approval, real device/printer checks. Shared settings-row las
 Correct included-water property fixtures/examples; retain charged-water override coverage. Effective-current
 stay helper aligns tenant rent/occupancy/caretaker badges with current terms instead of future configuration.
 Pinned Dec/Jan rendered regression; full84/84 passes. Returned review; production release still held.
+
+### TASK-013 — Production readiness packet only (2026-12-07)
+Branch task-013 from9866484. Added docs/PHASE1_PRODUCTION_READINESS.md, docs/sql/phase1-migration.sql,
+docs/sql/phase1-preverification.sql, docs/sql/phase1-postverification.sql and
+ tests/older-client-compatibility.spec.js; TASKS.md adds TASK-013 only, preserving TASK-012.
+Stable anchors: SQL $guard$/$capture$/$verify$, phase1_before_rows/phase1_before_schema, private params
+CTE; immutable old8dec264 saveRoom/rowPayload/loadDB exercised by fixtures. Exact future additive
+transaction preserves original all-seven-table rows and catalog security/constraints; no existing data
+or default changes. Protected backup/recovery and real API/queued-device gates remain unexecuted.
+Public packet contains no private notes/export values/owner UUID. Parent owns supplied private preview.
+Readiness gap: validTerms requires rental day; null/empty terms fall back to legacy billing. Configuration
+and deployment held until exact owner/effective terms/date decisions and separately reviewed safe behavior.
+Self-review: scoped diff, no app/schema/automation edits, no dependencies/abstractions, no secrets;
+manual SQL trace checked transaction/lock/timeouts/guards/exact bidirectional comparison, with no claim
+of PostgreSQL execution. Applicable QA: fixture/full regression, docs pointers and whitespace passed;
+visual/device checks inapplicable to documentation-only change; earlier production device holds retained.
+Focused3/3 passed2.1s; final full87/87 passed58.3s; docs consistency no drift,10/10 decision pointers,
+git diff --check pass. No SQL execution, backup/restore, production read/write, credential access,
+commit, push, merge, deployment or configuration. TASK-013 review; independent approval and separate
+human-held production authorizations required. Deviations: none; unavailable live evidence disclosed.

@@ -1,12 +1,54 @@
 # TASKS
 
+## Phase 1 production readiness packet
+Execution: Solo
+Risk: High
+
+### TASK-013 — Prepare Phase 1 production readiness evidence only
+
+status: approved
+owner: builder
+source: explicit human readiness-only request (2026-12-07)
+risk: High
+checkpoint: Public reviewable packet; production execution remains separately held
+
+#### Objective
+Prepare exact additive SQL, read-only verification queries, protected backup/recovery procedure and
+bounded older-client fixture evidence from approved implementation9866484. Preserve TASK-012.
+
+#### Files
+docs/PHASE1_PRODUCTION_READINESS.md; docs/sql/phase1-migration.sql;
+docs/sql/phase1-preverification.sql; docs/sql/phase1-postverification.sql;
+tests/older-client-compatibility.spec.js; TASKS.md (TASK-013 only); CHANGELOG.md; TEST_REPORT.md.
+
+#### Acceptance criteria
+- Fail-closed transaction adds only nullable rooms.management/bills.arrangement JSONB; no defaults,
+  backfill, RLS/grant/constraint changes or existing rooms.data mutation. Exact all-seven-table
+  row/security comparisons abort on drift. Preserve existing rooms.data nullable JSONB default{}.
+- Read-only before/after queries cover columns, all seven owner counts, payment totals, orphans,
+  cross-owner references, exact existing-row fingerprints and security metadata. Owner UUID remains
+  a private parameter, never guessed. Reported aggregates are labeled unverified.
+- Backup verification, protected storage, failed-transaction recovery and non-destructive schema
+  rollback are explicit. No migration/config/data writes, release, push, merge or credentials.
+- Actual old HTML8dec264 runs offline with new null/nonempty metadata and eight opaque data rows;
+  reads produce no writes, same-owner room edit preserves unknown data and financial rows, loaded
+  metadata roundtrips. Distinguish stub evidence from real PostgREST/concurrency/queued-write proof.
+- Private room-note export query supports a separately reviewed account preview. No actual room
+  notes, owner UUID or record exports in Git/vault; unknown individual dates remain unresolved.
+
+#### Constraints and verification
+Readiness only; no application edits, Phase2/3, automatic notes-to-transactions, November carry or
+bill generation. SQL is an unexecuted review artifact, not registered/applied migration history.
+Run focused compatibility tests, npm test -- --workers=1, docs checks and git diff --check; self-review
+and applicable QA in evidence. Independent fresh review and held human execution/release remain.
+
 ## Phase 1 local property management
 Execution: Solo
 Risk: High
 
 ### TASK-012 — Explicit arrangements, occupancy and prospective schedules
 
-status: review
+status: approved
 owner: builder
 source: explicit human Phase1 authorization (2026-12-07)
 risk: High
