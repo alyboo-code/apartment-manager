@@ -740,7 +740,7 @@ Independent final review required; hold integration for human because financial 
 
 ### TASK-011 — Optional bill references and saved report display settings
 
-status: approved
+status: done
 owner: builder
 source: explicit human follow-up (2026-12-07)
 risk: High
