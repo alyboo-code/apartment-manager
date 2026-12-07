@@ -514,3 +514,47 @@ test). Manual, recorded in `TEST_REPORT.md` with counts: load before the 25th â†
 A reversible UI default, but its blast radius is which `period` a saved bill targets (it compounds
 TASK-002). Per the D-042 tie-break and D-032, this lands **`approved`** (held for human merge), not
 `done`.
+
+<!-- TASK-007: explicit human authorization; Risk: High; Execution: Solo -->
+
+### TASK-007 â€” Reconcile provider roles and risk-based development
+
+status: approved
+owner: builder
+source: explicit human request (2026-12-06)
+risk: High
+checkpoint: Provider-agnostic reconciliation independently reviewed
+
+#### Objective
+
+Reduce routine development friction through the approved bounded reconciliation. Preserve automation
+contracts, application hard rules, account/data protections and held production merge gates.
+
+#### Files
+
+CLAUDE.md, AGENTS.md, WORKFLOW.md, AI-DEV-OS.md, SYSTEM-OVERVIEW.md, OPERATOR.md, QA.md,
+tools/CODEX_REVIEW_INSTRUCTIONS.md, tools/Run-Codex-Build.ps1, tools/Run-Claude-Review.ps1,
+run-claude.ps1, docs/DECISIONS.md, planning/GLOBAL-INSTRUCTION-AMENDMENT.md,
+TASKS.md, CHANGELOG.md, TEST_REPORT.md, REVIEW.md (independent reviewer only).
+
+#### Acceptance criteria
+
+- Either authorized provider can plan, implement, test or review; independent review uses a fresh context.
+- Explicit eligible lightweight requests need no prior task entry; complex/protected work retains formal gates.
+- Interactive and legacy automation paths are distinguished; agents initiate permitted handoffs.
+- Existing commands, filenames, machine tokens, executable safeguards and release gates remain compatible.
+- Application hard rules, excluded household account, production-data and Git protections remain binding.
+- Global amendment is a separate proposal; canonical global instructions and generated copies are untouched.
+- Independent fresh-context review and verification evidence recorded; merge held for human approval.
+
+#### Constraints
+
+No application code, live data, credential access, new infrastructure or unrelated fixes. Do not weaken
+runner file/test guards. High risk, solo; independent reviewer may assign approved only, never done.
+Original bill-sheet request waits for approved integration, then is classified by actual financial impact.
+
+#### Verification steps
+
+Run npm test, parse PowerShell scripts, run docs consistency and decision verification. Verify unchanged
+executable safeguards and task/status/parser contracts without invoking live runners or deploying.
+Request independent review in a fresh authorized context; fix findings and recheck before held approval.

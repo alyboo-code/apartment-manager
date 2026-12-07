@@ -1,201 +1,83 @@
-# Development Workflow — Task-Driven Lifecycle
+# Development workflow — risk and task roles
 
-> The repository's development protocol. **Replaces the old session-based model.**
-> There is **no "session end."** Work is organized around **tasks** and explicit **events**, never
-> around when a conversation or a scheduled process happens to stop. A run/agent that stops simply
-> performs a **Checkpoint** first. This file is the source of truth for *when* docs are read/updated.
+This is the current path-selection and lifecycle contract (TASK-007). CLAUDE.md contains the
+application hard rules and release gates; AGENTS.md contains execution steps. Either authorized
+provider may take any role. One writer per file at a time; independent review uses a fresh context.
 
-> **⚠ Migrating to the gated pipeline (DECISIONS D-015 / D-016).** Triage now *routes + enriches into
-> `planning/PROPOSALS.md` (pending your approval)* — **never** into a build queue. The Builder builds
-> only from `planning/BUILD_QUEUE.md`. Sections below that still describe ROADMAP "Task Queue"
-> auto-promotion are **legacy**, pending the Phase 5 rewrite; until then **CLAUDE.md hard rule 0 +
-> D-015/D-016 are the source of truth**.
+## Select the path
 
-> **⚠ "The Builder" below predates the Claude/Codex split (CLAUDE.md/AGENTS.md v2.0, DECISIONS D-021 /
-> D-022).** Building is now Codex's job, triggered manually ("Continue"), never automatic. What this
-> file still calls "the Builder builds from `BUILD_QUEUE.md`" is now two separate steps: Claude
-> converts an approved `BUILD_QUEUE.md` item into `TASKS.md` entries (`status: codex`) — this can
-> happen interactively (the "Plan" command) or unattended, gated behind `$AUTOMATION_ENABLED` in
-> `run-claude.ps1` (see `docs/09-automation.md`) — and Codex then implements from `TASKS.md`. A full
-> rewrite of this file's "Builder" language to match is a separate follow-up; treat `CLAUDE.md` +
-> `AGENTS.md` as authoritative wherever they disagree with the wording below.
+For each explicit request, assess scope, reversibility and the behavior touched before coding.
 
-## Principles
-- One unit of work = one **task**, held in `planning/TASK.md`.
-- Docs change at specific **events**, not on a timer or at a vague "end".
-- **Code and docs commit together** — the doc update rides in the same commit as the code, so they
-  can never drift. This is the enforcement mechanism that replaces "remember at session end".
-- The agent **executes** tasks; the human **prioritizes** them. Selection is mechanical FIFO.
-- **Capture is dumb; triage is smart.** Mobile captures land in `captures/inbox/` (one immutable file
-  each, written by n8n). All judgment happens later, in the Triage event, where the agent has the
-  whole repo as context.
-- **Goal-driven, not priority-driven.** Every proposal is scored against the single **Current Objective**
-  in `ROADMAP.md` (e.g. "alpha stability"), not raw priority — change that one line and the whole
-  pipeline re-optimizes the same proposals differently (D-016).
-- **Modular stage contracts.** Each stage reads/writes a documented structured shape co-located with its
-  artifact (`PROPOSALS.md` = the proposal contract; `BUILD_QUEUE.md` = the sprint/task contract), so any
-  one agent can be improved or replaced without redesigning the others (D-016).
+| Path | Eligibility | Required steps |
+|---|---|---|
+| Lightweight interactive | Explicit human authorization, bounded scope, clear acceptance, reversible change, no protected surface or substantial ambiguity | State scope/risk and checks; isolated branch; implement; self-check; relevant tests; record evidence |
+| Formal | Complex or ambiguous work, architecture changes, or any protected surface | Plan and TASKS.md contract; implement; SELF_REVIEW.md and QA.md; npm test; independent review; existing release gate |
 
-## File map
-```
-root/        CLAUDE.md (router) · STATUS.md (working memory) · WORKFLOW.md · PROMPTS.md
-             SELF_REVIEW.md (code-health gate) · QA.md (correctness gate)
-planning/    ROADMAP.md (priority) · TASK.md (active task) · DONE.md (completed log)
-captures/    inbox/ (new captures) · processed/YYYY/MM/ (triaged archive)
-docs/        PROJECT.md · ARCHITECTURE.md · DATA_MODEL.md · FEATURES.md · DECISIONS.md
-```
+Protected surfaces: persistence, reads, offline outbox, user scoping, authentication, security,
+schema, Restore, billing/payment arithmetic, financial record selection/totals, and engineering
+instructions or automation. Mixed scope takes the higher risk. High-risk work is always solo.
+Stop lightweight expansion and create the formal contract if those conditions emerge.
 
-## Lifecycle
-```mermaid
-stateDiagram-v2
-    [*] --> Triage: run starts (captures/inbox not empty)
-    Triage --> NoActiveTask: route + archive captures
-    [*] --> NoActiveTask: inbox empty
-    NoActiveTask --> Execution: Planning / Next Task Selection (promote top of queue)
-    Execution --> Execution: progress (update Current Step)
-    Execution --> Checkpoint: pause / budget hit / compaction
-    Checkpoint --> Execution: resume (same run)
-    Checkpoint --> [*]: stop (resume later from Current Step)
-    Execution --> SelfReview: success criteria met
-    SelfReview --> Execution: code-health fix needed
-    SelfReview --> TaskCompletion: clean + "would I ship this?" = yes
-    TaskCompletion --> Commit
-    Commit --> NextTaskSelection
-    NextTaskSelection --> Execution: promote top of queue
-    NextTaskSelection --> NoActiveTask: queue empty
-```
+The explicit request is authorization for bounded development, not blanket approval to deploy,
+read credentials, modify live records, expand a backlog or use another household account.
+Claude account 2 is excluded. All global privacy and production-data restrictions remain binding.
 
----
+## Interactive development
 
-## The events
+The receiving agent can plan and implement authorized work; another provider need not create a task.
+Lightweight work needs no PRD, PLAN.md or TASKS.md entry. Keep acceptance and test evidence in the
+request and existing CHANGELOG.md / TEST_REPORT.md. Documentation changes only where affected.
+Formal work records objective, files, acceptance, constraints, verification, owner role and risk
+before building. Either provider may create it. Resume existing work instead of duplicating it.
 
-### 0. Triage (Intake)  ← runs first, every run
-- **Trigger:** start of a run when `captures/inbox/` has any `*.md`. (Captures arrive from the Telegram
-  bot via n8n — see `captures/README.md`.)
-- **Who:** the agent. This is where a capture becomes an **enriched proposal** — it routes + enriches,
-  it does **not** schedule or build (single responsibility, D-015).
-- **Reads:** `captures/inbox/*.md`, the **Current Objective** + North-star goals (`ROADMAP.md` /
-  `docs/PROJECT.md`), `planning/PROPOSALS.md` + `planning/ROADMAP.md` + `planning/DONE.md` (dedupe), and
-  the codebase (file hints).
-- **Does**, for each capture with `status: new` (SKIP any already `status: triaged` — idempotency):
-  1. **Categorize** — use the `/command`; infer the type if the capture had none.
-  2. **Dedupe** — search PROPOSALS + ROADMAP + DONE; if a dup, merge (bump the dup count), don't re-add.
-  3. **Enrich into the Proposal contract** (the format in `PROPOSALS.md`), filling every field, **led
-     by `▶ Decision`** — the recommended next action (Approve / Park / Reject / Clarify) + a one-line
-     why, so the proposal is actionable straight from a phone digest. Then: **goal alignment** (supports
-     / conflicts / mixed vs the **Current Objective**, + which North-star goal), **expected user value**,
-     **evidence** (recurring friction · dup count · demand signal), **effort / dependencies / confidence
-     / ambiguity**, **why now vs later**, and a **goal-adjusted** AI-recommended priority (P0..P3 —
-     down-weight work that doesn't serve the Current Objective).
-- **Writes:** `planning/PROPOSALS.md` (one `status: pending` proposal per capture); **archives** each
-  processed capture to `captures/processed/YYYY/MM/<id>.md` (provenance) and marks the inbox file
-  `status: triaged`; a one-line triage summary to `STATUS.md`. **Never** writes `ROADMAP.md` or
-  `BUILD_QUEUE.md`, and never builds.
-- **Exit:** all captures triaged → stop (proposals await your approval). Build only proceeds if
-  `BUILD_QUEUE.md` already holds approved work.
+Self-review is a builder quality check. Independent review is a separate context reading the
+requirements, diff and evidence without inheriting the builder conversation. Either provider may
+review, including the builder's provider. Reviewers record security and acceptance findings and
+cannot approve changes they built in the same context. Fixes return to the builder and are rechecked.
 
-### 1. Planning
-- **Trigger:** `TASK.md` is `NO ACTIVE TASK` and a task is needed, or a human has a new idea.
-- **Who:** Human (interactive), via `PROMPTS.md` P1. **Autonomous runs never plan** — they don't choose priority or invent work.
-- **Reads:** `planning/ROADMAP.md` (queue), `docs/PROJECT.md` (scope), area docs (`docs/FEATURES.md` / `docs/ARCHITECTURE.md` / `docs/DATA_MODEL.md`).
-- **Writes:** `planning/TASK.md` (Objective / Current Step / Success Criteria / Definition of Done) and/or the ROADMAP Task Queue.
-- **Exit:** `TASK.md` holds exactly one active task whose criteria are verifiable by code inspection.
+Production release remains separately gated. For taskless work, register a task before using the
+existing release runners; the agent does this bookkeeping. Only independent approval may assign
+done (reversible, eligible for existing auto-merge) or approved (held for human merge). High-risk
+work, including this reconciliation, always lands approved, never auto-merges. Build completion
+alone is never done. Relevant failed or missing verification blocks release.
 
-### 2. Execution
-- **Trigger:** `TASK.md` has an active task.
-- **Reads:** `TASK.md` + only the docs `CLAUDE.md` routes to for this task type.
-- **Does:** Implement. Keep `TASK.md` → **Current Step** updated as a live progress marker — the resume point.
-- **Writes (lightweight):** `TASK.md` Current Step only. No reference docs yet.
-- **Exit:** criteria pass → **Task Completion**; or work pauses → **Checkpoint**.
+## Existing automation — unchanged protocol
 
-### 3. Checkpoint  *(replaces "session end")*
-- **Trigger (any):** context about to compact; autonomous run hits token/time budget mid-task; human stops (`/wrap`); a natural break with the task unfinished.
-- **Purpose:** Persist enough state to resume with **zero context loss**.
-- **Reads:** `TASK.md`, `STATUS.md`.
-- **Writes:**
-  - `TASK.md` → **Current Step**: what's done, what's left, the precise next action.
-  - `STATUS.md` → top entry: task, in-progress state, next concrete step, any blocker.
-  - **Optional `wip:` commit** so code-in-progress is saved.
-- **Does NOT:** mark Done, advance ROADMAP, or update reference docs.
-- **Exit:** resume Execution (same run) **or** stop. A later run resumes from `TASK.md` Current Step.
+- Filenames, commands, task headings, status tokens and phase-result messages remain compatible.
+  status: codex is the legacy machine token for ready-to-build, not a provider restriction.
+- PROPOSALS.md → existing approval/auto-promotion policy → BUILD_QUEUE.md → planner → TASKS.md.
+  Capture intake alone never authorizes a builder to implement a proposal directly.
+- run-claude.ps1 remains a planning-only Claude adapter. Its narrower role is specific to that
+  invocation, not a limitation on interactive Claude or Codex. It retains its tool and file guards.
+- Run-Codex-Build.ps1 supports both engines, executes existing task contracts and invokes
+  Run-Claude-Review.ps1 in a fresh process. The latter verifies tests before honoring approval.
+- /go already coordinates phases. Use it for an eligible queued mission; do not run it blindly for
+  an interactive request because it can select unrelated work or trigger an audit.
+- Guards remain authoritative: automated builders cannot modify tests, planning, docs or automation;
+  reviewers can modify only REVIEW.md and task status. Task prose cannot override executable guards.
+  Use an authorized interactive branch and fresh review for work outside a runner's allowed surface.
+- Keep locks, clean-tree checks, timeouts, failure handling, test gates, branch conventions,
+  force-with-lease protection on existing task-branch rebases, and fast-forward merge checks.
+- approved means held for the existing two-step human /merge confirmation. Never convert a held
+  approval into done to keep an automatic mission moving.
 
-### 4. Self Review  ← "is this *good code*?" (precedes QA's "does it *work*?")
-- **Trigger:** Execution's success criteria are met — but **before** Task Completion / QA / Commit.
-- **Who:** the agent reviews **its own diff** as if reviewing a PR. **AI-verifiable** — reads the diff/codebase; no device or human judgment.
-- **Does:** run `SELF_REVIEW.md` — the **Code Health** checklist (duplication, magic numbers, complexity, dead code, TODOs, reuse, naming, unnecessary state, unnecessary DOM queries, extract-to-helper) and answer **"Would I ship this?"**.
-- **If it finds a problem:** fix it now (simplify, dedupe, delete dead code) and **re-review — before QA**, so QA verifies the clean version.
-- **Honesty rule:** if the only hesitation on "Would I ship this?" is a **human-verified** aspect (feel/polish/animation/device), mark it `ship-pending-human-review` and log to `STATUS.md` — never claim it's verified.
-- **Exit:** code-health clean **and** "would I ship this?" = yes → **Task Completion**. ("Almost" is a no — fix it.)
+If a handoff is permitted, initiate it. Ask the human only for unresolved scope, authorization or
+held release decisions. Provider availability failure is reported, not permission to switch accounts
+or bypass independent review. Do not launch competing writers or change an active checkout beneath them.
 
-### 5. Task Completion
-- **Trigger:** **every** Success Criterion in `TASK.md` is verified (by code trace; autonomous also requires any test gate to pass).
-- **Conditions for Done:** all criteria ticked **and** the Definition of Done is met. **Partial ≠ Done.**
-- **Reads:** `TASK.md` (criteria) + the reference docs for whatever changed.
-- **Writes — the doc-sync event:**
-  - tick all criteria in `TASK.md`;
-  - `docs/FEATURES.md` status (feature changed);
-  - `docs/DATA_MODEL.md` (shape/key changed);
-  - `docs/ARCHITECTURE.md` (subsystem changed);
-  - `docs/DECISIONS.md` — new `D-0NN` if a non-obvious choice was made or reversed;
-  - append a completion line to `planning/DONE.md`;
-  - `STATUS.md` → "shipped" entry.
-- **Exit:** → **Commit**.
+## Completion and checkpoints
 
-### 6. Commit
-- **QA gate (mandatory before a production commit):** pass every **AI** check in `QA.md`
-  (Functional · Visual · Regression · Data Integrity · Documentation · Git Hygiene). **Any AI check
-  fails → Blocked:** record it in `TASK.md` + `STATUS.md` and do NOT commit. Append `QA.md`'s **Human**
-  checklist to `STATUS.md` as pending verification (it never blocks the commit).
-- **Golden rule:** **code + updated docs go in the same commit.** No deferred doc updates.
-- **Trigger:** after Task Completion (a *completion* commit) or after a Checkpoint (a *wip* commit; QA gate may be lighter for `wip:`).
-- **Does:** stage code + docs; commit with a message tied to the task; **push** (autonomous) or **propose the message** (interactive — don't push unless asked).
-- **Exit:** → **Next Task Selection** (continuing) or stop.
+Build → self-review → applicable QA and tests → evidence → independent review where required →
+release gate. Record counts and gaps honestly. Update affected docs with code; append decisions only
+for changed policy/design. Formal builders set review, reviewers own the verdict.
+When paused, record branch, progress, remaining checks and next action in existing task/status or
+handoff records. Session handoffs follow the global save-progress rules; no new tracking system.
 
-### 7. Next Task Selection
-- **Trigger:** a task is Done + committed and work continues.
-- **Who:** Mechanical FIFO — **promote the top of the ROADMAP Task Queue into `TASK.md`.** Priority was set by triage score + the human ordering the queue; the agent never re-chooses.
-- **Writes:** the finished task is already logged in `planning/DONE.md` (at Task Completion); load the next into `TASK.md`. Queue empty → `TASK.md` = `NO ACTIVE TASK`.
-- **Exit:** → Execution (next task) or stop.
+## Legacy material
 
----
-
-## When each file changes
-| File | Changes at |
-|---|---|
-| `captures/inbox/*` | created by **n8n** (capture); removed by **Triage** (archived) |
-| `captures/processed/**` | **Triage** (archive of processed captures) |
-| `planning/TASK.md` | Planning (created) · Execution (Current Step) · Checkpoint (resume point) · Task Completion (ticked) · Next Task Selection (replaced) |
-| `STATUS.md` | **Triage** (summary), **Checkpoint**, **Task Completion** |
-| `planning/ROADMAP.md` | **Triage** (route captures) · Planning (add tasks) · Next Task Selection (promote) · Blocked parking |
-| `planning/DONE.md` | **Task Completion** (append) |
-| `docs/DECISIONS.md` | When a non-obvious choice is made/reversed |
-| `docs/FEATURES.md` / `DATA_MODEL.md` / `ARCHITECTURE.md` | Task Completion, for the area that changed |
-| `docs/PROJECT.md` | Rarely (scope or North-star-goal change) |
-
-**ROADMAP advances only at Next Task Selection. STATUS updates at Triage / Checkpoint / Task Completion. DONE.md appends only at Task Completion. DECISIONS updates only when a real decision is made.**
-
----
-
-## Autonomous run behavior (scheduled every 5–6 h)
-Each run reads `CLAUDE.md` → `STATUS.md` → `planning/TASK.md`, **then runs Triage** (process
-`captures/inbox/`), then:
-
-| Situation | Action |
-|---|---|
-| **Captures in inbox** | **Triage** them first (route + archive) before touching the active task. |
-| **Task completed** | Task Completion → Commit → Next Task Selection. Keep going while budget allows; otherwise Checkpoint (clean, between tasks) and stop. |
-| **Task partially done** (budget/token limit mid-task) | **Checkpoint**: write Current Step + STATUS in-progress, optional `wip:` commit, **stop**. Don't mark Done or advance ROADMAP. |
-| **Task blocked** | Record the blocker in `TASK.md` + `STATUS.md`. Move the task to ROADMAP **Blocked**, promote the next queue item, continue. Queue empty → stop. |
-| **No active task** | After triage, if the queue is empty write "No tasks remaining" to `STATUS.md` and stop. Don't plan or invent work. |
-
-Promoting the next FIFO item is **order-following, not prioritizing** — allowed. Choosing *which* task
-by judgment is not. (Triage *scores* incoming captures, which sets their queue order — that's intake
-ranking against PROJECT.md goals, not the agent overriding the human's queue.)
-
-## Interactive behavior
-Identical events. You signal a **Checkpoint** explicitly with `/wrap` whenever you stop — the only
-honest "done for now" signal. Nothing tries to detect an implicit end.
-
-## Resuming unfinished work
-Any run/session resumes by: read `STATUS.md` top entry → read `planning/TASK.md` **Current Step** →
-continue Execution from that exact step. Checkpoint persisted both, so no context is lost between runs.
+planning/TASK.md and older PRD/Guardian material describe a legacy workflow, not a second active
+execution queue. They cannot authorize work or override TASKS.md runner contracts. Guardian specialist
+passes are not mandatory merely because a document names them; required security and acceptance
+checks still run in the independent review. Existing historical records remain historical.
+QA.md and SELF_REVIEW.md are checklists, not competing lifecycle definitions. Apply checks to the
+current request/contract; disclose inapplicable placeholders and unperformed device checks.

@@ -4,10 +4,11 @@
 > Two tiers: **AI checks** the agent MUST pass autonomously, and **Human checks** the agent CANNOT
 > verify headlessly — it logs those to `STATUS.md` for the human, and they never block a run.
 >
-> No build step / no test runner: QA here = static verification (grep, read, code-trace) + git/tool
-> checks. Each item is something an agent can actually confirm with the tools it has.
+> No application build step. npm test runs Playwright against stubbed data; use it for formal work
+> and relevant automated checks for lightweight requests. Add static/code-trace and Git checks as applicable.
+> WORKFLOW.md is the lifecycle authority; placeholders are not passing checks.
 >
-> **Gate rule:** any failed **AI** check → treat the task as **Blocked** (record in `TASK.md` +
+> **Gate rule:** any failed **AI** check → treat the task as **Blocked** (record in the active task/request +
 > `STATUS.md`, do NOT commit broken code). Human checks → append a "Needs human verification" note to
 > `STATUS.md`; commit may proceed.
 
@@ -25,7 +26,7 @@
 
 ## 1. Functional Tests (AI)
 - [ ] Every event handler resolves: each `on*="fn(...)"` in `index.html`/`app.js` has a matching `function fn` or `window.fn =` (grep handlers → confirm definition). No undefined handler.
-- [ ] Each Success Criterion in `planning/TASK.md` is traceable to the code path that satisfies it (code-trace, not assumption).
+- [ ] Each Success Criterion in the active request or `TASKS.md` contract is traceable to the code path that satisfies it (code-trace, not assumption).
 - [ ] New code has error handling for its realistic failure paths; no uncaught throw on the happy path.
 - [ ] `[app]` TODO: a grep-able assertion of an app hard rule (see CLAUDE.md Hard Rules). Delete if unused.
 
@@ -56,11 +57,13 @@
 - [ ] `docs/DATA_MODEL.md` updated if a shape/key changed.
 - [ ] `docs/ARCHITECTURE.md` updated if a subsystem/data-flow changed.
 - [ ] `docs/DECISIONS.md` has a new `D-0NN` if a non-obvious choice was made/reversed.
-- [ ] `STATUS.md` updated · `planning/DONE.md` appended · `planning/TASK.md` criteria ticked.
+- [ ] Acceptance and evidence recorded for the active request/contract; update affected status/docs.
+  Legacy planning/TASK.md and planning/DONE.md are not additional requirements for interactive work.
 - [ ] No line numbers introduced in docs — stable anchors only (DECISIONS D-008).
 
 ## 6. Git Hygiene (AI)
-- [ ] On the intended branch; `git pull --rebase` done; no unintended divergence.
+- [ ] On the intended isolated branch; inspect divergence and preserve existing work. Fetch/rebase only
+  when needed and authorized; existing release-runner ancestry and clean-tree checks remain binding.
 - [ ] Only intended files staged — `git status` shows no stray/untracked files getting swept in (e.g. `cpb-diet-import.json`).
 - [ ] **Code + docs in the same commit** (the golden rule — WORKFLOW.md Commit).
 - [ ] Commit message: conventional prefix (`feat`/`fix`/`docs`/…), task-tied, with the `Co-Authored-By` trailer.
@@ -83,6 +86,6 @@ require a real device and human judgment:
 
 ## Autonomous-run policy (summary)
 1. Run the **AI** checks at the Commit event.
-2. **Any AI check fails → Blocked.** Record the failure in `TASK.md` (Blocker) + `STATUS.md`; do not commit.
+2. **Any AI check fails → Blocked.** Record the failure in the active task/request and applicable status evidence; do not commit.
 3. All AI checks pass → commit. Append the **Human** checklist to `STATUS.md` as pending verification.
 4. Never block a run waiting on a Human check — that's the human's job after deploy.

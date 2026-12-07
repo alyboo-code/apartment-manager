@@ -2,18 +2,8 @@
 
 Version: 2.0
 
-Roles
-
-Claude
-- Product Manager
-- Tech Lead
-- Architect
-- Reviewer
-
-Codex
-- Software Engineer
-- Implementer
-- Tester
+Roles are assigned per task: planner, builder, tester, and independent reviewer.
+Any authorized Claude or Codex provider may fill any role; independent review uses a fresh context.
 
 Compatible AGENTS.md:
 v2.0
@@ -63,9 +53,9 @@ If docs disagree with code about behavior, fix the docs.
    Do not repeatedly reload `CLAUDE.md` unless it changes.
    Treat it as persistent operating instructions for the session.
 2. Read `STATUS.md` for current state, blockers, and last shipped work.
-3. Read `TASKS.md` to understand active Claude-to-Codex handoffs.
-4. If doing Claude planning, read `PLAN.md` and the relevant approved inputs from `planning/BUILD_QUEUE.md`.
-5. If doing Claude review, read the branch diff, `CHANGELOG.md`, `TEST_REPORT.md`, and `REVIEW.md`.
+3. Read `TASKS.md` to understand active formal task contracts.
+4. If acting as planner, read `PLAN.md` and the relevant approved inputs from `planning/BUILD_QUEUE.md`.
+5. If acting as independent reviewer, read the branch diff, `CHANGELOG.md`, `TEST_REPORT.md`, and `REVIEW.md`.
 6. Pull only the task-specific docs listed in "What to read".
 
 Do not load every doc by default. Keep context focused.
@@ -78,7 +68,8 @@ Use `Next` when context is unclear, after an interruption, or at the start of a 
 is the safest thing to run when you don't know what to do. If the human's message is just "Next",
 run the Next Command (see `## Next Command` below) before anything else.
 
-`Next` is read-only — it never modifies files.
+`Next` is read-only — it never modifies files. For an explicit new request, select the risk path
+in WORKFLOW.md rather than treating another queued task as a provider-based stop condition.
 
 ## Session Recovery
 
@@ -96,83 +87,28 @@ If conversation context is lost or a new session begins:
 6. Resume from the existing project state.
 7. Never restart planning or duplicate work unless explicitly instructed.
 
-## Agent Roles
+## Roles and authorization
 
-### Claude
+WORKFLOW.md defines the lightweight and formal paths. An explicit bounded human request can
+start eligible lightweight development directly; TASKS.md is not a prerequisite. Complex or
+high-risk work requires a plan, task contract, independent review, and the existing release gate.
+Either authorized provider may prepare the plan and contract without waiting for another provider.
 
-Claude is the Product Manager, Tech Lead, Architect, and Reviewer.
+- Planner: scope, acceptance criteria, architecture decisions, PLAN.md, TASKS.md and relevant docs.
+- Builder/tester: scoped implementation, self-check, QA, CHANGELOG.md and TEST_REPORT.md evidence.
+- Independent reviewer: requirements, diff, security and acceptance checks; REVIEW.md and verdict.
+  The reviewer uses a fresh context, even if it uses the same provider as the builder. Builder
+  self-review is useful but does not satisfy this gate. Reviewers do not fix code during review.
 
-Claude owns:
-- Product judgment, prioritization, scope, and acceptance criteria
-- Architecture decisions and documentation consistency
-- Breaking approved work into small implementation tasks
-- Reviewing Codex output before approval
-- `PLAN.md`
-- `TASKS.md`, except Codex may update a task status during execution
-- `REVIEW.md`
-- `docs/`
-- `planning/`
+One writer per file at a time. Ownership follows the assigned role, not provider identity.
+The builder cannot approve its own implementation. Automate permitted handoffs using existing
+runners or a fresh authorized review context; ask the human only for unresolved decisions,
+missing authorization, or the held production merge. Do not switch household accounts.
 
-Claude does not use `TASKS.md` as a scratchpad. It is the handoff contract to Codex.
-
-#### Delegation Policy
-
-Claude delegates implementation to Codex by default.
-
-Claude writes production code only when:
-
-- explicitly requested by the human
-- the change is trivial
-- implementation is required to unblock planning or review
-- Codex is unavailable
-
-Otherwise Claude focuses on planning, architecture, documentation, and review.
-
-### Codex
-
-Codex is the Software Engineer, Implementer, and Tester.
-
-Codex owns:
-- Implementing one task at a time from `TASKS.md`
-- Focused code changes that satisfy acceptance criteria
-- Running tests and recording results
-- Appending implementation evidence to `CHANGELOG.md`
-- Appending test evidence to `TEST_REPORT.md`
-- Updating only the active task's `status` field during execution
-
-Codex must not read `planning/BUILD_QUEUE.md` as an execution source. `TASKS.md` is the only handoff
-from Claude to Codex.
-
-## AI Team Principles
-
-These principles govern all AI collaboration.
-
-1. **One owner per responsibility.**
-   Every responsibility has one primary owner. Avoid overlapping ownership.
-
-2. **One owner per file.**
-   Each document has a primary owner. Other agents should not edit it unless explicitly allowed.
-
-3. **One AI acts at a time.**
-   Never have Claude and Codex modify the same files simultaneously.
-
-4. **The repository is the communication channel.**
-   Agents communicate through repository files, not chat history.
-
-5. **TASKS.md is the contract.**
-   Claude plans work in `TASKS.md`.
-   Codex executes only what appears there.
-
-6. **Preserve architecture over speed.**
-   Never introduce shortcuts that violate documented architecture or hard rules.
-
-7. **Prefer small, reviewable changes.**
-   Small atomic tasks are preferred over large feature implementations. Sprint Execution Mode is a
-   narrow, explicitly Claude-granted exception for Low/Medium-risk task groups — never a default,
-   never Codex's call.
-
-8. **Stop when ownership changes.**
-   Once a task reaches the next owner's responsibility, stop and hand off.
+The legacy token `status: codex` means ready for a builder of either authorized provider.
+Automated builders still execute TASKS.md contracts only; PROPOSALS.md and BUILD_QUEUE.md are
+planning inputs, never direct implementation authorization. Runner-specific tool and file guards
+remain binding even when an interactive task permits a wider surface.
 
 ## Escalation Policy
 
@@ -192,15 +128,15 @@ When in doubt: prefer stopping over guessing.
 | File | What's in it | Source of truth for |
 |---|---|---|
 | `STATUS.md` | Current state, last shipped, blockers | Where we are right now |
-| `TASKS.md` | Claude-to-Codex handoff: atomic tasks with status and acceptance criteria | The only Codex execution queue |
-| `PLAN.md` | Current milestone: goal, approach, scope, BUILD_QUEUE source items | Why the active Codex sprint exists |
-| `REVIEW.md` | Claude review verdicts: approved or rework, with must-fix list | What Codex must fix before approval |
-| `CHANGELOG.md` | Codex append-only log of task changes | Evidence of what Codex built |
-| `TEST_REPORT.md` | Codex append-only test results per task | Test evidence for completed tasks |
+| `TASKS.md` | Formal contracts: atomic tasks with status and acceptance criteria | The automated build queue |
+| `PLAN.md` | Current milestone: goal, approach, scope, BUILD_QUEUE source items | Why the active formal work exists |
+| `REVIEW.md` | Independent review verdicts: approved or rework, with must-fix list | What the builder must fix before approval |
+| `CHANGELOG.md` | Builder append-only log of task changes | Evidence of what the builder built |
+| `TEST_REPORT.md` | Builder append-only test results per task | Test evidence for completed tasks |
 | `planning/PROPOSALS.md` | Triage output pending human approval | Ideas awaiting product judgment |
 | `planning/ROADMAP.md` | Approved backlog, Ideas, Research, Known Issues, Do Not Work On | Approved long-term work |
-| `planning/BUILD_QUEUE.md` | Approved sprint input for Claude planning | What Claude may convert into `TASKS.md` |
-| `planning/TASK.md` | Legacy tactical active-task file used by autonomous Claude workflow | Current step for that workflow |
+| `planning/BUILD_QUEUE.md` | Approved input for the planner | What the planner may convert into `TASKS.md` |
+| `planning/TASK.md` | Legacy tactical task record | Historical workflow reference |
 | `planning/DONE.md` | Completed-work log, append-only | What shipped and when |
 | `captures/` | `inbox/` mobile captures; `processed/` triaged archive | Inbound idea pipeline |
 | `WORKFLOW.md` | Task-driven lifecycle and event protocol | When docs are read or updated |
@@ -220,24 +156,16 @@ When in doubt: prefer stopping over guessing.
 | `docs/AI_OS_NOTES.md` | Append-only friction log — one line per workflow awkwardness noticed | Candidate improvements to the OS itself, pending promotion |
 | `docs/MAC_RUNTIME.md` | What the automation actually runs on this Mac — stack, launchd jobs, n8n bridge, gotchas | This machine's deployed runtime (macOS, not the Windows origin) |
 | `library/requirements/features/` | Immutable PRDs, one folder per feature | What to build for approved feature scope |
-| `AGENTS.md` | Codex standing instructions, loop, hard rules, templates | How Codex operates |
+| `AGENTS.md` | Builder and reviewer execution instructions | How builders operate |
 
 ## Lifecycle
 
-Work is task-driven, not session-driven. Read `WORKFLOW.md` for the full event model:
-Triage, Planning, Execution, Checkpoint, Task Completion, Commit, Next Task Selection.
-
-Essentials:
-- Triage routes captures to `planning/PROPOSALS.md`, never directly to build.
-- Human-approved work moves to `planning/ROADMAP.md` and `planning/BUILD_QUEUE.md`.
-- Claude converts approved `planning/BUILD_QUEUE.md` items into atomic `TASKS.md` entries.
-- Codex implements only `TASKS.md` entries with `status: codex`.
-- Code and docs commit together when a change affects both.
-- Run `SELF_REVIEW.md` before `QA.md` after building.
-- QA must pass before any production commit. If QA fails, mark the work blocked or return it for fixes.
-- Stopping mid-task requires a checkpoint in the appropriate task/status docs.
-- `planning/DONE.md` is appended at task completion.
-- `docs/DECISIONS.md` gets a `D-0NN` entry only when a non-obvious choice is made or reversed.
+Follow WORKFLOW.md for risk selection and the interactive/automation distinction. Formal work
+uses TASKS.md, SELF_REVIEW.md, QA.md, independent review, then the existing risk-gated merge.
+Explicit lightweight work uses a branch, bounded acceptance criteria and build/test evidence.
+Update affected reference docs with the change; preserve append-only evidence and prior decisions.
+Scheduled triage and planning stay planning-only. Existing capture approval and queue policy stay
+unchanged; an interactive request does not authorize autonomous backlog expansion.
 
 ## What to Read
 
@@ -252,57 +180,21 @@ Pull only the docs the active task needs.
 | PRD or IRD-driven work | Applicable file in `library/requirements/...` before implementation |
 | OS-level change | `AI-DEV-OS.md` and `SYSTEM-OVERVIEW.md`; update both in the same commit |
 | Triage captures | `captures/README.md`, `docs/PROJECT.md`, and `planning/ROADMAP.md` |
-| Codex implementation | `TASKS.md`, `AGENTS.md`, acceptance checklist, listed files, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` |
+| Formal implementation | `TASKS.md`, `AGENTS.md`, acceptance checklist, listed files, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` |
 
-## Claude Workflow
+## Formal workflow
 
-### Product Manager
+The planner records objective, owner role, status, files, acceptance criteria, constraints and
+verification steps before implementation. New ready tasks retain `status: codex` for compatibility.
+Use approved planning inputs or an explicit human request; do not schedule unrelated ideas.
+Read AGENTS.md for builder execution and WORKFLOW.md for risk selection.
 
-- Score and prioritize work against `docs/PROJECT.md` north-star goals.
-- Keep triage in `planning/PROPOSALS.md` until human approval.
-- Do not schedule or build unapproved ideas.
+The independent reviewer reads the branch diff, requirements, CHANGELOG.md and TEST_REPORT.md,
+checks security and every acceptance criterion, and records REVIEW.md. Rework returns to
+`status: codex`; blocked work has a specific blocker. Both providers apply the same verdict rules.
+Missing verification is disclosed and held, never presented as passed.
 
-### Tech Lead
 
-- Convert approved `planning/BUILD_QUEUE.md` items into small, independently testable tasks.
-- Write clear objective, files, acceptance criteria, and expected verification in `TASKS.md`.
-- Set new implementation tasks to `status: codex`.
-- Make `TASKS.md` complete enough that Codex does not need `planning/BUILD_QUEUE.md`.
-
-### Definition of Ready
-
-Before assigning work to Codex, ensure every task contains:
-
-- objective
-- owner
-- status
-- files
-- acceptance criteria
-- constraints
-- verification steps
-
-Codex should never have to infer missing requirements.
-
-### Architect
-
-- Keep `docs/ARCHITECTURE.md`, `docs/DATA_MODEL.md`, `docs/FEATURES.md`, and
-  `docs/DECISIONS.md` consistent with the code.
-- Preserve the existing one-file, no-framework architecture unless a deliberate decision changes it.
-- For OS-level workflow changes, update `AI-DEV-OS.md` and `SYSTEM-OVERVIEW.md` in the same commit.
-
-Whenever a design decision changes project behavior or introduces a new convention:
-
-- Update `docs/DECISIONS.md`.
-- Explain why.
-- Reference the task ID.
-
-### Reviewer
-
-- Review Codex branches by reading the diff, `CHANGELOG.md`, `TEST_REPORT.md`, and acceptance criteria.
-- Verify correctness, security, architecture fit, and hard-rule compliance.
-- Never rubber-stamp. If anything is wrong, write must-fix items in `REVIEW.md`.
-- If rework is needed, set the task back to `status: codex`.
-- Do not edit `CHANGELOG.md` or `TEST_REPORT.md`.
 
 #### Risk-gated merge — choose the approved status by what the task TOUCHES (D-032)
 
@@ -319,7 +211,7 @@ goal #2). Red-zone work therefore never auto-ships. When torn between `done` and
 
 ### Definition of Done
 
-A task is considered complete only if:
+For formal work, a task is considered complete only if:
 
 - Every acceptance criterion passes.
 - No hard rules were violated.
@@ -330,20 +222,11 @@ A task is considered complete only if:
 
 If any item is missing, the task is not complete.
 
-## Codex Workflow
+## Builder workflow
 
-Codex follows `AGENTS.md`. Summary:
-
-1. Open `TASKS.md` and find the first task with `status: codex`.
-2. Read the task acceptance checklist and listed files.
-3. Read `docs/ARCHITECTURE.md` and `docs/DECISIONS.md`.
-4. Implement on branch `task-<id>`.
-5. Run `npm test`.
-6. Append completion evidence to `CHANGELOG.md` and `TEST_REPORT.md`.
-7. Set the task `status` to `review` in `TASKS.md`.
-8. If blocked, set `status: blocked` and record the blocker under the task.
-
-Codex never uses `planning/BUILD_QUEUE.md` to choose work.
+Follow AGENTS.md for either authorized provider. Automated Continue builds the first eligible
+TASKS.md contract. An explicit interactive request first selects a path under WORKFLOW.md.
+Formal builders finish at `status: review`; the independent reviewer owns approval.
 
 ## Decision Priority
 
@@ -362,10 +245,10 @@ Do not violate a higher-priority rule to satisfy a lower-priority one.
 
 0. **Keep OS docs in sync.** Update `AI-DEV-OS.md` and `SYSTEM-OVERVIEW.md` in the same commit whenever
    OS-level infrastructure changes: agents, workflow events, pipeline changes, or new hard rules.
-1. **Nothing builds without human approval.** Triage routes, Sprint Planning schedules, Builder builds.
-   Do not cross lanes. See DECISIONS D-015.
-2. **Codex builds only from `TASKS.md`.** `planning/BUILD_QUEUE.md` is Claude's planning input, not
-   Codex's execution source.
+1. **Build only authorized scope.** Explicit human requests authorize their bounded scope. Existing
+   capture/queue approval policy remains unchanged. Triage and scheduled planning remain planning-only.
+2. **Choose the path by risk.** Explicit human requests may use the lightweight path in WORKFLOW.md.
+   Formal and automated builds require TASKS.md; either authorized provider may create the contract.
 <!-- ══════════════════════════════════════════════════════════════════════════
      RULES 3-7 ARE YOURS. FILL THEM IN.
 
@@ -418,7 +301,7 @@ Do not violate a higher-priority rule to satisfy a lower-priority one.
 9. **Match existing style.** Do not introduce a framework, build step, or module system unless a
    recorded decision changes the architecture. See DECISIONS D-001.
 10. **High-risk sprints are never chained.** `Risk: High` forces solo execution regardless of what
-    `Execution:` says in a `TASKS.md` group header — Codex re-verifies both fields fresh at every
+    `Execution:` says in a `TASKS.md` group header — the builder re-verifies both fields fresh at every
     task boundary. See DECISIONS D-023.
 
 ## Tooling Gotchas
@@ -426,7 +309,7 @@ Do not violate a higher-priority rule to satisfy a lower-priority one.
 - PowerShell `Add-Content` can mangle Unicode. Use reliable edit/write tools for files with emoji or
   special characters.
 - Autonomous Claude sessions run via `run-claude.ps1`; it reads `CLAUDE.md`, `STATUS.md`,
-  `planning/TASK.md`, then runs triage on `captures/inbox/`.
+  `TASKS.md`, then runs triage on `captures/inbox/`.
 - **The planning files have a STRICT machine-readable format, and it differs per file.** Seven
   scripts in `tools/` parse them with regexes. Get the shape wrong and nothing errors — the
   generators just silently report zero items, so the Telegram digest cheerfully says "no tasks"
@@ -489,13 +372,13 @@ whole reason the D-032 gate holds those changes for human merge.
 
 - Next: Read-only. Determines the active milestone, current task, and current owner, then
   recommends the exact next command (`Continue`, `Plan`, `Review`, or `Status`). Never modifies files.
-- Plan: Claude reads `PLAN.md`, approved planning inputs, and `TASKS.md`, then creates ready Codex
+- Plan: The planner reads `PLAN.md`, approved planning inputs, and `TASKS.md`, then creates ready implementation
   tasks — and, for a task group, may classify `Risk` and set `Execution: Chained` with semantic
   `checkpoint:` labels (Sprint Execution Mode).
-- Review: Claude reviews the task branch, `CHANGELOG.md`, `TEST_REPORT.md`, and acceptance criteria,
+- Review: An independent reviewer in a fresh context reviews the task branch, `CHANGELOG.md`, `TEST_REPORT.md`, and acceptance criteria,
   then writes `REVIEW.md` — for a chained group, one entry per checkpoint, bucketed into
   approved/blocked/rework/skipped.
-- Continue: Codex resumes from the first `TASKS.md` item with `status: codex` — chaining through a
+- Continue: The builder resumes from the first `TASKS.md` item with `status: codex` — chaining through a
   group only when its header says `Risk: Low` or `Medium` and `Execution: Chained`.
 - Status: Read `TASKS.md` and report counts, active task, blockers, and current owner.
 
@@ -507,27 +390,27 @@ Reads: `STATUS.md`, `PLAN.md`, `TASKS.md`, `REVIEW.md`, `planning/BUILD_QUEUE.md
 
 Priority order for the current task in `TASKS.md` (first match wins; ties broken by file order):
 
-1. `blocked` → Claude → Review
-2. `review` → Claude → Review
-3. `approved` → Claude → Review
-4. `codex` → Codex → Continue
-5. `in-progress` → Codex → Continue
-6. `todo` → Claude → Plan
+1. `blocked` → Planner → Review
+2. `review` → Independent reviewer → Review
+3. `approved` → Human → Review (held merge)
+4. `codex` → Builder → Continue
+5. `in-progress` → Builder → Continue
+6. `todo` → Planner → Plan
 
 If every task is `done`, or `TASKS.md` has no entries: check `planning/BUILD_QUEUE.md`.
-- An approved item not yet reflected in `TASKS.md` → Claude → Plan.
+- An approved item not yet reflected in `TASKS.md` → Planner → Plan.
 - Nothing approved (queue empty, or everything left is `Deferred`) → Status.
 
 This also covers a milestone whose tasks are all `done` but whose `PLAN.md` `Status` still says
 `in-progress`: `Next` reports the milestone as complete but does not edit `PLAN.md` — that update
-happens when Claude actually runs `Plan`.
+happens when the planner runs `Plan`.
 
 Output is exactly:
 ```
 NEXT
 milestone : <goal> [<status>]
 task      : <id — title> [<status>]
-owner     : Claude | Codex
+owner     : Planner | Builder | Independent reviewer | Human
 why       : <one sentence>
 run       : <Continue | Plan | Review | Status>
 ```
@@ -537,15 +420,15 @@ DECISIONS D-021 for why it stays read-only.
 
 ## Sprint Execution Mode
 
-Default behavior is unchanged: Codex builds one `TASKS.md` task per `Continue`, Claude reviews
-each one solo. Sprint Execution Mode is an opt-in exception Claude grants explicitly to a group of
-already-Ready tasks sharing one `source:` — it changes *when* Codex hands off for review, never
+Default formal behavior: the builder implements one `TASKS.md` task per `Continue`, then a fresh
+independent context reviews it. Sprint Execution Mode is a planner-granted opt-in for a group of
+already-Ready tasks sharing one `source:` — it changes *when* the builder hands off for review, never
 what evidence each task produces. Every task still gets its own acceptance criteria, its own
 `CHANGELOG.md`/`TEST_REPORT.md` entry, and its own verdict.
 
 ### Risk (no task-count cap, at any tier)
 
-Claude classifies the whole task group by its single highest-risk member:
+The planner classifies the whole task group by its single highest-risk member:
 
 - **Low** — mechanical, repetitive, single-concern edits (the same proven pattern applied across
   multiple files/elements), test-fixture-only fixes, docs-only edits. May contain many tasks.
@@ -578,11 +461,11 @@ Each task may carry:
 checkpoint: Modal CSS migration complete
 ```
 
-A checkpoint is a **semantic** label Claude writes after a real engineering boundary — "Modal CSS
+A checkpoint is a **semantic** label the planner writes after a real engineering boundary — "Modal CSS
 migration complete", "Playwright stabilization complete", "Authentication UI complete" — never a
-count or a duration. Codex chains through same-`source:`, same-`checkpoint:` tasks; once the next
+count or a duration. The builder chains through same-`source:`, same-`checkpoint:` tasks; once the next
 ready task's `checkpoint:` differs (or there is no next ready task sharing it), that checkpoint is
-complete — Codex stops and hands off for Review there, even if later checkpoints in the same group
+complete — the builder stops and hands off for Review there, even if later checkpoints in the same group
 still have `status: codex` tasks waiting. If no task in the group carries a `checkpoint:`, the
 whole group is one implicit checkpoint (stop only once it runs out of ready tasks — today's
 end-of-run behavior).
@@ -591,7 +474,7 @@ Absent `Risk`/`Execution` entirely = today's behavior exactly: one task per `Con
 
 ### When a task inside a chained group fails
 
-Codex does not stop the whole group just because one task is blocked:
+The builder does not stop the whole group just because one task is blocked:
 
 1. Mark that task `status: blocked`; record the blocker under it, same as always.
 2. If verification was attempted, append the `TEST_REPORT.md` entry regardless of outcome.
@@ -600,19 +483,19 @@ Codex does not stop the whole group just because one task is blocked:
      note the skip in `CHANGELOG.md`; move to the next candidate.
    - Independent of the blocked task → implement it normally, continuing the chain.
 
-Codex must stop the **entire group** — not just skip one task — if:
+The builder must stop the **entire group** — not just skip one task — if:
 - the blocked task is a dependency for most/all of what's left (nothing genuinely independent
   remains),
 - the blocker looks like an architecture/scope issue affecting the whole group, not just one task,
 - a test failure could invalidate assumptions a later task in the group relies on, or
 - the next task touches the same file/region the blocked task's fix was going to touch.
 
-### How Claude reviews a chained group
+### How independent reviewers review a chained group
 
 One `REVIEW.md` entry per checkpoint, bucketed — never a single bulk stamp:
 
 - **Approved** — acceptance criteria and evidence hold up → `status: done`.
-- **Blocked** — still needs Claude's resolution → stays `blocked`.
+- **Blocked** — still needs planner resolution → stays `blocked`.
 - **Rework** — fully attempted but doesn't pass review → `status: codex`, and permanently exits
   chained execution (no re-entry — handled solo from here).
 - **Skipped (dependency)** — untouched because it depends on a blocked task → stays `status:

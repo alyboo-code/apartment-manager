@@ -1,8 +1,16 @@
 # OPERATOR — How You Run the System
 
+> Current policy (TASK-007): WORKFLOW.md defines risk-based interactive development and formal
+> automation. Planner, builder and reviewer are roles available to either authorized provider.
+> Provider names in the historical pipeline below describe adapters/defaults, not exclusive roles.
+> Lightweight explicit requests may build directly; formal work requires a task contract and fresh
+> independent review. Existing release gates and runner guards remain binding. Legacy PRD/Guardian
+> paths are reference material, not additional mandatory infrastructure.
+
+
 > This is the document **you** follow — not Claude, not the automation. You operate an AI engineering
 > team now. Your job isn't to write code; it's to keep work flowing: capture inputs, set priority,
-> review outputs. Claude executes. You steer.
+> review outputs. An authorized agent executes. You steer.
 
 ## Operating Principles
 Habits, not commands.
@@ -49,8 +57,8 @@ and continue** — the whole point is that an idea never costs you your flow.
 /go
 ```
 
-One press = **one task, all the way through**: plan → Codex builds on a branch → Guardian Gauntlet
-audits it → Claude reviews → merges → deploys. A sleeping PC wakes itself to do it. Press `/go`
+One press = **one task, all the way through**: plan → authorized builder works on a branch → fresh independent review
+checks security and acceptance → existing risk-gated merge → deploy. A sleeping PC wakes itself to do it. Press `/go`
 again for the next task.
 
 **Evening · ~1 min**

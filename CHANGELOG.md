@@ -38,3 +38,29 @@ deviations:
     content blocker, and this run completed the task. Only `status` and that dead blocker line
     changed in TASKS.md.
 → status set to `review` in TASKS.md
+
+## TASK-007 — implementation prepared (branch: task-007; held release)
+changed:
+  - CLAUDE.md, AGENTS.md, WORKFLOW.md: task-role ownership, lightweight interactive authorization,
+    formal protected work, fresh-context review, agent-initiated handoffs and legacy automation boundaries.
+  - AI-DEV-OS.md, SYSTEM-OVERVIEW.md, OPERATOR.md, QA.md: current-policy pointers, obsolete pipeline
+    wording and QA contract references reconciled without new infrastructure.
+  - tools/CODEX_REVIEW_INSTRUCTIONS.md: equivalent security/acceptance checks and risk verdicts for
+    the existing Codex review adapter; obsolete provider-specific Guardian requirement removed.
+  - run-claude.ps1, tools/Run-Codex-Build.ps1, tools/Run-Claude-Review.ps1: prompts/comments and same-provider
+    disclosure only; executable structure, file/test guards, engine defaults and release logic unchanged.
+  - docs/DECISIONS.md D-006 and TASKS.md TASK-007: bounded authorization, acceptance and compatibility contract.
+  - planning/GLOBAL-INSTRUCTION-AMENDMENT.md: separate owner-approval proposal; canonical global source and
+    generated instruction copies untouched.
+tests: npm test -- --workers=1: 32 passed, 0 failed; independent reviewer also ran npm test: 32 passed.
+blockers: none for review; production integration held for human approval.
+deviations: no automated runner invocation for this task: its protected file scope exceeds the existing
+  builder guard. Authorized interactive implementation plus a fresh independent context preserves that guard.
+self-review: SELF_REVIEW.md applicable code-health checks pass; no app logic, new infrastructure or unrelated
+  changes; would ship after independent approval and the required human-held merge. QA applicability:
+  UI/data/device checks unchanged or inapplicable; test, docs, security/account and Git checks recorded.
+remaining: test-edit prohibition, inherited CLI account selection and remote scheduling remain unchanged;
+  providers must obey the household exclusion. No live deployment or account-selection probe performed.
+→ builder sets status review; independent reviewer owns the verdict. Never auto-merge TASK-007.
+follow-up: after approved integration, classify the original vacant-room/selectable-reading bill sheet
+  request by presentation, calculations and financial record selection before choosing its development path.

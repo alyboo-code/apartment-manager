@@ -28,9 +28,9 @@
   Run-Claude-Review.ps1 needs that to decide whether it would be reviewing its own builder's work.
 
   A commit-scope guard (mirroring AGENTS.md's documented Codex ownership, unchanged from before) checks
-  every changed file before anything is committed: app code, tests, CHANGELOG.md, TEST_REPORT.md, and
+  every changed file before anything is committed: app code, CHANGELOG.md, TEST_REPORT.md, and
   TASKS.md are allowed; CLAUDE.md/AGENTS.md/docs//planning//captures//tools/ and this repo's own
-  automation scripts are not. Any violation halts with no commit/push, same fail-fast contract as
+  automation scripts and tests are not. Any violation halts with no commit/push, same fail-fast contract as
   run-claude.ps1 -- this applies regardless of which engine ran or what its exit code was.
 
   If the tracked set reaches status: review, this script automatically invokes
@@ -305,7 +305,7 @@ function Invoke-BuilderEngine {
         $builderPrompt = @"
 You are running in autonomous mode as the IMPLEMENTER. No human is available.
 
-Follow AGENTS.md exactly -- it is the Implementer's manual and it is the contract you are held to.
+Follow AGENTS.md exactly -- it is the builder manual for either authorized provider. This automated invocation uses the formal TASKS.md path only. Claude account 2 is excluded; never switch accounts or access credentials. Existing runner guards remain binding.
 
 Implement the first task in TASKS.md with 'status: codex' ($($FirstTask.Id): $($FirstTask.Title)). ONLY that
 task. Read its acceptance criteria and the files it names. Read docs/ARCHITECTURE.md and

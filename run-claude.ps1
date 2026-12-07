@@ -229,8 +229,8 @@ stop mid-step, write the precise resume point to STATUS.md first.
 
 Read CLAUDE.md, STATUS.md, PLAN.md, and TASKS.md first.
 
-YOUR ROLE THIS RUN IS PLANNING ONLY -- you are acting as Claude (PM / Tech Lead / Architect), never as
-Codex (the Implementer). You must NEVER edit the app's own source files ('index.html', 'style.css', 'app.js') in this
+YOUR ROLE THIS RUN IS PLANNING ONLY. This adapter restriction does not limit the roles available
+to either provider interactively. Use only authorized accounts; Claude account 2 is excluded. You must NEVER edit the app's own source files ('index.html', 'style.css', 'app.js') in this
 session, and you must NEVER invoke Codex or any other build agent. Committing and pushing is handled by the calling
 script, not by you -- do not attempt `git commit` or `git push` (that tool is not available to you this
 run). Do not touch the ROADMAP "Do Not Work On" section. Do not delete files (archiving captures is a
@@ -254,7 +254,7 @@ append a one-line triage summary to STATUS.md. Do NOT write to ROADMAP.md or BUI
 STEP B -- PLAN CONVERSION (approved work only, into TASKS.md -- never build it): for each item in
 planning/BUILD_QUEUE.md that does NOT yet have a corresponding `source: BQ-<id>` entry in TASKS.md,
 convert it into one or more atomic, independently testable tasks exactly as the interactive "Plan"
-command does (see CLAUDE.md's Tech Lead section and Definition of Ready): each new TASKS.md entry needs
+command does (see CLAUDE.md's Formal workflow and AGENTS.md's Definition of Ready): each new TASKS.md entry needs
 objective, owner: codex, status: codex, a `priority: P<n>` field carried verbatim from the source
 BUILD_QUEUE item's priority, `depends-on:` (list the TASK ids it needs, or `none`), files, acceptance
 criteria, constraints, and verification/test steps -- Codex must never have to infer missing

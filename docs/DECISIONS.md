@@ -103,3 +103,23 @@ diverge.
 
 **Consequences:** These fields look like normalization errors and must not be "cleaned up".
 Renaming a tenant does not retroactively rewrite old bills — that is intended.
+
+## D-006 — Responsibilities follow task role and risk, not provider identity
+
+**Decision:** Human-authorized TASK-007 reconciles the fixed-role instructions. Either authorized
+provider may plan, build, test or independently review. WORKFLOW.md defines lightweight interactive
+requests and formal high-risk work. A builder cannot independently approve its own context's work.
+Same-provider review in a fresh context is valid; correlated model blind spots are disclosed.
+
+**Why:** Fixed provider lanes forced the human to coordinate routine work even though the existing
+build/review adapters already support both engines and launch separate contexts.
+
+**Compatibility:** Keep status: codex, task headings, branch conventions, commands, filenames and
+phase-result messages. Existing file/test guards and release gates stay binding. High-risk work
+(including this reconciliation) requires formal review and a held human merge. No canonical global
+instructions or generated copies are changed. Earlier fixed-role and legacy workflow references
+are superseded by this decision; application hard rules and existing queue approval policy remain.
+
+Verify: WORKFLOW.md contains "status: codex is the legacy machine token"
+Verify: AGENTS.md contains "The builder never assigns done or approved"
+Verify: tools/CODEX_REVIEW_INSTRUCTIONS.md contains "Claude account 2 is excluded"

@@ -1,9 +1,17 @@
 # AI Dev OS — Template & App-Creation System
 
+> Current policy (TASK-007): WORKFLOW.md defines risk-based interactive development and formal
+> automation. Planner, builder and reviewer are roles available to either authorized provider.
+> Provider names in the historical pipeline below describe adapters/defaults, not exclusive roles.
+> Lightweight explicit requests may build directly; formal work requires a task contract and fresh
+> independent review. Existing release gates and runner guards remain binding. Legacy PRD/Guardian
+> paths are reference material, not additional mandatory infrastructure.
+
+
 > The reusable operating system this app runs on. Everything listed as **generic** is product-agnostic:
 > clone it to start a new app, fill in the app-specific files, and you inherit the whole pipeline:
 >
-> **Capture → Plan → PRD → Build → Guardian Gauntlet → Document → Commit → Deploy → Human Review.**
+> **Authorized scope → risk selection → build and tests → required independent review → release gate.**
 >
 > Two checklists gate every commit — **Self Review** (`SELF_REVIEW.md`, "is it good code?") and
 > **QA** (`QA.md`, "does it work?"). AI-verifiable checks block commits; human-only checks are logged,
@@ -25,11 +33,11 @@ write-guard, auth, security, or the AI Dev OS itself) → **held**, `main` is no
 merges after a glance. Rationale: a broken UI change is reverted in a minute, but **lost user data
 cannot be reverted at all** — proven by D-030's `merge:true` regression, which auto-shipped and made
 imported data vanish. When torn, the reviewer chooses `approved`. v1.8 introduced the auto-merge
-itself: after Claude sets a task to `done`, `tools/Run-Claude-Review.ps1` runs `npm test` on the
+itself: after an independent reviewer sets a reversible task to `done`, `tools/Run-Claude-Review.ps1` runs `npm test` on the
 reviewed task branch, verifies `main` can fast-forward to it, fast-forwards `main`, and pushes
 `origin/main` (D-027). v1.7 made
 `/go` a **mission autopilot** (D-026): one Telegram command drives plan→build→review→merge to a
-verdict and returns an aggregate summary, keeping the Claude/Codex split fully intact internally but
+verdict and returns an aggregate summary, keeping the task-role separation intact internally but
 invisible from Telegram. One `/go` = one mission — plan if needed, build the single highest-priority
 dependency-satisfied task (priority = P1→P2→P3 file order, which planning maintains), auto-review it,
 auto-merge it if approved, and report. Rework auto-blocks with an `auto:` strike note (retries until

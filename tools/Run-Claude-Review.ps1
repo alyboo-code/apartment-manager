@@ -20,9 +20,9 @@
   already has, rather than inventing new verdict logic). Whichever engine actually produces the
   verdict, this runner checks -- via `git log` on the branch for the builder-identity convention
   Run-Codex-Build.ps1 commits ("built via codex" / "built via claude (fallback...)") -- whether the
-  SAME engine both built and reviewed the task, and if so appends a plain self-review disclosure to
-  the result. This is never a block: self-review is an already-accepted trade-off (Claude-only
-  installs have always done both roles in one session) -- it must be disclosed, not prevented.
+  SAME engine both built and reviewed the task, and if so appends a same-provider review disclosure to
+  the result. Same-provider review is valid in a fresh context, with correlated model blind spots
+  disclosed. A builder reviewing its own conversation is not independent review.
 
   Writes its final human-readable result to .last-phase-result.txt (gitignored) for
   Dispatch-Commands.ps1 to relay.
@@ -342,7 +342,7 @@ function Invoke-ReviewerEngine {
 
     # --- claude path: unchanged from the pre-D-048 behavior ---
     $prompt = @"
-You are running in autonomous mode. No human is available. Follow CLAUDE.md's Reviewer role exactly
+You are running in a fresh independent reviewer context. No human is available. Use only authorized accounts; Claude account 2 is excluded. Follow CLAUDE.md's Reviewer role exactly
 as the interactive "Review" command already documents.
 
 Review task $TaskId ($Title) on the current branch ($BranchName). Read the branch diff against main,
@@ -383,10 +383,11 @@ VERDICT RULES:
                                               in REVIEW.md.
 
 RISK-GATED MERGE (see DECISIONS D-032). Choose the status by what the task TOUCHES:
-  - codex    = REWORK needed (must-fix items exist, or the gauntlet failed).
+  - codex    = REWORK needed (must-fix items exist).
   - approved = APPROVED, but the task touches a RED-ZONE surface. The red zone is defined in
                CLAUDE.md's "Risk-gated merge" section -- generally: the data / sync / storage
-               layer, auth, security, or the AI Dev OS / automation itself. This HOLDS the branch:
+               layer, reads, user scoping, auth, security, billing/payment arithmetic, financial record
+               selection, schema, Restore, architecture, or AI Dev OS / automation itself. This HOLDS the branch:
                main is NOT merged, and the human merges after a glance. Lost user data cannot be
                reverted, so these never auto-ship.
   - done     = APPROVED and the change is reversible (UI, CSS, copy, additive non-data features).
@@ -543,7 +544,7 @@ Invoke-Git -C $root push origin $branchName | Out-Null
 # doing this alongside the other pre-switch reads keeps everything in one place.
 $builderEngine = Get-BuilderEngineForBranch -BranchName $branchName
 $selfReviewNote = if ($builderEngine -and $builderEngine -eq $engineUsed) {
-    " Note: builder and reviewer were both $engineUsed for this task -- self-review, reduced blind-spot protection. Same trade-off already accepted for Claude-only installs; disclosed here per D-048, not blocked."
+    " Note: builder and reviewer were both $engineUsed for this task -- separate-context review using the same provider; correlated model blind spots remain. Independent context is preserved; disclosed per D-048."
 } else { "" }
 $fallbackNote = if ($fallbackAttempted) { " (reviewed via $engineUsed -- fallback after $fallbackReason)" } else { "" }
 

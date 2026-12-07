@@ -1,5 +1,13 @@
 # AI Dev OS — System Overview
 
+> Current policy (TASK-007): WORKFLOW.md defines risk-based interactive development and formal
+> automation. Planner, builder and reviewer are roles available to either authorized provider.
+> Provider names in the historical pipeline below describe adapters/defaults, not exclusive roles.
+> Lightweight explicit requests may build directly; formal work requires a task contract and fresh
+> independent review. Existing release gates and runner guards remain binding. Legacy PRD/Guardian
+> paths are reference material, not additional mandatory infrastructure.
+
+
 > Plain-language explainer for anyone encountering this system for the first time.
 > For the reusability manifest and bootstrap guide, see `AI-DEV-OS.md`.
 > For the task lifecycle and protocol, see `WORKFLOW.md`.
@@ -107,17 +115,17 @@ PROPOSALS.md          ← triage writes here
     ↓ you approve (reply to the Telegram digest)
 BUILD_QUEUE.md        ← Apply-Decisions.ps1 appends approved items here (deterministic, no LLM)
     ↓ Claude converts approved items into atomic tasks
-TASKS.md              ← status: codex — Codex's only input
+TASKS.md              ← status: codex — automated builder contract
     ↓ Telegram notifies you (CODEX_READY.md) that work is waiting
-    ↓ you run Codex locally, say "Continue"
-Codex implements       ← the ONLY step that ever touches app.js/index.html/style.css
-    ↓ Claude reviews (REVIEW.md)
+    ↓ /go or /build invokes the configured authorized builder
+Builder implements     ← either authorized provider; scoped application changes
+    ↓ independent fresh-context review (REVIEW.md)
     ↓ approved review auto-merges after npm test + fast-forward checks
 main branch           ← production
 ```
 
-One responsibility per stage: Claude never builds app code; Codex only builds from `TASKS.md`, never
-from `BUILD_QUEUE.md`/`PROPOSALS.md` directly. Triage writes nothing except `PROPOSALS.md`. Crossing
+One responsibility per stage: Scheduled planning never builds app code; automated builders use `TASKS.md`, never
+`BUILD_QUEUE.md`/`PROPOSALS.md` directly. Interactive work follows WORKFLOW.md. Triage writes nothing except `PROPOSALS.md`. Crossing
 lanes is a hard rule violation (DECISIONS D-015, extended to the Claude/Codex split by D-021/D-022).
 The Claude→TASKS.md conversion step can run unattended overnight (gated behind `$AUTOMATION_ENABLED`,
 default off — see Layer 7) or interactively via the "Plan" command; either way it never invokes Codex.

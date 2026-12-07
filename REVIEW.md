@@ -91,3 +91,54 @@ the D-032/D-042 tie-break both dictate `approved`. When torn between `done` and 
 `approved`. `main` is NOT merged; the human eyeballs the branch (ideally the browser click-through)
 and merges.
 
+## TASK-007 — APPROVED, held for human merge · 2026-12-06
+
+Independent reviewer: Codex in a fresh context supplied with the task contract and repository
+diff/evidence, without the builder conversation or private reasoning. Same-provider model blind
+spots remain. Reviewed the uncommitted task-007 changes against main, including the separate
+planning/GLOBAL-INSTRUCTION-AMENDMENT.md proposal. No other task is reviewed or restatused here.
+
+### Review checks
+
+Security: audited the changed instructions and actual runner safeguards. Application Hard Rules
+3–9, account/data restrictions, credential authorization boundaries and Git protections remain
+binding. The excluded household account is explicit. No application, schema, test, package or live
+data change is present. Changed runner logic is confined to prompt/disclosure strings and comments;
+builder deniedPatterns, reviewer allowedPatterns/tool restrictions, fresh process launches, locks,
+test verification for both approval states and fast-forward release logic are preserved. No secret
+or unsafe data-handling change found. Existing CLI account inheritance remains an instruction
+boundary, not a newly implemented technical account guard.
+
+Acceptance: all seven TASK-007 criteria pass by inspection and verification:
+
+- CLAUDE.md Roles and authorization, AGENTS.md and WORKFLOW.md assign roles to either authorized
+  provider and require a fresh independent context; builder approval of its own work is forbidden.
+- WORKFLOW.md Select the path permits bounded reversible explicit requests without a task entry,
+  while protected/complex work retains a formal contract and independent review.
+- Interactive work and existing automation are distinguished; authorized agents initiate handoffs.
+  The narrower planning adapter and existing builder file/test guards remain binding.
+- Existing filenames, task headings, status tokens, commands and result protocol are retained.
+  The reviewed script diffs preserve executable safeguards; status approved still takes the held
+  branch rather than the automatic done merge path.
+- Application hard rules, household account exclusion, privacy, credential and production-data
+  restrictions remain binding; no account or production access was performed for this review.
+- The global amendment is a proposal only. The diff does not modify the canonical global source
+  or generated global copies.
+- CHANGELOG.md and TEST_REPORT.md contain implementation/self-check and verification evidence;
+  this entry records the independent review. TASK-007 remains subject to human-held integration.
+
+Independent verification: npm test passed 32 tests, 0 failed (6.0s). The three changed PowerShell
+scripts parsed with 0 errors; git diff --check passed. Check-DocsConsistency.ps1 reported no drift
+and Verify-Decisions.ps1 passed all 6 pointers in the native PowerShell 7 shell. Windows PowerShell
+5.1 -File execution was blocked by local execution policy; no policy change was made. Builder
+evidence additionally records all-script parsing, generator/parser checks and the final successful
+single-worker test run after environment/setup and local-server failures.
+
+No live runner, provider CLI, remote scheduler, messaging, deployment or merge was exercised.
+These unchanged integrations are assessed statically; no end-to-end operational claim is made.
+No must-fix findings remain. The two documentation nits raised during inspection were corrected
+and their final diff was rechecked.
+
+Gate: approved only, never done. Engineering instructions and automation are red-zone surfaces;
+TASK-007 is High risk / Solo and requires the human's merge approval. main is unchanged.
+
