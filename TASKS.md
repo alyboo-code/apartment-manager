@@ -519,7 +519,7 @@ TASK-002). Per the D-042 tie-break and D-032, this lands **`approved`** (held fo
 
 ### TASK-007 — Reconcile provider roles and risk-based development
 
-status: approved
+status: done
 owner: builder
 source: explicit human request (2026-12-06)
 risk: High
