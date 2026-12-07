@@ -621,7 +621,7 @@ case and merge/integration evidence. Run npm test, applicable QA/docs checks and
 
 ### TASK-009 — Full-width monthly summary, room reference details and saved notes
 
-status: approved
+status: done
 owner: builder
 source: explicit human follow-up; configured rent and dated last reading confirmed
 risk: High
