@@ -686,7 +686,7 @@ unchanged totals/writes from display controls; settings-only scoped note writes,
 
 ### TASK-010 — Compact, reorderable and adjustable bill-sheet columns
 
-status: approved
+status: done
 owner: builder
 source: explicit human request (2026-12-07)
 risk: High
