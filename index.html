@@ -598,10 +598,11 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
     </div>
   </div>
   <div class="bs-options">
-    <label><input type="checkbox" id="bs-include-vacant" onchange="renderBillSheet()"> Include vacant rooms</label>
-    <label><input type="checkbox" id="bs-room-details" onchange="if(this.checked) document.getElementById('bs-include-vacant').checked = true; renderBillSheet()"> Show room details</label>
+    <label><input type="checkbox" id="bs-include-vacant" onchange="changeBillSheetPreferences()"> Include vacant rooms</label>
+    <label><input type="checkbox" id="bs-room-details" onchange="if(this.checked) document.getElementById('bs-include-vacant').checked = true; changeBillSheetPreferences()"> Show room details</label>
     <details>
       <summary class="btn btn-out">Columns</summary>
+      <p>Room rent and Last reading selections apply when Show room details is on.</p>
       <fieldset id="bs-column-options" class="bs-columns"><legend>Report columns (Room and Tenant always shown)</legend></fieldset>
     </details>
   </div>
@@ -609,6 +610,8 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
     <button class="btn btn-out" onclick="fitBillSheetColumns(false)">Auto-fit columns</button>
     <button class="btn btn-out" onclick="fitBillSheetColumns(true)">Reset layout</button>
     <span>Drag headers to reorder. Use Columns for move buttons and widths.</span>
+    <span>Saved settings apply to this browser and account.</span>
+    <span id="bs-preferences-status" role="status" aria-live="polite"></span>
     <span id="bs-layout-status" role="status" aria-live="polite"></span>
   </div>
   <div id="billsheet-content"></div>
@@ -4309,6 +4312,8 @@ function confirmImport() {
 const BILL_SHEET_COLUMNS = [
   { key: 'room', label: 'Room', align: 'left', fixed: true },
   { key: 'tenant', label: 'Tenant', align: 'left', fixed: true },
+  { key: 'dueDate', label: 'Due date', align: 'left', optional: true },
+  { key: 'deposit', label: 'Security deposit (reference)', align: 'right', optional: true },
   { key: 'rent', label: 'Rent', align: 'right' },
   { key: 'prevReading', label: 'Previous reading', align: 'right', reading: true },
   { key: 'currReading', label: 'Current reading', align: 'right', reading: true },
@@ -4325,10 +4330,77 @@ const BILL_SHEET_COLUMNS = [
   { key: 'roomRent', label: 'Room rent (reference)', align: 'right', reference: true },
   { key: 'lastReading', label: 'Last reading (month)', align: 'right', reference: true },
 ];
-// Session-only presentation state. Stable keys keep header/cells/totals aligned.
+// Presentation preferences are stored per account on this device; no financial data or cloud writes.
 const billSheetLayout = { order: BILL_SHEET_COLUMNS.map(c => c.key), widths: {} };
 let billSheetDragKey = null;
 let billSheetSuppressSortUntil = 0;
+let billSheetPreferenceOwner;
+const BILL_SHEET_PREFERENCES_KEY = 'apt_bill_sheet_preferences:';
+
+function restoreBillSheetPreferences(owner) {
+  billSheetPreferenceOwner = owner;
+  billSheetLayout.order = BILL_SHEET_COLUMNS.map(c => c.key);
+  billSheetLayout.widths = {};
+  billSheetDragKey = null;
+  billSheetSuppressSortUntil = 0;
+  document.getElementById('bs-include-vacant').checked = false;
+  document.getElementById('bs-room-details').checked = false;
+  document.getElementById('bs-layout-status').textContent = '';
+  const status = document.getElementById('bs-preferences-status');
+  status.textContent = '';
+  if (!owner) return;
+  try {
+    const raw = localStorage.getItem(BILL_SHEET_PREFERENCES_KEY + owner);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || Array.isArray(saved) || saved.version !== 1) throw new Error('Unsupported preferences');
+    const keys = BILL_SHEET_COLUMNS.map(c => c.key);
+    if (Array.isArray(saved.order)) {
+      billSheetLayout.order = [...new Set(saved.order.filter(k => keys.includes(k)))];
+      keys.forEach(k => { if (!billSheetLayout.order.includes(k)) billSheetLayout.order.push(k); });
+    }
+    if (saved.widths && typeof saved.widths === 'object' && !Array.isArray(saved.widths)) {
+      keys.forEach(k => {
+        const width = saved.widths[k];
+        if (typeof width === 'number' && Number.isFinite(width) && width >= 64 && width <= 600) billSheetLayout.widths[k] = width;
+      });
+    }
+    if (saved.selected && typeof saved.selected === 'object' && !Array.isArray(saved.selected)) {
+      BILL_SHEET_COLUMNS.filter(c => !c.fixed).forEach(c => {
+        if (typeof saved.selected[c.key] === 'boolean') document.getElementById('bs-col-' + c.key).checked = saved.selected[c.key];
+      });
+    }
+    if (typeof saved.includeVacant === 'boolean') document.getElementById('bs-include-vacant').checked = saved.includeVacant;
+    if (typeof saved.showDetails === 'boolean') document.getElementById('bs-room-details').checked = saved.showDetails;
+  } catch (e) {
+    status.textContent = 'Saved Bill Sheet settings unavailable on this device. Using defaults.';
+  }
+  const options = document.getElementById('bs-column-options');
+  billSheetLayout.order.forEach(k => options.appendChild(options.querySelector('[data-bs-layout="' + k + '"]')));
+  Object.entries(billSheetLayout.widths).forEach(([key, width]) => { document.getElementById('bs-width-' + key).value = width; });
+}
+
+function saveBillSheetPreferences() {
+  const owner = _session && _session.user && _session.user.id;
+  if (!owner || owner !== billSheetPreferenceOwner) return;
+  const selected = {};
+  BILL_SHEET_COLUMNS.filter(c => !c.fixed).forEach(c => { selected[c.key] = document.getElementById('bs-col-' + c.key).checked; });
+  const status = document.getElementById('bs-preferences-status');
+  try {
+    localStorage.setItem(BILL_SHEET_PREFERENCES_KEY + owner, JSON.stringify({version: 1, selected,
+      order: billSheetLayout.order, widths: billSheetLayout.widths,
+      includeVacant: document.getElementById('bs-include-vacant').checked,
+      showDetails: document.getElementById('bs-room-details').checked}));
+    status.textContent = 'Bill Sheet settings saved on this device.';
+  } catch (e) {
+    status.textContent = 'Bill Sheet settings not saved on this device. Changes apply until you leave this page.';
+  }
+}
+
+function changeBillSheetPreferences() {
+  renderBillSheet();
+  saveBillSheetPreferences();
+}
 // Mobile uses cards; remeasure desktop widths when crossing the card breakpoint.
 window.matchMedia('(max-width: 640px)').addEventListener('change', () => {
   if (document.getElementById('tab-billsheet').classList.contains('active')) renderBillSheet();
@@ -4346,6 +4418,7 @@ function moveBillSheetColumn(key, target) {
   renderBillSheet();
   if (active && active.isConnected) active.focus();
   document.getElementById('bs-layout-status').textContent = 'Moved ' + BILL_SHEET_COLUMNS.find(c => c.key === key).label;
+  saveBillSheetPreferences();
 }
 
 function stepBillSheetColumn(key, step, visibleOnly) {
@@ -4388,6 +4461,7 @@ function fitBillSheetColumns(resetOrder) {
   document.querySelectorAll('.bs-width').forEach(input => { input.value = ''; });
   renderBillSheet();
   document.getElementById('bs-layout-status').textContent = resetOrder ? 'Default layout restored' : 'Columns fitted to content';
+  saveBillSheetPreferences();
 }
 
 function sizeBillSheetColumn(key, input) {
@@ -4398,6 +4472,7 @@ function sizeBillSheetColumn(key, input) {
     billSheetLayout.widths[key] = Math.max(64, Math.min(600, width));
   }
   renderBillSheet();
+  saveBillSheetPreferences();
 }
 
 function applyBillSheetWidths(columns) {
@@ -4431,18 +4506,22 @@ function applyBillSheetWidths(columns) {
 function renderBillSheet() {
   const p = getPer('bs-m', 'bs-y');
   const options = document.getElementById('bs-column-options');
+  const owner = _session && _session.user && _session.user.id || null;
+  const restore = owner !== billSheetPreferenceOwner;
+  if (restore) options.innerHTML = '<legend>Report columns (Room and Tenant always shown)</legend>';
   if (!options.querySelector('input')) {
     options.insertAdjacentHTML('beforeend', BILL_SHEET_COLUMNS.map(c => `<div class="bs-col-row" data-bs-layout="${c.key}" ondragover="event.preventDefault(); this.classList.add('bs-drop-target')" ondragleave="this.classList.remove('bs-drop-target')" ondrop="dropBillSheetColumn(event, '${c.key}')">
       <span class="bs-grip" draggable="true" data-bs-move="${c.key}" title="Drag ${c.label} column, or use the move buttons" aria-hidden="true" ondragstart="dragBillSheetColumn(event, '${c.key}')" ondragend="billSheetDragKey = null">⠿</span>
-      <label>${c.fixed || c.reference ? '' : `<input type="checkbox" id="bs-col-${c.key}" ${c.reading ? '' : 'checked'} onchange="renderBillSheet()">`}${c.label}${c.reference ? ' (room details)' : ''}</label>
+      <label>${c.fixed ? '' : `<input type="checkbox" id="bs-col-${c.key}" ${c.reading || c.optional ? '' : 'checked'} onchange="changeBillSheetPreferences()">`}${c.label}${c.reference ? ' (room details)' : ''}</label>
       <button type="button" class="btn btn-out" aria-label="Move ${c.label} left" onclick="stepBillSheetColumn('${c.key}', -1)">←</button>
       <button type="button" class="btn btn-out" aria-label="Move ${c.label} right" onclick="stepBillSheetColumn('${c.key}', 1)">→</button>
       <label class="bs-width-label">Width <input type="number" class="bs-width" id="bs-width-${c.key}" aria-label="${c.label} width in pixels" min="64" max="600" step="8" placeholder="Auto" onchange="sizeBillSheetColumn('${c.key}', this)"></label>
     </div>`).join(''));
   }
+  if (restore) restoreBillSheetPreferences(owner);
   const showDetails = document.getElementById('bs-room-details').checked;
   const columns = billSheetLayout.order.map(key => BILL_SHEET_COLUMNS.find(c => c.key === key))
-    .filter(c => c.fixed || (c.reference ? showDetails : document.getElementById('bs-col-' + c.key).checked));
+    .filter(c => c.fixed || (document.getElementById('bs-col-' + c.key).checked && (!c.reference || showDetails)));
   const includeVacant = document.getElementById('bs-include-vacant').checked;
   const occupancy = getOccupancy(p);
   const vacantNumbers = new Set(occupancy.vacant.map(r => r.number));
@@ -4498,6 +4577,7 @@ function renderBillSheet() {
       return reading !== null && reading !== undefined && reading !== '' && Number.isFinite(+reading)
         ? (+reading).toLocaleString('en-PH', { maximumFractionDigits: 20 }) : '—';
     }
+    if (c.key === 'dueDate') return esc(dueDateInfo(b).dateLabel);
     if (c.key === 'kWh') return fmtKwh(b.kWh);
     if (c.key === 'status') {
       const cls = b.status === 'paid' ? 'b-paid' : b.status === 'partial' ? 'b-partial' : 'b-unpaid';
@@ -4507,7 +4587,7 @@ function renderBillSheet() {
     return fmt(b[c.key]);
   };
   const totalValue = c => {
-    if (c.reading || c.reference) return '—';
+    if (c.reading || c.reference || c.optional) return '—';
     if (c.key === 'room') return 'TOTAL';
     if (c.key === 'tenant' || c.key === 'status' || c.note) return '';
     if (c.key === 'kWh') return fmtKwh(totals[c.key]);
@@ -4558,6 +4638,12 @@ function renderBillSheet() {
                 if (c.key === 'room') return `<td data-bs-column="room"><strong>${esc(number)}</strong> ${badge}</td>`;
                 if (c.key === 'tenant') return `<td data-bs-column="tenant">${vacant ? '—' : esc(tenant)}${!b ? '<div class="bs-no-bill">No bill generated</div>' : ''}</td>`;
                 if (c.note) return `<td data-bs-column="notes"><div class="bs-note-text">${esc(note)}</div><button class="btn btn-out bs-note-edit" data-room-number="${escAttr(r.number)}" data-period="${escAttr(p)}" onclick="openBillSheetNote(this)">${note ? 'Edit note' : 'Add note'}</button></td>`;
+                if (c.key === 'deposit') {
+                  // Security deposit belongs to this tenancy, never a replacement with the same room number.
+                  const deposit = !vacant ? r.deposit : null;
+                  const amount = deposit !== null && deposit !== undefined && deposit !== '' && Number.isFinite(+deposit) ? fmt(deposit) : '—';
+                  return `<td data-bs-column="deposit" style="text-align:${c.align}">${amount}</td>`;
+                }
                 if (c.reference) return `<td data-bs-column="${c.key}" style="text-align:${c.align}">${details[c.key]}</td>`;
                 if (!b) return `<td data-bs-column="${c.key}" style="text-align:${c.align};font-style:italic">—</td>`;
                 const color = c.key === 'balance' ? (b.balance > 0 ? 'var(--err)' : 'var(--ok)')

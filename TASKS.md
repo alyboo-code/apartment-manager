@@ -735,3 +735,74 @@ Vanilla JS/no dependencies; one scoped task, no unrelated improvements, record w
 Run npm test and docs checks; test actual drag, resize/hide/reorder cycles, sort interaction, all-visible
 and no-optional fields, exact numeric/total association and no writes. Render and inspect screenshots.
 Independent final review required; hold integration for human because financial artifact alignment matters.
+
+<!-- TASK-011: explicit human request; Risk: High; Execution: Solo -->
+
+### TASK-011 — Optional bill references and saved report display settings
+
+status: approved
+owner: builder
+source: explicit human follow-up (2026-12-07)
+risk: High
+checkpoint: Optional references preserve financial and historical identities
+
+#### Objective and approach
+
+Add optional Due date and Security deposit (reference) columns to Bill Sheet, default off. Reuse
+existing dueDateInfo calendar semantics for saved bills only. Deposit is the exact row tenancy's
+configured security deposit (rooms.deposit), excludes advance, and never contributes to monthly totals.
+Vacant physical rows have no current tenancy deposit and display a dash. Historical bills never borrow
+another tenancy's deposit. Add independent checked-by-default controls for Room rent (reference) and
+Last reading (month); Show room details remains their visibility master and enables vacancy as before.
+Independent selections remain editable when the master is off and survive master toggles. Save display
+choices across reloads in this browser per authenticated account, with truthful failure feedback.
+
+#### Files
+
+index.html (Bill Sheet only), tests/bill-sheet.spec.js, docs/FEATURES.md, TASKS.md (TASK-011 only),
+CHANGELOG.md, TEST_REPORT.md, STATUS.md (pending physical QA only), docs/DATA_MODEL.md; REVIEW.md independent reviewer only.
+
+#### Acceptance criteria
+
+- Due date/security deposit default off; selecting includes matching header/body/footer/mobile/print
+  cells. Due uses dueDateInfo for selected saved bill, including December-to-January rollover; no-bill
+  rows show a dash. No new due calculation or billing changes.
+- Security deposit uses exact tenancy rooms.deposit, never advance or same-number replacement tenancy.
+  Preserve zero versus missing/null/empty/invalid values. Vacancies show a dash. Label as reference,
+  footer dash, exclude from all financial totals and payment/bill calculations.
+- Room rent and Last reading can each hide/show independently when Show room details is on; master
+  off hides both without clearing choices. Existing room-reference sourcing remains unchanged.
+- New fields work with existing drag, move keys/buttons, width, Auto-fit/Reset, sorting and print;
+  selection/order/width survive rerenders and month/tab changes across reloads in this browser for the authenticated account. Persist only display preferences
+  (selected fields, order, widths, Include vacant rooms, Show room details) in account-keyed localStorage.
+  Month/year, notes and financial records remain excluded; no cloud writes. Headers/row/footer keys align with arbitrary selection/order.
+- Report controls never change db, write log, notes, billing identity or financial totals. Existing
+  account filtering preserved; no financial persistence/auth/schema/production/global-instruction changes.
+- Storage uses versioned validated data, ignores unknown/duplicate keys and invalid widths, defaults
+  safely for malformed/unsupported/unavailable storage, appends newly introduced columns. Mandatory
+  Room/Tenant stay shown. Fresh account initialization resets stale DOM/layout; switching users cannot
+  leak prior settings. Quota/denial failures show truthful concise not-saved feedback while UI works.
+- Focused/full fixture tests, applicable self-review/QA and rendered responsive checks pass, evidence
+  recorded; independent fresh review required, held human integration, no automatic release.
+
+#### UI brief (tier2)
+
+Reuse existing tokens, checkbox labels and Columns controls; Print stays primary. Room/Tenant mandatory.
+Add a short panel hint that the two room reference fields require Show room details. Keep normal
+selection feedback through immediate rerender. New read-only cells use existing currency/date/dash
+formatting; no new destructive actions or network loading states. Device-only saved settings and
+truthful local save/unavailable/not-saved statuses reuse the existing live-status treatment. Existing
+financial empty/loading/error behavior retained. Labels and native keyboard/focus affordances maintained, touch targets >=44px.
+Render360/390/768/1366/1600 and print, check320 reflow and200% text. No animation added; existing reduced
+motion behavior retained. Contrast inherits existing controls/tokens and is checked for new text.
+Real mobile devices and physical printers remain pending human checks.
+
+#### Constraints and verification
+
+High/Solo for financial report selection; builder ends review, cannot approve or merge. Vanilla JS,
+no dependencies or architecture changes. Stub fixtures only: due rollover, billed/historical/unbilled/
+vacant rows, exact tenancy and missing/zero/invalid deposit, independent reference selections/master,
+layout/print, unchanged totals/db/writes. Run npm test -- --workers=1, docs consistency/decisions and
+Git diff checks; record actual results and limitations. No commit until parent review handoff. User explicitly added saved-settings scope; after the parent
+asked device-only versus cloud sync and provided time to answer, assume this browser per account.
+Restore/reload/account-switch/malformed-storage/denial tests required; device-only limitation visible.

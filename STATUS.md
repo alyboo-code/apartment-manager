@@ -169,3 +169,11 @@ Bill-sheet column layout is on task-010, not released. Pending physical iOS Safa
 usability, touch/move controls and printer output checks. Headless screenshots cover360/390/768/1366/
 1600 and print; long notes can still span pages, and preferences are page-session only. Independent
 review and explicit integration approval are required before release. No production records changed.
+
+## TASK-011 — Needs human verification (2026-12-07)
+Optional bill-sheet due/security-deposit fields and independent room-reference controls are on task-011,
+awaiting independent review and held human release. Pending physical iOS Safari/Android Chrome and printer
+output checks. Fixture screenshots cover320/360/390/768/1366/1600, print and Columns panel200% text.
+Existing whole-page header enlarged-text overflow and long-note print pagination remain outside scope.
+Display settings now save on this device per account; security deposit is the exact tenancy's configured reference rather
+than a historical snapshot and vacant rows show absent. No production records changed.

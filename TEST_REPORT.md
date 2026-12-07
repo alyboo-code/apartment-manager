@@ -273,3 +273,91 @@ Final independent recheck: approved/held, no must-fix. Reviewer independently re
 docs no drift8/8,diffcheck and viewed final responsive/enlarged/print renders.390→1366 width transition
 Tenant220/Total84 had no overflowing body/footer cells;360px/root200% panel288 outer/286client/286scroll.
 Keyboard, drag, print order and no-write checks repeated. REVIEW.md holds detailed evidence/limitations.
+
+### TASK-011 — Optional due/security-deposit columns and independent room references — 2026-12-07
+Branch task-011; fixture-stubbed browser data only. npm test -- --workers=1: final54 passed,0 failed
+(35.6s); earlier complete54/54 runs33.8s and33.5s before keyboard/contrast/label-readiness additions.
+Three new tests cover due dates/deposits, independent reference visibility, layout/print/responsive UI.
+No observed test failures. Initial320 screenshot caught the inherited50ms mobile label decoration timer;
+final screenshot assertions explicitly await Due date/Security deposit data-label before capture.
+
+Worked examples: June2026 bills show Jul5,2026; December2026 shows Jan5,2027 using unchanged dueDateInfo.
+Unbilled/vacant rows show no due date. Room101 deposit7000 plus advance9000 displays7000 only. Historical
+Ben Santos room102 deposit0 displays0 while same-number replacement tenancy displays9900 on its own
+unbilled row; neither is borrowed. Missing/null/empty/invalid deposits display a dash. Vacancy103 does
+not display former tenancy deposit8000. Saved billed total12660, collected6300, balance6360 stay unchanged
+through toggles/layout. Security deposit/date footer cells are dashes. All new tests assert db and write
+log unchanged, including settings/notes. Exact tenancy reference is configured data, not a deposit snapshot.
+
+Builder SELF_REVIEW passed: narrow render/definition change, stable keys, reused helper and native inputs,
+no duplicate calculation, new handlers, unused state, dependencies, debug leftovers or adjacent refactors.
+Would I ship this code: yes subject to required independent review and held human release.
+Applicable QA passed: source comparisons to main confirm billDueDate,dueDateInfo,computeBill,loadDB,
+persistUpsert,persistDelete,flushOutbox,rowPayload,doLogin,getBillSheetNote,saveBillSheetNote unchanged.
+No new network/write operation, credentials, stored shape, arithmetic, auth/schema, CSS or external origin.
+Existing tests cover account isolation, failed reads and write safety. New checkbox ids are generated
+from the same stable definitions as selectors; mandatory Room/Tenant short-circuit missing input access.
+Check-DocsConsistency: no drift. Verify-Decisions8/8. git diff --check passed. Only scoped files changed;
+feature docs updated, data model/architecture/decisions unchanged because this slice adds no storage or
+subsystem/policy change. QA placeholder checks are inapplicable. No build step. No production access.
+
+UI verification: Playwright Chromium, final screenshots individually viewed in
+ test-results/bill-sheet-new-optional-fi-0ae3e-ues-and-responsive-controls-chromium/
+optional-320/360/390/768/1366/1600.png, optional-print.png and optional-zoom200.png.
+UI quick checks: pass for changed controls. Eight scoped groups passed: labels/system fit, computed new
+hint contrast>=4.5, native keyboard checkbox/focus/feedback,44px label target, widths/numeric containment,
+responsive mobile labels/no page overflow320+, independent visibility, print alignment/control hiding.
+Existing Print primary hierarchy maintained. New fields render zero/missing/unbilled/historical states;
+no new loading/error requests or destructive actions. Existing failure-state suite passes. Enlarged text
+panel reflows without its own overflow. No animation added; reduced-motion/dark-mode behavior unchanged,
+not separately verified. All-column tablet/1366 reports may use contained horizontal scrolling;1600 fits
+this fixture. Existing whole-page enlarged-text header overflow is outside scope, so no blanket200%
+conformance claim. Print screenshot checks layout/order; physical pagination/output not verified.
+Heuristic pass H1/H2/H3/H4/H5/H6/H7/H8/H9/H10: no new severity1-4 finding in this bounded flow; explicit
+reference labeling/master hint and nonfinancial dash totals prevent misleading obligations.
+Pending human: physical iOS Safari/Android Chrome touch/feel and real printer output. Existing long-note
+pagination limitations remain. Preferences in this verified slice are page-session only. User has since
+requested saved settings; parent will extend this same task after resolving storage preference.
+Build handoff: initial read-only scope ready for fresh review, no commit/merge/deploy performed; later
+saved-settings scope is not yet implemented or claimed verified by this entry.
+
+### TASK-011 extension — saved settings verification — 2026-12-07
+User explicitly added remembering setup; parent assumed this browser per account after offering the
+storage choice and time to reply. Supersedes page-session-only statements in the initial build evidence.
+Final npm test -- --workers=1:62 passed,0 failed(39.8s); prior extension full62/62(39.7s), focused new8/8
+(6.8s). First draft extension full run61 passed1 failed(45.7s): the reload fixture encountered PWA-cached
+production HTML bypassing test stubbing. New saved-display-preferences describe alone blocks service
+workers so real reload uses the intercepted fixture HTML/CDN double. No production PWA/auth change was
+made; these reload tests validate preference behavior with service workers blocked, not offline PWA cache
+or deployed service-worker refresh. New eight cases plus original54 now pass together.
+
+Verified persisted object contains only version,selected,order,widths,includeVacant,showDetails. Reload
+restores selected due/deposit/readings/reference fields, order and width while month returns to current
+month; saved monthly note/settings/financial objects and write log unchanged. Auto-fit persists empty
+widths; Reset persists default order and retains field choices. Actual same-page doLogout/doLogin with
+fixture users proves distinct account choices, default controls/layout for a new account and restored
+first-account choices on return. No credential files or real accounts accessed. Missing storage defaults
+covered by normal fixtures; malformed/null/version2 default safely. Duplicate/unknown/prototype-like
+order keys removed; missing columns appended; invalid widths/types ignored; mandatory identities remain.
+getItem/setItem denial stays usable, displays unavailable/not saved as appropriate; a subsequent confirmed
+setItem is the only path showing saved. All saves local only; no financial/db/cloud/outbox modification.
+
+Builder SELF_REVIEW/QA: narrow report-only helpers reuse stable key definitions and existing inputs/live
+status; no dependency/CSS/new colors/auth/schema/cloud-writer change. Rechecked source bodies unchanged
+against main for billDueDate,dueDateInfo,computeBill,loadDB,persistUpsert,persistDelete,flushOutbox,
+rowPayload,doLogin,doLogout,getBillSheetNote,saveBillSheetNote. New getElementById anchors generated from
+BILL_SHEET_COLUMNS or present static markup; change/save/restore helpers are defined and referenced.
+DATA_MODEL documents account-keyed display storage; FEATURES reconciles earlier page-session text.
+Check-DocsConsistency no drift, Verify-Decisions8/8,git diff --check pass. Task-011 only contract edits;
+other task statuses unchanged. No secrets/debug code or unrelated file changes introduced.
+
+Rendered UI: re-viewed eight new-field screenshots at320/360/390/768/1366/1600,print and panel200% after
+saved-setting copy was added; final storage-failure390 and desktop1600 also viewed. Paths remain
+ test-results/bill-sheet-new-optional-fi-0ae3e-ues-and-responsive-controls-chromium/optional-*.png
+and test-results/bill-sheet-saved-display-p-1e287--setItem-failure-truthfully-chromium/
+preferences-not-saved-390.png. Save/failure text wraps without clipping; Print hides preference controls
+and retains fields. Failure screenshot now waits for existing50ms mobile label decoration. UI quick
+checks pass for changed components; existing global200% header overflow not claimed fixed. Device-only
+scope visibly stated. Clearing browser data removes settings; no cross-device sync. Physical devices,
+printers, offline PWA reload/cache behavior and long-note pagination remain unverified/known limitations.
+Independent fresh review and held human release remain required. No commit/merge/push/deploy performed.

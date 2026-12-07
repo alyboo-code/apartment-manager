@@ -377,7 +377,7 @@ test('dragging columns preserves every row/total association, notes and hidden-c
   expect(await app.db()).toEqual(before); expect(await app.writeLog()).toEqual(writes);
 });
 
-test('width controls, Auto-fit and Reset are session-only and print keeps key order', async ({ app,page },testInfo)=>{
+test('width controls, Auto-fit and Reset preserve field choices and print keeps key order', async ({ app,page },testInfo)=>{
   await openReport(app,page); await showReadings(page); await page.check('#bs-room-details');
   const before=await app.db(), writes=await app.writeLog();
   const natural=await page.locator('#bs-table').evaluate(el=>el.getBoundingClientRect().width);
@@ -447,4 +447,255 @@ test('column panel reflows its controls at mobile enlarged text',async({app,page
     expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);
   }
   await page.screenshot({path:testInfo.outputPath('layout-zoom200.png'),fullPage:true});
+});
+
+test('optional due date and security deposit preserve saved bills, tenancy identity and missing values', async ({app,page}) => {
+  const data=reportRows();
+  data.rooms[0].deposit=7000; data.rooms[0].advance=9000;
+  data.rooms[1].deposit=0;
+  data.rooms.find(r=>r.id==='old-103').deposit=8000;
+  data.rooms.find(r=>r.id==='unbilled').deposit=2300;
+  data.rooms.push({id:'new-102',user_id:'user-1',number:'102',tenant:'New tenant',status:'active',deposit:9900});
+  data.bills.push({...data.bills[0],id:'december-bill',period:'2026-12'});
+  await openReport(app,page,data);
+  const before=await app.db(),writes=await app.writeLog();
+  const total=await footer(page).locator('[data-bs-column="totalDue"]').innerText();
+  await expect(page.locator('#bs-table th[data-bs-column="dueDate"]')).toHaveCount(0);
+  await expect(page.locator('#bs-table th[data-bs-column="deposit"]')).toHaveCount(0);
+  await page.locator('.bs-options summary').click();
+  await page.check('#bs-col-dueDate'); await page.check('#bs-col-deposit');
+  await page.check('#bs-include-vacant');
+  const dueCell=row=>row.locator('[data-bs-column="dueDate"]');
+  const depCell=row=>row.locator('[data-bs-column="deposit"]');
+  await expect(dueCell(rowFor(page,'101'))).toHaveText('Jul 5, 2026');
+  await expect(depCell(rowFor(page,'101'))).toHaveText('₱7,000.00');
+  const old102=rows(page).filter({hasText:'Ben Santos'}),new102=rows(page).filter({hasText:'New tenant'});
+  await expect(depCell(old102)).toHaveText('₱0.00');
+  await expect(depCell(new102)).toHaveText('₱9,900.00');
+  await expect(dueCell(new102)).toHaveText('—');
+  await expect(depCell(rowFor(page,'106'))).toHaveText('—');
+  await expect(depCell(rowFor(page,'103'))).toHaveText('—');
+  await expect(depCell(rowFor(page,'105'))).toHaveText('₱2,300.00');
+  await expect(dueCell(rowFor(page,'105'))).toHaveText('—');
+  await expect(footer(page).locator('[data-bs-column="deposit"]')).toHaveText('—');
+  await expect(footer(page).locator('[data-bs-column="dueDate"]')).toHaveText('—');
+  await expect(footer(page).locator('[data-bs-column="totalDue"]')).toHaveText(total);
+  for(const missing of [null,'','not a number']) {
+    await page.evaluate(value=>{db.rooms.find(r=>r.id==='inactive-billed').deposit=value;renderBillSheet();},missing);
+    await expect(depCell(rowFor(page,'106'))).toHaveText('—');
+  }
+  await page.evaluate(()=>{delete db.rooms.find(r=>r.id==='inactive-billed').deposit;renderBillSheet();});
+  await page.selectOption('#bs-m','11');
+  await expect(dueCell(rowFor(page,'101'))).toHaveText('Jan 5, 2027');
+  await page.selectOption('#bs-m','5');
+  await page.evaluate(()=>{showTab('dashboard');showTab('billsheet');});
+  await expect(page.locator('#bs-col-deposit')).toBeChecked();
+  expect(await app.db()).toEqual(before);expect(await app.writeLog()).toEqual(writes);
+});
+
+test('room reference selections remain independent across master toggles and navigation',async({app,page})=>{
+  await openReport(app,page); await page.locator('.bs-options summary').click();
+  const before=await app.db(),writes=await app.writeLog();
+  await expect(page.locator('#bs-col-roomRent')).toBeChecked();
+  await expect(page.locator('#bs-col-lastReading')).toBeChecked();
+  await page.uncheck('#bs-col-roomRent'); // Choices can be edited with the master off.
+  await page.check('#bs-room-details');
+  await expect(page.locator('#bs-table th[data-bs-column="roomRent"]')).toHaveCount(0);
+  await expect(page.locator('#bs-table th[data-bs-column="lastReading"]')).toHaveCount(1);
+  await page.uncheck('#bs-room-details');await page.check('#bs-room-details');
+  await expect(page.locator('#bs-table th[data-bs-column="roomRent"]')).toHaveCount(0);
+  await expect(page.locator('#bs-table th[data-bs-column="lastReading"]')).toHaveCount(1);
+  await page.check('#bs-col-roomRent');await page.uncheck('#bs-col-lastReading');
+  await page.uncheck('#bs-room-details');
+  await expect(page.locator('#bs-table th[data-bs-column="roomRent"]')).toHaveCount(0);
+  await page.check('#bs-room-details');
+  await expect(page.locator('#bs-table th[data-bs-column="roomRent"]')).toHaveCount(1);
+  await expect(page.locator('#bs-table th[data-bs-column="lastReading"]')).toHaveCount(0);
+  await page.selectOption('#bs-m','6');await page.selectOption('#bs-m','5');
+  await page.evaluate(()=>{showTab('dashboard');showTab('billsheet');});
+  await expect(page.locator('#bs-col-roomRent')).toBeChecked();
+  await expect(page.locator('#bs-col-lastReading')).not.toBeChecked();
+  expect(await app.db()).toEqual(before);expect(await app.writeLog()).toEqual(writes);
+});
+
+test('new optional fields reorder, resize and print with aligned values and responsive controls',async({app,page},testInfo)=>{
+  const data=reportRows();data.rooms[0].deposit=12345;
+  await openReport(app,page,data);await page.locator('.bs-options summary').click();
+  await page.check('#bs-col-dueDate');await page.check('#bs-col-deposit');await page.check('#bs-room-details');
+  await page.locator('#bs-col-deposit').focus();await page.keyboard.press('Space');
+  await expect(page.locator('#bs-col-deposit')).toBeFocused();
+  await expect(page.locator('#bs-table th[data-bs-column="deposit"]')).toHaveCount(0);
+  await page.keyboard.press('Space');
+  const contrast=await page.locator('.bs-options details > p').evaluate(el=>{
+    const rgb=color=>color.match(/[\d.]+/g).slice(0,3).map(Number);
+    const luminance=color=>rgb(color).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+    let parent=el,background;
+    while(parent){background=getComputedStyle(parent).backgroundColor;if(background!=='rgba(0, 0, 0, 0)')break;parent=parent.parentElement;}
+    const a=luminance(getComputedStyle(el).color),b=luminance(background||'rgb(255,255,255)');
+    return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+  });
+  expect(contrast).toBeGreaterThanOrEqual(4.5);
+  const before=await app.db(),writes=await app.writeLog();
+  await page.locator('#bs-table th[data-bs-column="deposit"]').dragTo(page.locator('#bs-table th[data-bs-column="room"]'));
+  await expect(page.locator('#bs-table th').first()).toHaveAttribute('data-bs-column','deposit');
+  await page.locator('#bs-table th[data-bs-column="dueDate"]').focus();await page.keyboard.press('Alt+ArrowLeft');
+  await page.locator('#bs-width-deposit').fill('180');await page.locator('#bs-width-deposit').press('Tab');
+  await page.locator('#bs-width-dueDate').fill('64');await page.locator('#bs-width-dueDate').press('Tab');
+  expect(await page.locator('#bs-table td[data-bs-column="dueDate"]').evaluateAll(es=>es.every(e=>e.scrollWidth<=e.clientWidth+1))).toBe(true);
+  const order=await page.locator('#bs-table th').evaluateAll(es=>es.map(e=>e.dataset.bsColumn));
+  for(const tr of await page.locator('#bs-table tbody tr,#bs-table tfoot tr').all()) expect(await tr.locator('td').evaluateAll(es=>es.map(e=>e.dataset.bsColumn))).toEqual(order);
+  await page.uncheck('#bs-col-deposit');await page.check('#bs-col-deposit');
+  await expect(page.locator('#bs-table th').first()).toHaveAttribute('data-bs-column','deposit');
+  await page.selectOption('#bs-m','6');await page.selectOption('#bs-m','5');
+  await expect(page.locator('#bs-width-deposit')).toHaveValue('180');
+  await expect(rowFor(page,'101').locator('[data-bs-column="deposit"]')).toHaveText('₱12,345.00');
+  for(const width of [320,360,390,768,1366,1600]) {
+    await page.setViewportSize({width,height:1000});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await expect(rowFor(page,'101').locator('[data-bs-column="deposit"]')).toHaveAttribute('data-label','Security deposit (reference)');
+    await expect(rowFor(page,'101').locator('[data-bs-column="dueDate"]')).toHaveAttribute('data-label','Due date');
+    await page.screenshot({path:testInfo.outputPath('optional-'+width+'.png'),fullPage:true});
+  }
+  await page.emulateMedia({media:'print'});await page.evaluate(()=>document.body.classList.add('printing-billsheet'));
+  expect(await page.locator('#bs-table th').evaluateAll(es=>es.map(e=>e.dataset.bsColumn))).toEqual(order);
+  await expect(rowFor(page,'101').locator('[data-bs-column="deposit"]')).toHaveText('₱12,345.00');
+  await expect(page.locator('.bs-options')).toBeHidden();
+  await page.screenshot({path:testInfo.outputPath('optional-print.png'),fullPage:true});
+  await page.emulateMedia({media:'screen'});await page.evaluate(()=>document.body.classList.remove('printing-billsheet'));
+  await page.setViewportSize({width:360,height:1000});
+  await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+  expect(await page.locator('#bs-column-options').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await page.locator('[data-bs-layout="deposit"]').scrollIntoViewIfNeeded();
+  const target=await page.locator('[data-bs-layout="deposit"] label').first().boundingBox();
+  expect(target.height).toBeGreaterThanOrEqual(44);
+  await page.screenshot({path:testInfo.outputPath('optional-zoom200.png'),fullPage:true});
+  await page.evaluate(()=>document.documentElement.style.fontSize='');
+  await page.getByRole('button',{name:'Auto-fit columns',exact:true}).click();
+  await expect(page.locator('#bs-width-deposit')).toHaveValue('');
+  await page.getByRole('button',{name:'Reset layout',exact:true}).click();
+  await expect(page.locator('#bs-table th').first()).toHaveAttribute('data-bs-column','room');
+  await expect(page.locator('#bs-col-deposit')).toBeChecked();
+  expect(await app.db()).toEqual(before);expect(await app.writeLog()).toEqual(writes);
+});
+
+test.describe('saved display preferences',()=>{
+  // Reload must exercise the served test double rather than the PWA's cached production HTML.
+  test.use({serviceWorkers:'block'});
+const preferencesKey='apt_bill_sheet_preferences:user-1';
+
+test('Bill Sheet display settings survive reload without saving month, notes or financial data',async({app,page})=>{
+  const data=reportRows();data.settings.config.billSheetNotes=[{roomNumber:'101',period:'2026-06',text:'Existing monthly note'}];
+  await openReport(app,page,data);await page.locator('.bs-options summary').click();
+  const before=await app.db(),writes=await app.writeLog();
+  await page.check('#bs-col-dueDate');await page.check('#bs-col-deposit');await page.check('#bs-col-prevReading');
+  await page.uncheck('#bs-col-water');await page.check('#bs-room-details');await page.uncheck('#bs-col-roomRent');
+  await page.getByRole('button',{name:'Move Security deposit (reference) left',exact:true}).click();
+  await page.locator('#bs-width-deposit').fill('180');await page.locator('#bs-width-deposit').press('Tab');
+  const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),preferencesKey);
+  expect(Object.keys(saved).sort()).toEqual(['includeVacant','order','selected','showDetails','version','widths']);
+  expect(saved.selected).not.toHaveProperty('room');expect(saved.selected).not.toHaveProperty('tenant');
+  expect(saved.widths.deposit).toBe(180);expect(saved.showDetails).toBe(true);
+  await expect(page.locator('#bs-preferences-status')).toHaveText('Bill Sheet settings saved on this device.');
+  await page.selectOption('#bs-m',await page.evaluate(()=>String((new Date().getMonth()+1)%12)));
+  expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),preferencesKey)).toEqual(saved);
+  await page.reload();await expect(page.locator('#app-root')).toBeVisible();
+  await page.evaluate(()=>showTab('billsheet'));
+  expect(await page.locator('#bs-m').inputValue()).toBe(await page.evaluate(()=>String(new Date().getMonth())));
+  await page.selectOption('#bs-y','2026');await page.selectOption('#bs-m','5');
+  await expect(page.locator('#bs-col-deposit')).toBeChecked();await expect(page.locator('#bs-col-dueDate')).toBeChecked();
+  await expect(page.locator('#bs-col-prevReading')).toBeChecked();await expect(page.locator('#bs-col-water')).not.toBeChecked();
+  await expect(page.locator('#bs-col-roomRent')).not.toBeChecked();await expect(page.locator('#bs-col-lastReading')).toBeChecked();
+  await expect(page.locator('#bs-room-details')).toBeChecked();await expect(page.locator('#bs-include-vacant')).toBeChecked();
+  await expect(page.locator('#bs-width-deposit')).toHaveValue('180');
+  expect(await page.locator('#bs-table th').evaluateAll(es=>es.map(e=>e.dataset.bsColumn))).toEqual(saved.order.filter(k=>!['water','roomRent','currReading'].includes(k)));
+  await expect(rowFor(page,'101').locator('.bs-note-text')).toHaveText('Existing monthly note');
+  expect(await app.db()).toEqual(before);expect(await app.writeLog()).toEqual(writes);
+  await page.getByRole('button',{name:'Auto-fit columns',exact:true}).click();
+  expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).widths,preferencesKey)).toEqual({});
+  await page.getByRole('button',{name:'Reset layout',exact:true}).click();
+  const reset=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),preferencesKey);
+  expect(reset.order[0]).toBe('room');expect(reset.selected).toEqual(saved.selected);
+  await page.reload();await expect(page.locator('#app-root')).toBeVisible();await page.evaluate(()=>showTab('billsheet'));
+  await expect(page.locator('#bs-width-deposit')).toHaveValue('');
+  await expect(page.locator('[data-bs-layout]').first()).toHaveAttribute('data-bs-layout','room');
+});
+
+test('same-page logout/login restores only that account display settings',async({app,page})=>{
+  await openReport(app,page);await page.locator('.bs-options summary').click();
+  await page.check('#bs-col-deposit');await page.check('#bs-room-details');await page.uncheck('#bs-col-lastReading');
+  await page.locator('#bs-width-tenant').fill('220');await page.locator('#bs-width-tenant').press('Tab');
+  await page.getByRole('button',{name:'Move Tenant left',exact:true}).click();
+  const first=await page.evaluate(key=>localStorage.getItem(key),preferencesKey);
+  async function loginAs(user) {
+    await page.evaluate(async id=>{await doLogout();window.__TEST__.userId=id;document.getElementById('login-email').value='fixture@test.dev';document.getElementById('login-pass').value='fixture';await doLogin();showTab('billsheet');},user);
+  }
+  await loginAs('user-2');
+  await expect(page.locator('#bs-col-deposit')).not.toBeChecked();await expect(page.locator('#bs-room-details')).not.toBeChecked();
+  await expect(page.locator('#bs-col-lastReading')).toBeChecked();await expect(page.locator('#bs-width-tenant')).toHaveValue('');
+  await expect(page.locator('[data-bs-layout]').first()).toHaveAttribute('data-bs-layout','room');
+  await expect(page.locator('#bs-preferences-status')).toHaveText('');
+  expect(await page.evaluate(key=>localStorage.getItem(key),preferencesKey)).toBe(first);
+  await page.check('#bs-col-dueDate');await page.uncheck('#bs-col-rent');
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('apt_bill_sheet_preferences:user-2')).selected.rent)).toBe(false);
+  await loginAs('user-1');
+  await expect(page.locator('#bs-col-deposit')).toBeChecked();await expect(page.locator('#bs-col-dueDate')).not.toBeChecked();
+  await expect(page.locator('#bs-col-rent')).toBeChecked();await expect(page.locator('#bs-room-details')).toBeChecked();
+  await expect(page.locator('#bs-col-lastReading')).not.toBeChecked();await expect(page.locator('#bs-width-tenant')).toHaveValue('220');
+  await expect(page.locator('[data-bs-layout]').first()).toHaveAttribute('data-bs-layout','tenant');
+  expect(await app.writeLog()).toEqual([]);
+});
+
+for(const raw of ['{broken','null','{"version":2,"selected":{"rent":false}}']) {
+  test('malformed or unsupported display settings default safely: '+raw,async({app,page})=>{
+    await page.addInitScript(({key,raw})=>localStorage.setItem(key,raw),{key:preferencesKey,raw});
+    await openReport(app,page);
+    await expect(page.locator('#bs-col-rent')).toBeChecked();await expect(page.locator('#bs-col-deposit')).not.toBeChecked();
+    await expect(page.locator('#bs-preferences-status')).toContainText('Using defaults');
+    await expect(page.locator('#bs-table th').first()).toHaveAttribute('data-bs-column','room');
+    await expect(footer(page).locator('[data-bs-column="totalDue"]')).toHaveText('₱12,660.00');
+    expect(await app.writeLog()).toEqual([]);
+  });
+}
+
+test('display preference validation removes unknowns and duplicates and appends added columns',async({app,page})=>{
+  await page.addInitScript(key=>localStorage.setItem(key,JSON.stringify({version:1,
+    order:['tenant','room','tenant','unknown','__proto__'],selected:{room:false,tenant:false,rent:false,dueDate:true,deposit:'yes',unknown:true},
+    widths:{tenant:220,room:0,dueDate:'180',deposit:601,rent:-5,balance:1e100},includeVacant:'yes',showDetails:false})),preferencesKey);
+  await openReport(app,page);await page.locator('.bs-options summary').click();
+  await expect(page.locator('#bs-table th').first()).toHaveAttribute('data-bs-column','tenant');
+  await expect(page.locator('#bs-table th[data-bs-column="room"]')).toHaveCount(1);
+  await expect(page.locator('#bs-col-rent')).not.toBeChecked();await expect(page.locator('#bs-col-dueDate')).toBeChecked();
+  await expect(page.locator('#bs-col-deposit')).not.toBeChecked();await expect(page.locator('#bs-include-vacant')).not.toBeChecked();
+  await expect(page.locator('#bs-width-tenant')).toHaveValue('220');
+  for(const key of ['room','dueDate','deposit','rent','balance']) await expect(page.locator('#bs-width-'+key)).toHaveValue('');
+  const order=await page.locator('[data-bs-layout]').evaluateAll(es=>es.map(e=>e.dataset.bsLayout));
+  expect(new Set(order).size).toBe(order.length);expect(order).not.toContain('unknown');expect(order).toContain('lastReading');
+  await page.check('#bs-col-deposit');
+  const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),preferencesKey);
+  expect(saved.order).toEqual(order);expect(saved.widths).toEqual({tenant:220});expect(saved.selected).not.toHaveProperty('unknown');
+  expect(await app.writeLog()).toEqual([]);
+});
+
+for(const operation of ['getItem','setItem']) {
+  test('unavailable display storage stays usable and reports '+operation+' failure truthfully',async({app,page},testInfo)=>{
+    await page.addInitScript(({key,operation})=>{
+      const original=Storage.prototype[operation];
+      Storage.prototype[operation]=function(...args){if(args[0]===key)throw new DOMException('Storage unavailable','QuotaExceededError');return original.apply(this,args);};
+    },{key:preferencesKey,operation});
+    await openReport(app,page);await page.locator('.bs-options summary').click();
+    const before=await app.db(),writes=await app.writeLog();
+    if(operation==='getItem') await expect(page.locator('#bs-preferences-status')).toContainText('unavailable');
+    await page.check('#bs-col-deposit');await expect(page.locator('#bs-table th[data-bs-column="deposit"]')).toHaveCount(1);
+    await page.getByRole('button',{name:'Move Tenant left',exact:true}).click();
+    if(operation==='setItem') {
+      await expect(page.locator('#bs-preferences-status')).toContainText('not saved');
+      await expect(page.locator('#bs-preferences-status')).not.toContainText('settings saved');
+      await page.setViewportSize({width:390,height:1000});
+      await expect(rowFor(page,'101').locator('[data-bs-column="deposit"]')).toHaveAttribute('data-label','Security deposit (reference)');
+      await page.screenshot({path:testInfo.outputPath('preferences-not-saved-390.png'),fullPage:true});
+    } else await expect(page.locator('#bs-preferences-status')).toContainText('saved on this device');
+    expect(await app.db()).toEqual(before);expect(await app.writeLog()).toEqual(writes);
+  });
+}
+
 });

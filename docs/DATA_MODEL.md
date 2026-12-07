@@ -112,6 +112,7 @@ can overwrite the settings row); this feature does not introduce conflict resolu
 | Key | Constant | Contents | Owner |
 |---|---|---|---|
 | `apt_outbox` | `OUTBOX_KEY` | JSON array of queued write ops | `loadOutbox()` / `writeOutbox()` |
+| `apt_bill_sheet_preferences:<user id>` | `BILL_SHEET_PREFERENCES_KEY` (prefix) | Versioned Bill Sheet display choices only | `restoreBillSheetPreferences()` / `saveBillSheetPreferences()` |
 | `apt_sort_prefs` | `SORT_KEY` | Per-table sort preferences | `loadSortPrefs()` / `saveSortPrefs()` |
 | `apt_local_db` | — | **Legacy.** Whole-db backup from the old scheme | `syncLocalBackup()`, delete-on-migrate |
 | `apt_unsynced_at` | — | **Legacy.** Companion timestamp | `syncLocalBackup()`, delete-on-migrate |
@@ -119,6 +120,16 @@ can overwrite the settings row); this feature does not introduce conflict resolu
 
 `apt_local_db` and `apt_unsynced_at` are read once by `syncLocalBackup()` and removed. New code must
 never write them — that scheme is what Hard Rule 3 exists to prevent.
+
+TASK-011 Bill Sheet browser preferences are {version:1, selected:{columnKey:boolean}, order:[columnKey],
+widths:{columnKey:number}, includeVacant:boolean, showDetails:boolean}. Keys come only from
+BILL_SHEET_COLUMNS; Room/Tenant are mandatory and not stored as optional selections. Widths restore only
+finite numbers in64..600; unknown/duplicate order keys are removed and new columns append with defaults.
+Unsupported/malformed JSON or denied storage defaults safely with visible feedback. Saving happens only
+for the authenticated account's current display choices; failures retain this page's choices and report
+not saved. This device-only key contains no bills, payments, note text, month/year or authentication data.
+It is separate from the cloud settings row, financial writers and outbox. Account changes reset prior
+report controls/layout before restoring that account. Cloud reads/writes and schema are unchanged.
 
 ### Outbox op shape
 

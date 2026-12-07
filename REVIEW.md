@@ -461,3 +461,70 @@ Gate: **approved**, never done. TASK-010 remains held for explicit human integra
 financial artifact alignment is protected. This fresh-context same-provider review satisfies the role
 separation; same-provider correlated blind spots remain possible. Reviewer changed only REVIEW.md and
 TASK-010 status; no app/test fixes, credential access, live writes, commit/push/merge or deployment.
+
+## TASK-011 independent review — 2026-12-07 — APPROVED (held)
+
+Reviewed task-011 uncommitted diff against main fc2dccc in a fresh authorized context. Read contract,
+CLAUDE.md/AGENTS.md/WORKFLOW.md, relevant architecture/data/decision sources, prior REVIEW.md and builder
+CHANGELOG/TEST_REPORT evidence. UI skill tier2 applied against the task's existing design brief.
+No must-fix finding. All acceptance criteria pass within the disclosed fixture/headless scope.
+
+Independent verification:
+
+- npm test -- --workers=1: **62 passed,0 failed (39.9s)**. Check-DocsConsistency: no drift;
+  Verify-Decisions: **8/8**; git diff --check passes. Existing billing/read/write/account safety
+  regressions and new optional-fields/preference cases pass. Only scoped files changed.
+- Due date uses unchanged dueDateInfo for saved bills; June2026 -> Jul5,2026 and December2026 ->
+  Jan5,2027. No-bill/vacant dates are dashes. Security deposit is exact row rooms.deposit, excludes
+  advance, retains zero, and shows missing/null/empty/invalid/vacant values absent. Historical row
+  cannot borrow another tenancy's deposit. Reference label/footer dash prevents treating it as rent
+  or a monthly total; this is configured tenancy data, not a historical snapshot.
+- Additional independent scratch browser (not the implementation test code) rendered moved-out Ben
+  deposit0, replacement same-number tenancy9900, Ana deposit7000 despite advance9000, vacancy103
+  deposit absent. Actual doLogout/doLogin switching plus reload restored first account's deposit
+  selection, hidden Room rent, order and180px width; second account began with default selections,
+  order and auto width. First account's serialized settings remained unchanged by second-account
+  changes. Browser had zero page errors, zero stub writes and byte-identical db after returning.
+- Full suite verifies independent Room rent/Last reading controls and master preservation; saved
+  optional selections, stable order/width, vacancy/details flags, no month/year/notes/records in
+  preferences; unknown/duplicate keys, new columns, invalid widths, malformed/versioned data,
+  mandatory identities and fresh-account reset. Restore sanitizes data against BILL_SHEET_COLUMNS;
+  save requires current authenticated preference owner. getItem denial falls back visibly and
+  setItem/quota denial explicitly reports not saved. Confirmed local success alone reports saved.
+- Full independent suite exercised real header/menu drag, Alt+Arrow, native checkbox keyboard/focus,
+  sorting, arbitrary header/body/footer key alignment, Auto-fit/Reset and print. Optional due/deposit
+  selection/width/order remain associated with the correct field through hiding/month/tab/reload.
+  Worked suite totals remain12660 billed,6300 collected,6360 balance. Scratch two-bill example remains
+ 11460 billed,6300 collected,5160 balance with all toggles/layout/account roundtrips; deposits excluded.
+- Independently generated and individually viewed eight scratch screenshots in
+  C:/Users/DevLabs-Test/AppData/Local/Temp/task011-independent-review/:
+  review-320.png, review-360.png, review-390.png, review-768.png, review-1366.png, review-1600.png,
+  review-print.png and review-200.png. Also viewed independently rerun suite screenshot
+  test-results/bill-sheet-saved-display-p-1e287--setItem-failure-truthfully-chromium/preferences-not-saved-390.png.
+  New fields/mobile labels and saved/not-saved feedback remain readable. Normal320..1600 have no
+  document overflow; wide tables scroll within report wrapper. At360/root200%, Columns panel
+  clientWidth286 equals scrollWidth286; controls/hints/status wrap within their panel.
+- UI quick checks pass for changed scope: existing tokens/native controls, Print hierarchy,
+  explicit reference/master labels, keyboard feedback/focus, >=44px changed label targets, no new
+  color values; independently rerun computed hint contrast meets4.5:1. Read-only missing/zero/
+  historical/unbilled states, success and local-storage error states covered. No new network/loading,
+  destructive or animation state. Heuristic pass H1..H10: no new severity1..4 issue identified.
+  Whole-page enlarged-text header overflow is inherited/outside scope; no global AA claim is made.
+
+Security and scope: financial calculations, auth functions, scoped cloud reads/writers, outbox, schema,
+notes and production configuration unchanged. Account-keyed localStorage contains only display choices;
+no financial/cloud writes or additional external origins. Diff and source tracing satisfy hard rules.
+FEATURES/DATA_MODEL describe device-only persistence and tenancy-reference semantics; earlier append-only
+page-session build evidence is explicitly superseded by the saved-settings extension.
+
+Limits: the eight saved-preference tests and scratch browser block service workers, deliberately keeping
+reload on intercepted fixture HTML/CDN double. This is a valid focused test of preferences, not evidence
+for deployed/offline PWA cache/update behavior; production service worker remains unchanged. Existing
+SRI/CDN substitution is the project's documented fixture tradeoff. Physical iOS Safari/Android Chrome,
+real printer output/feel, offline PWA reload/cache behavior and long-note pagination remain pending or
+inherited limitations. Dark mode/reduced motion not separately verified; no related change introduced.
+
+Gate: **approved**, never done, held for explicit human release under D-032 because report financial
+identity/alignment is protected and this is a High/Solo task. Fresh same-provider review satisfies role
+separation; correlated blind spots remain possible. Reviewer edited only REVIEW.md and TASK-011 status.
+No code/test fixes, credential access, live data operation, commit, push, merge or deployment performed.

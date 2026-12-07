@@ -160,3 +160,36 @@ applyBillSheetWidths now skips mobile card geometry; a scoped card-breakpoint li
 active report for desktop measurement. Columns disclosure has a bounded open width/minimum reset and
 mobile two-column control rows with wrapping labels/width fields. STATUS.md records pending physical QA.
 Added mobile-width-to-desktop and360px/200%-text panel regressions. Full51 passed,0 failed; review requested.
+
+### TASK-011 — Optional due/security-deposit fields and separate reference visibility (2026-12-07)
+Branch: task-011, based on released main fc2dccc. Explicit user follow-up; formal High/Solo contract.
+Changed index.html BILL_SHEET_COLUMNS/renderBillSheet/#bs-column-options: optional Due date and Security
+deposit (reference), default off; dueDateInfo reused without changing calendar rules; exact tenancy
+rooms.deposit excludes advance, keeps0/missing, vacancies absent. Neither new field is totaled.
+Room rent/Last reading checkboxes are independent, selected by default, gated by existing Show room
+details with choices preserved. Panel hint explains linkage. New keys inherit order/width/mobile/print.
+Tests: three fixture scenarios cover due rollover, historical/active tenancies sharing a number,
+unbilled/vacant rows, missing/zero/invalid deposit, independent selections/master/navigation, no writes,
+new-field drag/keyboard/width/print, column alignment and responsive screenshots. docs/FEATURES updated;
+STATUS records physical checks; no persisted model or subsystem changes, no architecture/decision edit.
+Self-review: small scoped vanilla JS diff, reuse existing helpers/control state, no new persistence,
+handlers/dependencies/CSS or adjacent refactor. Applicable QA and worked financial evidence recorded in
+TEST_REPORT. Review state: builder complete, independent fresh review required; held human integration.
+Blockers: none. Deviations: none. No commit/merge/push/deployment, credentials or production-data access.
+
+### TASK-011 extension — saved display settings (2026-12-07)
+Explicit user follow-up: remember setup between visits. Contract amended before this extension; assume
+this browser per account after parent offered device-only/cloud choice and time to respond. No cloud
+synchronization added. New restoreBillSheetPreferences/saveBillSheetPreferences/changeBillSheetPreferences
+and BILL_SHEET_PREFERENCES_KEY store only optional selections, stable order, widths and vacancy/details
+flags under the authenticated account. Fresh report initialization resets prior account DOM/layout;
+version/type/key/order/width checks safely restore defaults or sanitize legacy/malformed data.
+Checkbox/move/resize/Auto-fit/Reset save changes. Status distinguishes confirmed local save, unavailable
+stored settings and not-saved failure; page remains usable. Month/year, note text, bills/payments and
+cloud settings excluded. No auth/cloud writer changes. FEATURES reconciled; DATA_MODEL documents payload.
+Eight additional fixture tests cover reload, actual logout/login isolation, invalid data/upgrade defaults,
+storage denial, Auto-fit/Reset and unchanged financial/notes/settings/write log. Existing responsive,
+keyboard and print checks repeated; evidence and fixture service-worker limitation in TEST_REPORT.
+Builder self-review/applicable QA passed, independent review requested, held human release. No commit,
+merge/push/deploy or credentials/production access. Initial page-session-only implementation is now
+superseded by this authorized device-only saved-setting extension.
