@@ -42,6 +42,22 @@ changes — an objective left stale silently mis-ranks the whole backlog.
   is a destructured element of the `Promise.all` result and is always defined. Harmless, but it
   reads as a guard that is doing nothing. Fold into BQ-001 only if it does not widen the diff.
 
+### Automation limitations — recorded only, not scheduled (TASK-007 integration)
+
+- Automated builder guards prohibit test, documentation and automation edits even when task prose
+  permits them. Use authorized interactive work with review for those surfaces; guards stay intact.
+- Supplied session project context can still embed the pre-TASK-007 fixed-role AGENTS block even
+  though the repository instructions are reconciled. Observed with the v1.2 instruction refresh;
+  recorded only, without editing generated/global instructions or starting another task.
+- Provider CLIs inherit account selection. The household account exclusion remains an instruction
+  boundary; no new technical account guard was added. Do not switch to Claude account 2.
+- Live provider/scheduler/Telegram/deployment integrations were not exercised during reconciliation.
+- Windows python3 may resolve to a Store alias; local tests used available python on loopback.
+  Windows PowerShell 5.1 script execution was policy-blocked in review; policy was not changed.
+- Run-Merge.ps1 redirects test output but waits before draining it, which can stall the child.
+  TASK-007 integration used a temporary output-capture wrapper around the real npm command, preserving
+  its exit code and all merge gates. No repository automation change is scheduled by this note.
+
 ## Do not work on
 
 *Empty. Add things here when you decide NOT to do them — it stops agents re-proposing them

@@ -142,3 +142,98 @@ and their final diff was rechecked.
 Gate: approved only, never done. Engineering instructions and automation are red-zone surfaces;
 TASK-007 is High risk / Solo and requires the human's merge approval. main is unchanged.
 
+
+## TASK-008 — REWORK · 2026-12-06
+
+Independent reviewer: Codex, fresh context supplied with task contract, diff and repository evidence;
+no builder conversation or private reasoning. Reviewed uncommitted task-008 changes against main
+9d4d964. Only REVIEW.md and TASK-008 status are changed by this review. No release performed.
+
+### Must-fix
+
+1. index.html, `.bs-options label` and `.bs-options summary`: enlarge the new clickable controls to
+   at least 44 CSS px in height while preserving at least 8 px separation. Independent Chromium
+   measurements at 360/390/768/1280 px found the vacancy label and every column checkbox label only
+   19 px tall, and the Columns summary 37 px tall. These fail the mandatory ui-design touch-target
+   quick check and make the new mobile interaction unnecessarily difficult (H7 severity 2).
+   Scoped min-height/padding on these controls is sufficient; no global component redesign needed.
+   Remeasure at 360/390 px, inspect the open chooser and verify keyboard focus/toggling afterward.
+
+### Acceptance and security findings
+
+No financial, persistence or account-isolation defect found in the reviewed diff. renderBillSheet
+reuses getOccupancy(period), deduplicates physical vacancy numbers, includes retained historical
+bills, displays saved tenant/room snapshots and adds no charges for vacancies. Existing occupied
+unbilled records remain. BILL_SHEET_COLUMNS keeps Room/Tenant fixed, preserves existing default
+fields and leaves readings off initially; DOM controls preserve choices for page-session navigation.
+Selected-month saved readings preserve zero and fractional values; missing values remain absent.
+Header/body/footer column counts stay rectangular, including no optional fields and unbilled rows;
+readings are not summed. Financial summaries derive from saved bills/payments, unchanged by report
+controls. Tests verify unchanged db/write log and foreign-user exclusion. No arithmetic, auth,
+schema, read/write path or automation implementation changed. TASK-004 through TASK-006 unchanged.
+The recorded ROADMAP limitations remain documentation only within the supplied authorization.
+
+Worked example independently checked against fixtures/tests: 6300 active + 5160 moved-out + 1200
+inactive = 12660 billed; 6300 collected; 6360 balance. Adding the single physical vacancy for two
+historical room-103 tenancies changes none of these sums. No estimated rent reaches the report.
+
+### Independent verification
+
+- npm test: 35 passed, 2 failed (10.1s); both failures occurred during browser.newContext with
+  browser/context closed, before test assertions. Reran with reduced concurrency to resolve this.
+- npm test -- --workers=1: 37 passed, 0 failed (19.1s), including all 5 report tests and 32 existing
+  regression tests. No tests changed by reviewer.
+- Check-DocsConsistency.ps1: no drift; Verify-Decisions.ps1: all 6 pointers pass; git diff --check:
+  pass. PowerShell 7 used. No live runner invoked.
+- Independent fixture-only Chromium rendering and screenshot inspection at 360, 390, 768, 1280 px
+  and print media. No page-level horizontal overflow. Mobile report cards fit; wider screen tables
+  retain existing table-container scrolling. Selected readings/vacancy rows survive print and controls
+  are hidden. Generated landscape A4 PDF as a local artifact; no physical printer claim.
+- Screenshots: C:/Users/DevLabs-Test/AppData/Local/Temp/task008-review/360.png, 390.png, 768.png,
+  1280.png and print.png in the same folder; print.pdf also generated there. Every screenshot viewed.
+- UI quick checks: FAIL for new touch targets above; labels, report feedback and layout inspected.
+  Full keyboard walkthrough, computed contrast audit, 200% zoom, real devices and physical printers
+  are not verified in this pass. No blanket accessibility or device certification is claimed.
+
+Gate: rework; TASK-008 returns to status codex until the must-fix is addressed and affected checks
+repeated. Financial report selection is High risk / Solo; any eventual approval must be approved
+(held for human merge), never done. main and production remain unchanged.
+
+## TASK-008 — APPROVED, held for human merge · 2026-12-06
+
+Independent recheck by the same fresh-context reviewer. The previous review's only must-fix is
+resolved: `.bs-options label` and summary now have 2.75rem minimum height, with scoped focus-visible
+outlines and fieldset separation. No feature logic changed during rework. Rechecked the final diff,
+including the authorized recorded-only ROADMAP limitation note; no unrelated implementation added.
+
+Independent affected verification:
+
+- Chromium at 320, 360, 390, 768 and 1280 CSS px: all new clickable labels/summary at least 44 px
+  high and 89.5 px wide; grid gap 12 px, control gap 16 px. No normal-text page overflow.
+- Keyboard Tab/Space/Enter reaches and toggles vacancy, Columns disclosure and optional columns;
+  rerender preserves focus. Final scoped focus styling is visibly rendered; checkbox computes to a
+  solid 2 px primary-color outline with 2 px offset. Summary also has a visible primary-color outline.
+- Computed new-control text contrast: labels 9.86:1, Columns 5.17:1, legend 4.63:1. These pass AA;
+  primary-color outline versus the light control/background also exceeds 3:1.
+- New controls reflow at 320 px and 200% root text without their own horizontal overflow; labels
+  wrap legibly and remain operable. Whole-page 200% text is NOT a pass: independently reproduced
+  header action overflow on main as well as the working branch. Existing report/footer layout also
+  remains outside a full accessibility certification. These pre-existing page issues are disclosed,
+  not attributed to the bounded new controls or silently marked verified.
+- Independently rendered and inspected final screenshots in
+  C:/Users/DevLabs-Test/AppData/Local/Temp/task008-review-final/: 320.png, 360.png, 390.png,
+  768.png, 1280.png, 360-text200.png, 320-focus.png and 320-text200-controls.png.
+- npm test -- --workers=1 tests/bill-sheet.spec.js: 5 passed, 0 failed (6.8s) after the target-size
+  fix. Final focus-only addition independently exercised with keyboard and screenshots; builder
+  additionally records 5/0 after it (9.0s). Prior independent full-suite 37/0 (19.1s) remains relevant:
+  subsequent production changes are scoped CSS only. git diff --check passes.
+
+All six TASK-008 acceptance criteria pass by the combined independent inspection and verification
+recorded here and in the prior entry. Saved report values, physical vacancy deduplication, financial
+inclusion/totals, optional-column extremes, session persistence, printing and no-write/account isolation
+checks remain satisfied. No must-fix findings remain. UI quick checks for the new controls: pass.
+Physical iOS/Android devices and printers remain pending human verification; no live data accessed.
+
+Gate: approved only, never done. Financial report record selection is High risk / Solo and remains
+held for explicit human merge approval under D-032. TASK-008 is approved; no push, merge, deployment,
+live automation, credential access or production-data access was performed by this reviewer.

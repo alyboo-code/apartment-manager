@@ -65,3 +65,83 @@ untested:
   - Windows PowerShell 5.1 script execution was policy-blocked in reviewer checks; PowerShell 7 parsing
     and native checks passed. No execution policy was changed.
   - No coverage percentage measured. No UI or live financial data changed. The global amendment is only a proposal.
+
+## TASK-007 integration · 2026-12-06
+Approved integration of reviewed commit 2fcea1134b4af1452fab9d8ba820bba73c274d67.
+Before merge: local and origin/main both 777636d; clean tree; reviewed task commit unchanged; no conflicts.
+Run-Merge.ps1 summary then Confirm applied existing gates. Initial CI-mode attempt failed because existing
+local server reuse is disabled in CI; no main change. Normal npm test passed 32/0 (5.7s), but runner retry
+stalled while waiting with redirected test output. Stopped that runner before main changed; retried with a
+temporary npm.cmd wrapper capturing actual npm test output to a temporary log and preserving its exit code.
+No repository script, tests or gates modified. Merge-gate npm test: 32 passed, 0 failed (6.6s).
+Result: main and remote refs/heads/main both 9d4d96415b06f350b659b89cad67dd6632609db9; origin fetched and
+0/0 divergence verified. Only the TASK-007 approved-to-done status differs from reviewed commit 2fcea11.
+No dispatcher, scheduled/live agent automation, production data, or credential files accessed.
+
+## TASK-008 · 2026-12-06
+suite: npm test -- --workers=1; npm test -- --workers=1 tests/bill-sheet.spec.js
+result:
+  - Initial focused suite: 4 passed, 1 failed from comparing DOM textContent to innerText whitespace.
+    Corrected the assertion to compare innerText consistently; no production behavior weakened.
+  - Full suite after implementation: 37 passed, 0 failed (19.4s), including 32 original regression tests.
+  - Final rectangular no-bill cell/sorting adjustment: focused suite 5 passed, 0 failed (6.6s).
+  - Check-DocsConsistency.ps1: no drift. Verify-Decisions.ps1: all 6 pointers pass. git diff --check passes.
+  - Tests use existing Supabase stub/foreign-user fixture and local loopback server. No live data accessed.
+worked financial example:
+  - Active bill: rent 5000 + electricity 850 + water 150 + wifi 300 = 6300, paid 6300, balance 0.
+  - Moved-out bill for the selected month: rent 4500 + electricity 510 + water 150 = 5160, paid 0,
+    balance 5160. It remains included with the Moved Out badge when vacancy is off or on.
+  - Inactive room's saved bill: rent 1200, other charges 0, total/balance 1200.
+  - Total billed 6300 + 5160 + 1200 = 12660; collected 6300; balance 0 + 5160 + 1200 = 6360.
+    Adding vacant room 103 (two former tenancy records, historical rent 8000/7000) adds ONE zero-charge
+    row and changes none of these totals. No rent estimate is billed. All optional columns may be hidden
+    without changing the financial summary. Tests assert full db and write log unchanged by the controls.
+  - Readings: saved 100.125 and 150.375 remain that precise; saved zero displays 0; missing reading displays
+    an em dash; another month's current reading 175 displays only when that month is selected. No recompute.
+print and UI:
+  - Stubbed window.print captures the same selected table, vacancy rows and readings with WiFi excluded.
+  - At a 390px viewport with print media, controls are hidden and table header/rows retain print layout.
+  - Each optional-column toggle, including none selected, keeps body/header/footer column counts aligned.
+untested: physical printers, physical iOS/Android devices and live cloud sessions. Report options reset on
+page reload by design. Historical bills whose room records were deleted remain outside this scoped inventory
+report (existing behavior); no record reconstruction or billing calculation change was attempted.
+release: high risk by financial report selection; require fresh independent review and held human merge.
+
+### TASK-008 independent review rework and UI check
+Independent review passed financial/security checks and a single-worker full suite (37/0, 19.1s), but
+returned the task for a bounded UI fix: checkbox labels were 19px and Columns summary 37px, below 44px.
+Its initial parallel run had 2 browser.newContext startup closures (35/37); single-worker rerun passed.
+Fixed only scoped .bs-options label/summary minimum height (2.75rem) and fieldset separation (.5rem).
+Focused suite after fix: 5 passed, 0 failed (6.7s). Measures all new label/summary targets >=44x44 and
+no page overflow at 360, 390, 768 and 1280px. Grid gaps remain .75rem (12px), control gap1rem (16px).
+
+UI brief (tier 2, recorded during final QA after ui-design became available): preserve the existing
+report, Print action and color/type/spacing system; secondary Columns disclosure and explicit vacancy
+label; default familiar columns and no inferred charges. Native details/labels/checkboxes keep keyboard
+semantics. Existing loading/network-error states unchanged (n/a to these local report controls); empty
+report has an explicit vacancy action. No destructive action, new animation or new design system.
+320px/200%-text, contrast/focus and physical-device checks must be distinguished from measured viewports.
+Builder rendered and visually inspected all four new screenshots:
+  - test-results/bill-sheet-print-uses-the--39f97-des-controls-even-on-mobile-chromium/bill-sheet-360.png
+  - test-results/bill-sheet-print-uses-the--39f97-des-controls-even-on-mobile-chromium/bill-sheet-390.png
+  - test-results/bill-sheet-print-uses-the--39f97-des-controls-even-on-mobile-chromium/bill-sheet-768.png
+  - test-results/bill-sheet-print-uses-the--39f97-des-controls-even-on-mobile-chromium/bill-sheet-1280.png
+Mobile cards/controls fit; tablet/desktop retain the existing contained horizontal table scroll when many
+columns are enabled. No whole-page overflow. Screenshots are test outputs, not committed visual baselines.
+H7 severity2: undersized new mobile targets -> fixed with existing spacing units. Fresh reviewer recheck
+requested; real-device/printer feel remains pending human. No instruction or automation change added.
+
+Final scoped keyboard QA found the app's existing input:focus suppresses outlines. Added focus-visible
+outlines only for the new bill-sheet inputs/summary. Keyboard Tab/Space/Enter toggles the vacancy,
+Columns disclosure and column checkbox; focus reached bs-col-rent with a solid visible outline.
+Computed new-control text contrast passes AA (independent values: labels9.86:1, summary5.17:1,
+legend4.63:1). Builder reflow check passed320px at normal text; whole-page overflow at200%root text
+is being compared against baseline by the reviewer before attributing it to this change. New controls
+fit the viewport. Latest focused rerun after focus styling:5 passed,0 failed (9.0s).
+No broad accessibility certification claimed; final independent verdict records any existing limitations.
+
+Final independent verdict: TASK-008 approved, held for human merge; see REVIEW.md's final TASK-008 entry.
+All six acceptance criteria pass. New-control UI quick checks pass. Existing header/page overflow at
+200%text was independently reproduced on main; new controls reflow at320px/200% and remain operable.
+This existing whole-page issue and physical device/printer checks remain disclosed, not claimed passed.
+No further feature code change follows the final independent review.

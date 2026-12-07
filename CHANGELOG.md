@@ -64,3 +64,38 @@ remaining: test-edit prohibition, inherited CLI account selection and remote sch
 → builder sets status review; independent reviewer owns the verdict. Never auto-merge TASK-007.
 follow-up: after approved integration, classify the original vacant-room/selectable-reading bill sheet
   request by presentation, calculations and financial record selection before choosing its development path.
+
+## TASK-008 — implementation prepared (branch: task-008; held release)
+changed:
+  - index.html: bs-include-vacant and bs-column-options controls; BILL_SHEET_COLUMNS and renderBillSheet
+    render saved reading fields and a selectable report layout. Defaults retain existing fields; new readings
+    start off. Page-session controls survive rerenders/month/tab changes without cloud or billing writes.
+  - renderBillSheet uses getOccupancy(period) to add one vacancy per physical number, not former tenancy.
+    Saved bills on moved-out/inactive room records remain included, with saved tenant/room snapshots.
+    Unbilled vacancy rows contain no assumed charges. Optional readings retain saved fractional precision.
+  - Bill sheet print CSS hides controls and retains the selected table on mobile print. Unbilled rows use
+    rectangular cells so existing sortable headers work with the new reading columns without helper changes.
+  - tests/bill-sheet.spec.js: 5 integration cases covering financial inclusion, unchanged records/totals,
+    account isolation, historical vacancy deduplication, column combinations, saved/zero/missing readings,
+    period/tab changes, all-vacant inventory, sorting and mobile print markup.
+  - docs/FEATURES.md: report control behavior and session-only persistence documented.
+  - planning/ROADMAP.md: requested existing automation limitations recorded only; no automation task created.
+tests: npm test -- --workers=1: 37 passed, 0 failed; final row-layout/sorting adjustment retested with
+  focused bill-sheet suite: 5 passed, 0 failed. Fresh independent review requested before release.
+blockers: none for review; TASK-008 remains high risk by financial report inclusion and is held for human merge.
+deviations: formal rather than lightweight because report rows/totals decide what is collected. Existing
+  TASK-004 contract/status left intact despite overlapping inactive-bill inclusion; no unrelated tasks executed.
+self-review: applicable SELF_REVIEW.md code-health checks pass; reused occupancy/formatters, no new
+  dependency/state store, no billing calculation/persistence/auth/schema changes. Would ship after fresh
+  independent approval and the required held merge. QA: regression, data integrity, responsive/print and
+  documentation checks verified using stubbed data; physical-device/printer behavior remains unverified.
+→ builder sets TASK-008 status review; independent reviewer owns the verdict. No TASK-008 push or merge.
+
+### TASK-008 rework — mobile target sizing
+Independent review requested larger tap targets. Scoped label/summary min-height and fieldset spacing
+now meet 44px target and 8px separation floor; no layout redesign. Focused tests pass 5/5 after the fix,
+including target/overflow measurements and screenshots at four viewports. Builder inspected screenshots;
+independent recheck requested. All billing/persistence code remains unchanged.
+
+TASK-008 final handoff: fresh independent review approved the final diff, including bounded UI rework.
+No must-fix findings remain. Status approved, held for human merge; no feature push or deployment.

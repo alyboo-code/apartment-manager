@@ -43,6 +43,7 @@
 | Ad-hoc extra charges | `extras` (jsonb), `saveCharges()`, `#charge-list` | shipped |
 | Balance carry-forward | `"prevBalance"`, `"carryIn"` | shipped |
 | Printable bill sheet | `renderBillSheet()`, `#bs-printable` | shipped |
+| Bill sheet vacancy and column controls | `#bs-include-vacant`, `#bs-column-options`, `BILL_SHEET_COLUMNS` | implemented on task-008; held for independent review/release |
 | Tenant/room name snapshot on bill | `migrateBillSnapshots()` | shipped |
 | Quick entry | `saveQuickEntry()` | shipped |
 | Emailing bills to tenants | — | not built (sent manually) |
@@ -117,3 +118,14 @@
 | Security headers / CSP | `_headers` | shipped |
 | Sort preferences persisted | `apt_sort_prefs` | shipped |
 | Multi-landlord accounts | `user_id` scoping + RLS | shipped at the data layer; **no onboarding flow yet** |
+
+### Bill sheet report options (TASK-008)
+
+Include vacant rooms adds one unbilled row per physical vacancy using getOccupancy for the selected
+month. Saved bills on retained moved-out/inactive room records remain visible with their historical
+snapshots regardless of that toggle. Vacancy rows contribute no hypothetical rent or charges.
+Columns selects report fields; Room and Tenant remain visible. Previous/current readings display only
+the selected bill's saved values, including zero and fractional precision; missing values are absent.
+Options remain in this page session across rerenders/month changes and apply to print. They are not
+saved to the database or across page reloads. Amounts and totals use the existing saved bills/payments;
+columns and unbilled vacancy rows never recalculate or change financial records.

@@ -1,0 +1,157 @@
+const { test, expect, seedRows } = require('./support/fixtures');
+
+function reportRows() {
+  const data = seedRows();
+  data.rooms[0].tenant = 'Replacement name';
+  data.rooms[1].status = 'moved-out';
+  data.rooms[1].moveOut = '2026-06-30';
+  data.rooms.push(
+    { id: 'old-103', user_id: 'user-1', number: '103', tenant: 'Former tenant', status: 'moved-out', moveOut: '2026-05-31', rent: 8000 },
+    { id: 'older-103', user_id: 'user-1', number: '103', tenant: 'Older tenant', status: 'inactive', rent: 7000 },
+    { id: 'old-101', user_id: 'user-1', number: '101', tenant: 'Old 101', status: 'inactive' },
+    { id: 'unbilled', user_id: 'user-1', number: '105', tenant: 'Unbilled tenant', status: 'active' },
+    { id: 'inactive-billed', user_id: 'user-1', number: '106', tenant: 'Inactive tenant', status: 'inactive' },
+  );
+  data.bills.push({ id: 'bill-3', user_id: 'user-1', roomId: 'inactive-billed', period: '2026-06',
+    rent: 1200, prevReading: 0, kWh: 0, electricity: 0, water: 0, wifi: 0, prevBalance: 0,
+    totalDue: 1200, balance: 1200, paidAmount: 0, status: 'unpaid', tenantName: 'Saved tenant', roomNumber: '106' });
+  return data;
+}
+
+async function openReport(app, page, data = reportRows()) {
+  await app.seed(data);
+  await app.authenticate();
+  await app.goto();
+  await expect(page.locator('#app-root')).toBeVisible();
+  await page.evaluate(() => showTab('billsheet', document.querySelector('nav button[onclick*="billsheet"]')));
+  await page.selectOption('#bs-y', '2026');
+  await page.selectOption('#bs-m', '5');
+}
+const rows = page => page.locator('#bs-table tbody tr');
+const rowFor = (page, room) => rows(page).filter({ has: page.locator('td:first-child strong', { hasText: new RegExp('^' + room + '$') }) });
+const footer = page => page.locator('#bs-table tfoot');
+
+async function showReadings(page) {
+  await page.locator('.bs-options summary').click();
+  await page.check('#bs-col-prevReading');
+  await page.check('#bs-col-currReading');
+}
+
+test('vacancy toggle adds physical rooms once and preserves historical bills, totals and data', async ({ app, page }) => {
+  await openReport(app, page);
+  const before = await app.db();
+  const writes = await app.writeLog();
+  const summary = await page.locator('.bs-screen-header').innerText();
+  const totals = await footer(page).innerText();
+  await expect(rows(page)).toHaveCount(4);
+  await expect(rowFor(page, '102')).toContainText('Moved Out');
+  await expect(rowFor(page, '106')).toContainText('Saved tenant');
+  await expect(rowFor(page, '106')).toContainText('Inactive');
+  await expect(rowFor(page, '101')).toContainText('Ana Cruz');
+  await expect(rowFor(page, '105')).toContainText('No bill generated');
+  await expect(footer(page).locator('[data-bs-column="totalDue"]')).toHaveText('₱12,660.00');
+  await expect(footer(page).locator('[data-bs-column="balance"]')).toHaveText('₱6,360.00');
+  await page.check('#bs-include-vacant');
+  await expect(rows(page)).toHaveCount(5);
+  await expect(rowFor(page, '103')).toHaveCount(1);
+  await expect(rowFor(page, '103')).toContainText('Vacant');
+  await expect(rowFor(page, '103')).not.toContainText('Former tenant');
+  expect(await footer(page).innerText()).toBe(totals);
+  // Only row-count/scope text changes in the summary, never the saved financial summary.
+  expect((await page.locator('.bs-screen-header').innerText()).split('Total kWh:')[1]).toBe(summary.split('Total kWh:')[1]);
+  await page.uncheck('#bs-include-vacant');
+  await expect(rows(page)).toHaveCount(4);
+  expect(await app.db()).toEqual(before);
+  expect(await app.writeLog()).toEqual(writes);
+  await expect(page.locator('#bs-printable')).not.toContainText('Other Landlord Tenant');
+});
+
+test('optional readings use only saved values, retain zero, and follow the selected period', async ({ app, page }) => {
+  const data = reportRows();
+  data.bills[0].prevReading = 100.125;
+  data.bills[0].currReading = 150.375;
+  data.bills.push({ ...data.bills[0], id: 'bill-july', period: '2026-07', prevReading: 150, currReading: 175 });
+  await openReport(app, page, data);
+  await expect(page.locator('#bs-table th[data-bs-column="prevReading"]')).toHaveCount(0);
+  await showReadings(page);
+  await expect(rowFor(page, '101').locator('[data-bs-column="prevReading"]')).toHaveText('100.125');
+  await expect(rowFor(page, '101').locator('[data-bs-column="currReading"]')).toHaveText('150.375');
+  await expect(rowFor(page, '106').locator('[data-bs-column="prevReading"]')).toHaveText('0');
+  await expect(rowFor(page, '106').locator('[data-bs-column="currReading"]')).toHaveText('—');
+  await expect(footer(page).locator('[data-bs-column="prevReading"]')).toHaveText('—');
+  await page.selectOption('#bs-m', '6');
+  await expect(rowFor(page, '101').locator('[data-bs-column="currReading"]')).toHaveText('175');
+  await page.evaluate(() => { showTab('dashboard'); showTab('billsheet'); });
+  await expect(page.locator('#bs-col-currReading')).toBeChecked();
+  await expect(rowFor(page, '101').locator('[data-bs-column="currReading"]')).toHaveText('175');
+});
+
+test('column combinations keep headers, no-bill rows and totals aligned, including none selected', async ({ app, page }) => {
+  await openReport(app, page);
+  await showReadings(page);
+  await page.check('#bs-include-vacant');
+  await expect(page.locator('#bs-table th')).toHaveCount(14);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.locator('#bs-table th[data-bs-column="currReading"]').click();
+  expect(errors).toEqual([]);
+  const columns = page.locator('#bs-column-options input');
+  for (const checkbox of await columns.all()) {
+    await checkbox.uncheck();
+    const widths = await page.locator('#bs-table tr').evaluateAll(trs => trs.map(tr => [...tr.children].reduce((sum, cell) => sum + cell.colSpan, 0)));
+    expect(widths.every(n => n === widths[0])).toBe(true);
+  }
+  await expect(page.locator('#bs-table th')).toHaveCount(2);
+  await expect(rowFor(page, '103')).toContainText('No bill generated');
+  await page.check('#bs-col-balance');
+  await expect(footer(page).locator('[data-bs-column="balance"]')).toHaveText('₱6,360.00');
+});
+
+test('an all-vacant month can show the full inventory without inventing charges', async ({ app, page }) => {
+  const data = seedRows();
+  data.rooms = data.rooms.filter(r => r.user_id === 'user-1').map(r => ({ ...r, status: 'inactive' }));
+  data.bills = []; data.payments = [];
+  await openReport(app, page, data);
+  await expect(page.locator('#billsheet-content')).toContainText('No occupied or billed rooms');
+  await page.check('#bs-include-vacant');
+  await expect(rows(page)).toHaveCount(2);
+  await expect(footer(page).locator('[data-bs-column="totalDue"]')).toHaveText('₱0.00');
+  await expect(rows(page).locator('.badge')).toHaveText(['Vacant', 'Vacant']);
+  await page.uncheck('#bs-include-vacant');
+  await expect(page.locator('#bs-table')).toHaveCount(0);
+});
+
+test('print uses the selected columns and vacancy rows and hides controls even on mobile', async ({ app, page }, testInfo) => {
+  await openReport(app, page);
+  await showReadings(page);
+  await page.uncheck('#bs-col-wifi');
+  await page.check('#bs-include-vacant');
+  const before = await page.locator('#bs-table').innerText();
+  await page.evaluate(() => {
+    window.print = () => {
+      window.__printed = { table: document.getElementById('bs-table').innerText,
+        mode: document.body.classList.contains('printing-billsheet') };
+    };
+    printBillSheet();
+  });
+  const printed = await page.evaluate(() => window.__printed);
+  expect(printed).toEqual({ table: before, mode: true });
+  await expect(page.locator('#bs-table th[data-bs-column="wifi"]')).toHaveCount(0);
+  await expect(page.locator('#bs-table th[data-bs-column="prevReading"]')).toHaveCount(1);
+  await expect(page.locator('body')).not.toHaveClass(/printing-billsheet/);
+  for (const width of [360, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const targets = await page.locator('.bs-options label, .bs-options summary').evaluateAll(elements =>
+      elements.map(el => ({ height: el.getBoundingClientRect().height, width: el.getBoundingClientRect().width })));
+    expect(targets.every(target => target.height >= 44 && target.width >= 44)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('bill-sheet-' + width + '.png'), fullPage: true });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ media: 'print' });
+  await page.evaluate(() => document.body.classList.add('printing-billsheet'));
+  await expect(page.locator('.bs-options')).toBeHidden();
+  await expect(page.locator('#bs-table thead')).toBeVisible();
+  expect(await page.locator('#bs-table thead').evaluate(el => getComputedStyle(el).position)).toBe('static');
+  expect(await rowFor(page, '103').evaluate(el => getComputedStyle(el).display)).toBe('table-row');
+});

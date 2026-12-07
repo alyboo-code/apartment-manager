@@ -558,3 +558,61 @@ Original bill-sheet request waits for approved integration, then is classified b
 Run npm test, parse PowerShell scripts, run docs consistency and decision verification. Verify unchanged
 executable safeguards and task/status/parser contracts without invoking live runners or deploying.
 Request independent review in a fresh authorized context; fix findings and recheck before held approval.
+
+<!-- TASK-008: explicit human request; Risk: High; Execution: Solo -->
+
+### TASK-008 — Monthly bill sheet vacancy toggle and selectable columns
+
+status: approved
+owner: builder
+source: explicit human bill-sheet request, resumed after TASK-007 integration
+risk: High
+checkpoint: Bill sheet presentation and financial inclusion independently verified
+
+#### Objective and approach
+
+Add Include vacant rooms and selectable report columns, including saved previous/current electricity
+readings. Read-only reporting: never generate charges, recalculate bills, edit records or write preferences
+to cloud storage. Selection affects a collection artifact, so use formal planning and fresh independent
+review with a held merge. This contract is the bounded plan; no separate product/planning approval needed.
+Reuse getOccupancy(period) for physical-room vacancy, rather than treating former tenancy records as
+additional vacant rooms. Always include existing monthly bills on retained room records, including moved-out
+and inactive tenancies. This overlaps TASK-004's filter safeguard; leave its existing contract/status intact.
+
+#### Files
+
+index.html (Bill Sheet controls/styles, renderBillSheet and report-only column definitions),
+tests/bill-sheet.spec.js, docs/FEATURES.md, TASKS.md (TASK-008 only), CHANGELOG.md, TEST_REPORT.md,
+REVIEW.md (independent reviewer), planning/ROADMAP.md (user-requested limitation notes only).
+
+#### Acceptance criteria
+
+1. Include vacant rooms defaults off and can add/remove one clearly marked unbilled row per vacant
+   physical room number for the selected period. Reuse existing occupancy rules. Former tenancies do not
+   create duplicate vacancy rows; rooms billed that month are not vacant. No invented bill amounts.
+2. Existing bills, including moved-out/inactive room bills, remain visible regardless of vacancy toggle.
+   Use saved bill tenant/room snapshots when available. Unbilled rows show No bill generated; vacant rows
+   identify vacancy instead of displaying a former tenant as current. Existing occupied unbilled rows remain.
+3. Room/Tenant stay visible. Columns offers existing optional report fields plus previous/current readings.
+   Current default fields remain selected; readings default off. Changes survive report rerenders and
+   month/tab navigation in this page session, without editing billing data or persistent/cloud settings.
+4. Readings come only from the selected month's saved bill; valid zero remains zero, missing stays absent.
+   Do not derive readings from current meter input, another month's bill or re-run billing arithmetic.
+5. Headers, rows, no-bill cells and totals align for any selection (including all optional fields off).
+   Meter readings have no additive total. Column visibility and unbilled vacancy rows never change financial
+   summary or totals; use existing saved bill/payment values. Print reflects the same rows and columns.
+6. No changes to persistence, schema, auth, bill/payment calculations or live data. Account isolation and
+   mobile/print behavior preserved. Regression tests and focused report assertions pass.
+
+#### Constraints
+
+Vanilla JS, existing style, no new dependencies or infrastructure. Interactive implementation: existing
+runner test-edit guard remains intact. No deployment or main merge for TASK-008 without release approval.
+No unrelated tasks or automation improvements. Keep TASK-004 through TASK-006 statuses untouched.
+
+#### Verification steps
+
+Use only fixture-stubbed data. Test vacant, active-unbilled, moved-out/inactive billed, repeated room-number
+history, different periods, saved/missing/zero readings, all column selections, printed markup and no writes.
+Check unchanged bill/payment objects and financial totals across toggles. Record a worked moved-out bill
+case and merge/integration evidence. Run npm test, applicable QA/docs checks and independent fresh review.
