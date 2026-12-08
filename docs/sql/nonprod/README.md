@@ -64,3 +64,17 @@ docker rm -f am-phase1-rest am-phase1-pg && docker network rm am-phase1-net
 ## Not established here
 Hosted Supabase backup/PITR availability, retention and restore for the real project; real
 GoTrue sign-in and browser/service-worker clients; production timing/locks; stale offline queues.
+
+## Stale-client guard (TASK-015), same disposable stack, rebuilt 2026-12-07
+Fresh container; schema, seed, migration as above. `phase1-stale-client-guard.sql`: refused before
+the migration ("Phase 1 columns are missing"), committed after it, rerun refused ("already exists").
+[phase1-stale-client-guard-test.js](phase1-stale-client-guard-test.js): 20/20
+([output](run-2026-12-07-guard/guard-api.out)). The legacy client sends exactly the 8dec264 header
+`supabase-js-web/2.108.2`; the current client sends the marker (proxy confirmed both reach PostgREST).
+Rejected for legacy: upsert omitting or clearing management, managed-room delete, a replayed old
+queued op, new bill for a managed room, re-save adding legacy rent to a held bill, held-bill delete,
+payment on a held bill, settings write dropping the baseline. Still allowed for legacy: unmanaged
+room/bill/payment writes, settings writes preserving the baseline. First run found one defect (an
+upsert preserving the baseline fired the INSERT branch); fixed and rerun from a reset state.
+Not established: hosted Supabase gateway passing the extended X-Client-Info value through to
+PostgREST (must be checked on staging before relying on it), and real phones.

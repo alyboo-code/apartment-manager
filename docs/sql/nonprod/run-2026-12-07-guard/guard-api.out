@@ -1,0 +1,21 @@
+PASS legacy client edits an unmanaged room
+PASS server saw the legacy header unchanged — supabase-js-web/2.108.2
+PASS current client writes management
+PASS server saw the marker header — supabase-js-web/2.108.2 apt-manager-phase1/1
+PASS legacy upsert omitting management is rejected — Outdated Apartment Manager version: reload the app to update. Nothing was saved.
+PASS legacy upsert clearing management is rejected — Outdated Apartment Manager version: reload the app to update. Nothing was saved.
+PASS legacy delete of a managed room is rejected — Outdated Apartment Manager version: reload the app to update. Nothing was saved.
+PASS replayed old queued op (setHeader legacy) is rejected — Outdated Apartment Manager version: reload the app to update. Nothing was saved.
+PASS managed room unchanged after all stale attempts
+PASS legacy new bill for a managed room is rejected — Outdated Apartment Manager version: reload the app to update. Nothing was saved.
+PASS current client saves the rent-held bill
+PASS legacy re-save adding legacy rent to the held bill is rejected — Outdated Apartment Manager version: reload the app to update. Nothing was saved.
+PASS legacy delete (reset) of the held bill is rejected — Outdated Apartment Manager version: reload the app to update. Nothing was saved.
+PASS legacy payment against the held bill is rejected — Outdated Apartment Manager version: reload the app to update. Nothing was saved.
+PASS held bill unchanged (rent 0, total 1100, rentHeld)
+PASS legacy payment on an unmanaged bill still works
+PASS legacy edit of an unmanaged bill still works
+PASS current client saves the December 2026 baseline
+PASS legacy settings write dropping the baseline is rejected — Outdated Apartment Manager version: reload the app to update. Nothing was saved.
+PASS legacy settings write preserving the baseline still works
+ALL PASSED

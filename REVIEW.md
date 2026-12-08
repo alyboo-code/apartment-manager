@@ -1052,3 +1052,77 @@ Gate: approved, not done. TASK-014 is red-zone under D-032 / Hard Rule 7 (bill a
 generation, the Phase 1 bills.arrangement persistence shape, and the Generate All / Quick Entry
 write triggers), so it is held for human merge; main is not merged. No production migration,
 configuration or deployment is authorized by this approval.
+
+## TASK-015 independent stale-client guard and Room 8 review — 2026-12-07 — APPROVED (held)
+
+Reviewed in a fresh context: git diff bea51f6 plus untracked docs/sql/phase1-stale-client-guard.sql,
+docs/sql/nonprod/phase1-stale-client-guard-test.js, run-2026-12-07-guard/guard-api.out and
+tests/stale-client-and-room8.spec.js; TASK-015 contract, CHANGELOG/TEST_REPORT entries, D-050, the
+readiness packet's stale-client and prospective-month paragraphs; 8dec264 read via git show.
+
+What holds:
+- Client: createClient global X-Client-Info is exactly `supabase-js-web/2.108.2 apt-manager-phase1/1`;
+  supabase-js keys its default under the same header name, so the value is replaced, not duplicated,
+  and no new header name (no new CORS preflight requirement) is introduced. SRI/CDN tag unchanged.
+- Outbox: enqueue() is the only producer and stamps gen 1; writeOutbox is only called by enqueue and
+  flushOutbox, which keeps op objects intact, so a current op cannot lose gen and an old op cannot gain
+  it. Gen-less ops replay with setHeader(LEGACY_CLIENT_INFO). postgrest-js 2.108.2 setHeader copies
+  the builder Headers, so the override does not leak into the shared client (confirmed in the installed
+  package and by the matrix: current writes still pass after a legacy replay). Queue order,
+  classifyWriteError, hardError and badge logic unchanged; user_id filter kept on replayed deletes.
+- Hard Rule 6: a P0001 guard rejection is a structured online error, so both the new client and
+  8dec264 (identical classifyWriteError) queue it with hardError and show red "NOT saved" with the
+  readable message; never reported as saved.
+- Guard SQL: fail-closed precondition (Phase 1 columns) and no-rerun check; SECURITY INVOKER with
+  search_path '' and schema-qualified lookups, so EXISTS reads run under the caller's RLS (owner sees
+  own rows; owner equality is also explicit). Upsert semantics are right: BEFORE INSERT judges the
+  proposed row, then BEFORE UPDATE judges OLD vs merged NEW, so omitting or clearing management is
+  caught on the UPDATE leg; the settings INSERT leg defers to UPDATE when a row exists (fixes the
+  defect found in the first run). OLD/NEW null access is guarded by TG_OP and safe on PG >= 11.
+  Returns OLD for DELETE, NEW otherwise. No policy, grant or data change; rollback is schema-only.
+- Exemption: only sessions with no request.jwt.claims (privileged SQL) skip the guard; every PostgREST
+  request sets claims, so an API request cannot be exempt without the marker. A stale client cannot
+  produce the marker accidentally (8dec264 sends `supabase-js-web/2.108.2`).
+- Current flows not blocked: Restore (replaceCloudWithDb/bulkReplaceCloud) and every persistUpsert/
+  persistDelete use the global header; payments, deletes, settings notes/preferences pass.
+- Room 8 (synthetic values): 1200 -> 1290 = 90 kWh x 22 = 1980; water 0; Wi-Fi 0; rent held (0,
+  "Not configured (held)"); prev balance 0 (carryBlocked); legacy 3,750 rent and 5th never shown in
+  grid, saved row or print. December 2026 baseline confirmedFrom 2026-12 / unreconciled 2026-11;
+  November bills identical after save + recompute; a 2026-11 arrangement start is refused.
+
+Must-fix: none.
+
+Should-fix (non-blocking; recommend resolving before production configuration):
+- index.html flushOutbox / saveManagementDraft / refreshFromCloud: a gen-less op touching a protected
+  row is rejected on every replay forever. Scenario: an un-updated phone edits Room 8 after
+  configuration, the write is rejected and queued; after reload the op is still gen-less, still
+  rejected, the red badge still says "reload the app to update", saveManagementDraft refuses
+  ("Resolve pending sync"), and refreshFromCloud never refreshes while the outbox is non-empty. There
+  is no in-app way to discard it. D-050's "keep the write queued until reloaded" reads as if reload
+  resolves it. Add an owner-visible discard path for guard-rejected legacy ops (or at minimum document
+  the manual recovery and the message) before configuring.
+- index.html syncLocalBackup: the one-time apt_local_db whole-db upload runs bulkReplaceCloud with the
+  current marker, so a very old backup would bypass the guard (user-confirmed prompt; no version in
+  history writes that key, so risk is remote). Consider sending it with the legacy header.
+- docs: note that service_role API requests (scripts, edge functions) without the marker are also
+  gated (probed: P0001); only no-claims SQL sessions are exempt.
+- Hosted gateway passthrough of the extended X-Client-Info value remains unverified (disclosed).
+
+Independent verification:
+- npx playwright test --workers=1 --reporter=line: 100 passed, 0 failed (1.1m); server on
+  127.0.0.1:4173. Mutation: flushOutbox `legacy` forced false -> stale-client spec 1 failed (old op
+  had no legacy header), 2 passed; index.html restored byte-identically (cmp) and diff stat unchanged.
+- Non-production rerun from reset (PostgreSQL 17.12 + PostgREST, supabase-js 2.108.2): 20/20 ALL
+  PASSED. Installed function body md5 equals the repo SQL body. Reviewer probes: legacy delete replay
+  via setHeader rejected; PATCH update and multi-row upsert containing a managed room rejected
+  atomically (unmanaged sibling unchanged); `apt-manager-phase1/0` treated as legacy; current payment
+  insert/delete on a held bill allowed; legacy payment with null billId allowed (unprotected, as
+  designed); service_role without marker rejected. State reset afterwards; probe script removed.
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1: 14/14 hold.
+- git diff --check including untracked files (intent-to-add, then reset): pass.
+
+Gate: approved, not done. TASK-015 is red-zone under D-032: it changes the apt_outbox queue and
+flushOutbox replay (Hard Rules 3/6 surface), the Supabase client used by every read and write, and
+adds database triggers on rooms, bills, payments and settings (schema). Held for human merge; main is
+not merged. No production migration, guard installation, configuration or deployment is authorized
+by this approval.

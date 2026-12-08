@@ -1,5 +1,44 @@
 # TASKS
 
+## Phase 1 stale-client protection and Room 8 verification
+Execution: Solo
+Risk: High
+
+### TASK-015 — Server-side stale-client write guard; Room 8 and December 2026 verification
+
+status: approved
+owner: builder
+source: explicit human follow-up (2026-12-07)
+risk: High
+checkpoint: Old app versions cannot overwrite Phase 1 records; Room 8 rules verified
+
+#### Objective
+Do not rely only on updating phones. Add a client-generation marker and a database guard that
+rejects stale-client writes to managed rooms, arrangement bills, their payments and the Phase 1
+baseline. Verify Room 8 rules and record December 2026 as the confirmed prospective month.
+
+#### Files
+index.html (createClient options, enqueue, flushOutbox only), docs/sql/phase1-stale-client-guard.sql,
+docs/sql/nonprod/phase1-stale-client-guard-test.js and output, tests/stale-client-and-room8.spec.js,
+tests/support/supabase-stub.js (setHeader + options recording, test-only), docs/DATA_MODEL.md,
+docs/DECISIONS.md (D-050), docs/PHASE1_PRODUCTION_READINESS.md, docs/sql/nonprod/README.md,
+TASKS.md (TASK-015), CHANGELOG.md, TEST_REPORT.md.
+
+#### Acceptance criteria
+- Client X-Client-Info = `supabase-js-web/2.108.2 apt-manager-phase1/1` (existing CORS-allowed header).
+- New outbox ops carry gen 1; ops without gen replay with the legacy header via setHeader; queued
+  ops keep their gen; no change to queue order, error classification or status reporting.
+- Guard SQL: fail-closed preconditions, four triggers, API-only gating, P0001 readable message,
+  no policy/grant/data change, schema-only rollback documented. Legacy unmanaged writes unaffected.
+- Non-production: legacy rejected/allowed matrix passes against real PostgREST + PostgreSQL 17.
+- Room 8 (rent-bearing, null rental day, water 0, Wi-Fi 0, rate 22): electricity by meter only,
+  rent held, prev balance 0, no legacy rent or invented date in grid, saved row or print.
+- December 2026 prospective: November untouched by save/recompute; no carry; November start refused.
+
+#### Constraints and verification
+No production migration, configuration, merge or deploy. Full Playwright suite, docs checks,
+fresh independent review; lands approved (red-zone, held human merge).
+
 ## Phase 1 unconfigured rental-date hold
 Execution: Solo
 Risk: High

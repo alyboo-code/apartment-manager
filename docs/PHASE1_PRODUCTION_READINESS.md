@@ -141,7 +141,34 @@ independent review and held human merge. Unknown rental days are stored as null 
 managed rooms create no bill, neither falls back to legacy; free rent/caretaker need no date (D-049).
 **Rollout hold:** the current production client (8dec264) ignores arrangements and prices from the
 room's stored rent. If an old phone re-saves a held-rent bill it silently adds the legacy rent and
-shows the legacy 5th. Update and reload every device before any rental day is left blank. Non-production PostgreSQL/PostgREST execution
+shows the legacy 5th. Update and reload every device before any rental day is left blank.
+
+**Stale-client protection (TASK-015, D-050):** device updates are no longer the only safeguard.
+[phase1-stale-client-guard.sql](sql/phase1-stale-client-guard.sql) adds database triggers that reject
+API writes touching managed rooms, arrangement bills, payments on those bills, or the Phase 1 baseline
+unless the request's X-Client-Info carries `apt-manager-phase1/1`, which only TASK-015+ clients send.
+Old phones get the loud "NOT saved: Outdated Apartment Manager version" warning; unmanaged legacy
+records keep working. Writes queued by an older app replay with the legacy header after upgrading, so
+they are still judged. Non-production evidence: 20/20 ([nonprod/README.md](sql/nonprod/README.md)).
+Required order: migration -> guard -> deploy TASK-015+ client -> verify hosted header passthrough ->
+configuration. A stale client can still overwrite unmanaged rows and its own last-write-wins settings
+fields other than the baseline; that is unchanged legacy behavior.
+
+**Prospective configuration month (owner confirmed 2026-12-07): December 2026.** Baseline
+`confirmedFrom: 2026-12`, `unreconciledPeriods: [2026-11]`. No retrospective recalculation and no
+automatic November carry-forward: December arrangement bills start with previous balance 0
+(carryBlocked) and November bills stay exactly as recorded. Not yet applied to the live account.
+
+**Open before configuration (TASK-015 review should-fix, not yet built):**
+1. A write rejected by the guard stays queued after the phone reloads; it is replayed with the legacy
+   header and rejected again, and that device then refuses arrangement saves and skips focus refresh.
+   There is no in-app discard yet. Recovery today: review the queued item, then clear that device's
+   `apt_outbox` deliberately. A reviewed in-app discard action is recommended.
+2. The one-time `apt_local_db` legacy backup upload (syncLocalBackup) sends the current marker; no
+   known version writes that key, but it should replay with the legacy header.
+3. API calls with the service_role key and no marker are also rejected; maintenance must use SQL
+   sessions or send the marker.
+4. Verify on staging that hosted Supabase passes the extended X-Client-Info value to PostgREST. Non-production PostgreSQL/PostgREST execution
 evidence: [nonprod/README.md](sql/nonprod/README.md). Original blocker text retained for history:
 
 **Configuration blocker (historical):** `validTerms` requires `rentalDay`1..31 even for free rent. A null day

@@ -84,6 +84,8 @@
     update(payload) { this._op = 'update'; this._payload = payload; return this; }
 
     eq(col, val) { this._filters.push({ col, val }); return this; }
+    // postgrest-js PostgrestBuilder.setHeader: per-request header (recorded only when used).
+    setHeader(name, value) { this._headers = { ...(this._headers || {}), [name]: value }; return this; }
     order() { return this; }
     limit() { return this; }
 
@@ -102,6 +104,7 @@
           table,
           payload: this._payload,
           filters: this._filters.slice(),
+          ...(this._headers ? { headers: this._headers } : {}),
         });
       }
 
@@ -168,8 +171,9 @@
 
   // ---- Client --------------------------------------------------------------
   window.supabase = {
-    createClient(url, key) {
+    createClient(url, key, options) {
       __TEST__.createClientArgs = { url, key };
+      __TEST__.createClientOptions = options;
       return {
         auth: {
           async getSession() {

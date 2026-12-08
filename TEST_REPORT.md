@@ -599,3 +599,16 @@ Worked examples superseding the first R08 example (December 2026, 100 -> 150 = 5
 - Mutation check: removing billingHeld() from renderNotices makes "rendered dashboard" fail; restored.
 - R08 December held bill (total 1700) in Bill Sheet: rent "Not configured", reference "Not configured
   (held)", due "Rental due: Not configured", note "Rent totals exclude held rent". Print: no "no rent due".
+
+### TASK-015 — Stale-client guard, Room 8, December 2026 (2026-12-07)
+- npx playwright test --workers=1: 100 passed 0 failed (58.9s); new spec 3/3.
+- Non-production guard matrix (real PostgREST + PostgreSQL 17.12, supabase-js 2.108.2): 20/20 after one
+  fix (settings upsert preserving the baseline was rejected by the INSERT branch); rerun from reset.
+- Room 8 worked example (synthetic rent; rules from owner): readings 1200 -> 1290 = 90 kWh x 22 = 1980;
+  water 0 (included); Wi-Fi 0 (unavailable); rent held (stored 0, shown "Not configured (held)");
+  prev balance 0 (November unreconciled, carryBlocked); total 1980; reading date 2026-12-25; no rental
+  date; legacy room rent never shown or used; print has no 5th date.
+- Private run with Room 8's actual reference values from the owner's private preview (rent reference,
+  rate 22, reading day 25): same assertions passed 1/1; temporary spec deleted, values not committed.
+- December 2026: baseline confirmedFrom 2026-12 / unreconciled 2026-11; November bills identical after
+  save + recomputeBillsFrom; December prev balance 0; a 2026-11 arrangement start is refused.

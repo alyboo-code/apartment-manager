@@ -195,3 +195,21 @@ Terms written without a frozen stay fall back to the room's stay, as phase1Snaps
 
 Verify: index.html contains "function rentHeldTerms"
 Verify: index.html contains "function billingHeld"
+
+## D-050 — Stale clients are stopped by the database, not by device updates alone
+
+**Decision (TASK-015):** Clients identify their generation by extending the X-Client-Info header that
+supabase-js already sends. Database triggers reject API writes touching Phase 1 records (managed rooms,
+arrangement bills, payments on them, the Phase 1 baseline) without generation 1 or later. Outbox ops
+record the generation that queued them; older ops replay with the legacy header.
+
+**Why:** The service worker is network-first, but an app left open, an offline phone or an old queued
+write still runs old code, and the current production client re-prices held-rent bills with legacy
+rent and the 5th. A header the app already sends avoids a new CORS preflight risk.
+
+**Tradeoff:** The marker is a version signal, not authentication; RLS remains the ownership control.
+Old phones get a loud rejection and keep the write queued until reloaded. Hosted gateway passthrough
+of the header value must be verified on staging before configuration.
+
+Verify: index.html contains "apt-manager-phase1/"
+Verify: docs/sql/phase1-stale-client-guard.sql contains "CREATE FUNCTION public.apt_phase1_stale_client_guard"

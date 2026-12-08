@@ -147,7 +147,7 @@ can overwrite the settings row); this feature does not introduce conflict resolu
 
 | Key | Constant | Contents | Owner |
 |---|---|---|---|
-| `apt_outbox` | `OUTBOX_KEY` | JSON array of queued write ops | `loadOutbox()` / `writeOutbox()` |
+| `apt_outbox` | `OUTBOX_KEY` | JSON array of queued write ops; TASK-015 ops carry `gen` (client generation). Ops without `gen` were queued by an older app and replay with the legacy X-Client-Info | `loadOutbox()` / `writeOutbox()` |
 | `apt_sort_prefs` | `SORT_KEY` | Per-table sort preferences | `loadSortPrefs()` / `saveSortPrefs()` |
 | `apt_local_db` | — | **Legacy.** Whole-db backup from the old scheme | `syncLocalBackup()`, delete-on-migrate |
 | `apt_unsynced_at` | — | **Legacy.** Companion timestamp | `syncLocalBackup()`, delete-on-migrate |

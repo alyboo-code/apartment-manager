@@ -302,3 +302,11 @@ held bill is listed. Dashboard test rewritten to assert the December missing-bil
 fails without the billingHeld() exclusion. Bill Sheet test covers rent/reference/due/note on a saved
 held bill; print test asserts no "no rent due". D-049 documents adding held rent via ➕ Charge, paid
 status semantics and totals. Raw .out files whitespace-stripped (noted in console.log).
+
+### TASK-015 — Stale-client guard, Room 8 and December 2026 verification (2026-12-07)
+Branch task-015 from task-014 bea51f6. index.html: createClient global X-Client-Info marker
+(APT_CLIENT_GENERATION 1); enqueue stamps gen; flushOutbox replays gen-less ops with the legacy header.
+New docs/sql/phase1-stale-client-guard.sql (function + four BEFORE triggers, unexecuted in production).
+Test stub records createClient options and per-request setHeader. New tests/stale-client-and-room8.spec.js
+(3). Non-production guard matrix script and output. D-050, DATA_MODEL outbox gen, readiness packet
+stale-client section and confirmed December 2026 prospective month. Git author set locally for this repo.

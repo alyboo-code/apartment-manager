@@ -668,7 +668,15 @@ const SUPABASE_URL = 'https://hvaxkpkplvvsmdyeptci.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh2YXhrcGtwbHZ2c21keWVwdGNpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEyODYyNjcsImV4cCI6MjA5Njg2MjI2N30.jkXC2kpGCKwiDsgkIvb6k_yAETrbEtuozwu2kOWP3yM';
 // ============================================================
 
-const _sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Stale-client protection (TASK-015, docs/sql/phase1-stale-client-guard.sql). The database rejects
+// writes to managed arrangements, arrangement bills, their payments and the Phase 1 baseline unless
+// the request carries this client-generation marker. supabase-js already sends X-Client-Info (it is
+// CORS-allowed), so only its value is extended. Bump APT_CLIENT_GENERATION together with the SQL.
+const SUPABASE_JS_VERSION = '2.108.2';
+const APT_CLIENT_GENERATION = 1;
+const APT_CLIENT_INFO = `supabase-js-web/${SUPABASE_JS_VERSION} apt-manager-phase1/${APT_CLIENT_GENERATION}`;
+const LEGACY_CLIENT_INFO = `supabase-js-web/${SUPABASE_JS_VERSION}`;
+const _sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { global: { headers: { 'X-Client-Info': APT_CLIENT_INFO } } });
 const SORT_KEY = 'apt_sort_prefs';
 
 // ======================== AUTH ========================
@@ -859,7 +867,8 @@ const _conflictCol = t => (t === 'settings' ? 'user_id' : 'id');
 
 function loadOutbox() { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch { return []; } }
 function writeOutbox(q) { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(q)); } catch (e) {} }
-function enqueue(op) { const q = loadOutbox(); q.push(op); writeOutbox(q); updateSyncStatus(); }
+// Ops record the client generation that queued them; see flushOutbox().
+function enqueue(op) { const q = loadOutbox(); q.push({ ...op, gen: APT_CLIENT_GENERATION }); writeOutbox(q); updateSyncStatus(); }
 
 function rowPayload(table, row) {
   const user_id = _session.user.id;
@@ -938,11 +947,15 @@ async function flushOutbox() {
   const remaining = [];
   for (const op of q) {
     try {
+      // An op queued by an older app version keeps that version's identity, so the server's
+      // stale-client guard still judges it; upgrading never launders an old queued write.
+      const legacy = !(op.gen >= 1);
+      const tag = b => legacy ? b.setHeader('X-Client-Info', LEGACY_CLIENT_INFO) : b;
       if (op.type === 'upsert') {
-        const { error } = await _sb.from(op.table).upsert(op.payload, { onConflict: _conflictCol(op.table) });
+        const { error } = await tag(_sb.from(op.table).upsert(op.payload, { onConflict: _conflictCol(op.table) }));
         if (error) throw error;
       } else if (op.type === 'delete') {
-        const { error } = await _sb.from(op.table).delete().eq('id', op.id).eq('user_id', _session.user.id);
+        const { error } = await tag(_sb.from(op.table).delete().eq('id', op.id).eq('user_id', _session.user.id));
         if (error) throw error;
       }
     } catch (e) {
