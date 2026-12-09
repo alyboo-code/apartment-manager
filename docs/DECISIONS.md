@@ -269,3 +269,24 @@ only the current app shows it. Saving starting balances must carry it over (it d
 
 Verify: index.html contains "function rentalDueCorrection"
 Verify: index.html contains "function saveDueCorrection"
+
+## D-054 — Cash handovers reference payments; they never are payments
+
+**Decision (TASK-019):** A weekly caretaker handover is stored in the account's settings.cashHandovers
+as an append-only list. Each entry lists existing payment and expense ids with amount snapshots, who
+received each payment (caretaker or owner directly), an optional rent / electricity split, amounts
+handed over earlier, and the cash and transfer received. Expected = caretaker-received payments −
+included expenses − handed over earlier; difference = received − expected. A payment or expense can be
+in one current handover only. A correction appends a new entry that supersedes the old one.
+
+**Why:** The owner reconciles the caretaker's cash weekly. Creating payments from a handover would
+double revenue and change tenant balances; referencing existing records cannot. Settings already holds
+per-account metadata written through the existing per-row path, so no schema change is needed.
+
+**Tradeoff:** Payments carry no rent/electricity split, so the split is optional per handover line.
+Settings is written as one row: the save re-reads the server copy and keeps handovers saved by another
+device, but an older open tab saving some other setting can still drop a newer handover until reloaded.
+The imported 2026-12-07 report stays as recorded and outside the totals.
+
+Verify: index.html contains "function saveHandover"
+Verify: index.html contains "function handoverAllocated"

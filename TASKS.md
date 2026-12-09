@@ -1,5 +1,47 @@
 # TASKS
 
+## Weekly cash handover
+Execution: Solo
+Risk: High
+
+### TASK-019 — Weekly caretaker cash handover (reference-only, correctable)
+
+status: review
+owner: builder
+source: explicit human request (2026-12-10)
+risk: High
+checkpoint: Handovers reference existing payments/expenses without changing them
+
+#### Objective
+Weekend routine: record a caretaker cash handover for a collection period, reusing existing payment
+and expense records, and show the expected amount, what was received and the difference.
+
+#### Files
+index.html (Payments tab card, handover helpers, openHandoverModal, saveHandover, renderHandovers,
+renderPayments hook), tests/cash-handover.spec.js, docs/DATA_MODEL.md, docs/FEATURES.md,
+docs/DECISIONS.md (D-054), TASKS.md, CHANGELOG.md, TEST_REPORT.md.
+
+#### Acceptance criteria
+- A handover records date, collection period, the included payments (who received each: caretaker or
+  owner directly; optional rent / electricity split), included expenses (caretaker salary shown
+  separately), amounts handed over earlier in the period, cash and electronic transfer received, and an
+  optional note. Payments and expenses in the period are pre-selected; Cash payments default to the
+  caretaker, other modes to the owner.
+- Expected = caretaker-received payments − included expenses − handed over earlier; difference =
+  (cash + transfer) − expected, shown live and stored with amount snapshots.
+- A payment or expense can be in only one current handover (checked again against the server copy at
+  save). A correction saves a new version that replaces the old one; the old version is kept and shown.
+- History lists current handovers with monthly totals; a payment changed or deleted after the
+  handover is flagged. The imported 2026-12-07 report is shown read-only and excluded from totals.
+- No payment, bill, expense or room row is written; tenant balances, revenue and reports unchanged.
+  Only the signed-in account's settings row is written, through the existing settings write path.
+
+#### Constraints and verification
+Stored in settings.cashHandovers (no schema change). No new architecture, no payment creation, no
+unrelated changes. Mobile layout at phone width. Regression tests, full suite, docs checks, fresh
+independent review; lands approved (red-zone: money arithmetic and settings write path), held for
+human merge.
+
 ## November 2026 reconciliation: correct rental due dates on existing bills
 Execution: Solo
 Risk: High

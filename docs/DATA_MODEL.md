@@ -27,6 +27,9 @@ financial stay classification on earlier term versions. No automatic financial r
 
 settings.config.phase1Baseline version1: confirmedFrom YYYY-MM and unreconciledPeriods array; optional
 rentalDueCorrections object, bill id to YYYY-MM-DD or null (Not confirmed), for legacy bills only (D-053).
+settings.config.cashHandovers: append-only array of {id, version 1, createdAt, supersedes, date, from, to,
+payments [{id, by caretaker|owner, kind bill|rent|electricity, amount}], expenses [{id, amount, category}],
+prior, cash, transfer, note} (D-054). settings.config.reportedCashHandovers: imported report, read-only.
 Only explicit confirmation saves it. New arrangements skip previous carry when missing or before
 confirmation, or explicitly unreconciled. No hardcoded account/date rules. Existing legacy bills
 and carryIn remain intact. Baseline uses existing Notes/preferences serial settings lane, merges

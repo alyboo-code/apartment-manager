@@ -679,3 +679,20 @@ mutation: making Not confirmed fall back to the legacy date fails the Not confir
 3 passed); restored.
 worked example (amounts unchanged): fixture bill historic-1 rent 3750 + electricity 1700 + water 300
 = total 5750, balance 5750 before and after correcting its due date to 2026-11-05.
+
+## TASK-019 · 2026-12-10
+suite: Playwright full suite, serial (`npx playwright test --workers=1`)
+result: 124 passed, 0 failed (120 before + 4 new in tests/cash-handover.spec.js)
+worked example (test 1): caretaker cash 4000 (rent) + 1500 (electricity) = 5500; GCash 3000 paid to
+owner directly (outside expected); expenses 2000 salary + 500 repairs = 2500; handed over earlier 1000.
+Expected 5500 − 2500 − 1000 = 2000. Received cash 1500 + transfer 300 = 1800. Difference: Short 200.
+new tests:
+  - worked example via the UI; single settings write for this account; payments, bills, expenses and
+    rooms deep-equal before/after; imported report kept and excluded from monthly totals; reload keeps it.
+  - duplicate allocation: second handover only offers unallocated items; a handover saved by another
+    device (independent server copy) makes the save refuse with no write; reopening reflects it.
+  - correction: new version supersedes, original kept byte-for-byte, released expense becomes available.
+  - invalid amount refused with no write; 390px modal has no horizontal overflow; later payment edit
+    flagged while the stored snapshot stays 4000.
+mutation: disabling the allocation check fails 2 of 4 tests; restored.
+visual: 390px screenshots of the form, summary and history reviewed; page horizontal overflow 0.

@@ -365,3 +365,16 @@ changed:
     docs/FEATURES.md; TASKS.md.
 why: November 2026 bills show the wrong legacy deadline (owner request 2026-12-10).
 deviations: none. Arrangement metadata deliberately not reused (D-053).
+
+## TASK-019 — review (branch: task-019-cash-handover)
+changed:
+  - index.html → Payments tab `#handover-card`; `renderPayments()` calls `renderHandovers()`.
+  - index.html → `validHandover()`, `handoverList()`, `currentHandovers()`, `handoverAllocated()`,
+    `handoverTotals()`, `handoverChanged()`, `renderHandovers()` (history, earlier versions, monthly
+    totals, imported report line), `openHandoverModal()`, `handoverCandidates()`,
+    `renderHandoverLines()`, `hoSet()`, `buildHandoverEntry()`, `renderHandoverSummary()`, `saveHandover()`.
+  - index.html → `.ho-*` styles for phone-width lists and summary.
+  - tests/cash-handover.spec.js (4 tests); docs/DECISIONS.md D-054; docs/DATA_MODEL.md; docs/FEATURES.md; TASKS.md.
+why: weekly caretaker cash reconciliation (owner request 2026-12-10).
+deviations: none. No payment, bill or expense writes; settings only, through queueBillSheetSettingsWrite
+and persistUpsert.
