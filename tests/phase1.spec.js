@@ -92,8 +92,13 @@ test('prospective required month and duplicate physical current records are reje
   await expect(page.locator('#management-save-status')).toContainText('Another current');expect(await app.writeLog()).toEqual([]);
 });
 test('pending outbox prevents stale configuration overwriting newer rows',async({app,page})=>{
-  await boot(app,page);await page.evaluate(()=>{openManagementModal('R17');localStorage.setItem('apt_outbox',JSON.stringify([{type:'upsert',table:'rooms',payload:{id:'foreign',user_id:'user-2'}}]));});
+  // This account's pending op blocks; another account's held op (TASK-017: never synced here) does not.
+  await boot(app,page);await page.evaluate(()=>{openManagementModal('R17');localStorage.setItem('apt_outbox',JSON.stringify([{type:'upsert',table:'rooms',payload:{id:'pending-own',user_id:'user-1'}}]));});
   await fillArrangement(page);await page.locator('#management-save').click();await expect(page.locator('#management-save-status')).toContainText('Resolve pending sync');expect(await app.writeLog()).toEqual([]);
+  await page.evaluate(()=>{localStorage.setItem('apt_outbox',JSON.stringify([{type:'upsert',table:'rooms',payload:{id:'foreign',user_id:'user-2'}}]));});
+  await page.locator('#management-save').click();
+  await expect.poll(async()=>(await app.writeLog()).filter(w=>w.table==='rooms'&&w.payload.id==='R17').length).toBe(1);
+  expect((await app.writeLog()).some(w=>w.payload&&w.payload.id==='foreign')).toBe(false);
 });
 
 test('zero global water and WiFi rates save and reload without fallback',async({app,page})=>{

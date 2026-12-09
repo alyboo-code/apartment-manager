@@ -993,16 +993,23 @@ async function flushOutbox() {
   let remaining = q;
   try {
     for (const op of q) {
-      if (op.outdated) continue;
+      // Outdated ops never replay; another account's ops wait for that account (TASK-017).
+      if (op.outdated || !isOwnOutboxOp(op)) continue;
       try {
         // An op queued by an older app version keeps that version's identity, so the server's
         // stale-client guard still judges it; upgrading never launders an old queued write.
         if (op.type === 'upsert') {
           const { error } = await tagForGen(_sb.from(op.table).upsert(op.payload, { onConflict: _conflictCol(op.table) }), op.gen);
           if (error) throw error;
-        } else if (op.type === 'delete') {
+        } else if (op.type === 'delete' && op.owner) {
           const { error } = await tagForGen(_sb.from(op.table).delete().eq('id', op.id).eq('user_id', _session.user.id), op.gen);
           if (error) throw error;
+        } else if (op.type === 'delete') {
+          // Queued before deletes recorded their owner: done only if it removed a row of THIS
+          // account. A zero-row match may be another account's delete, so it is kept, not dropped.
+          const { data, error } = await tagForGen(_sb.from(op.table).delete().eq('id', op.id).eq('user_id', _session.user.id).select('id'), op.gen);
+          if (error) throw error;
+          if (!data || !data.length) throw { message: 'Not applied: no matching record in this account (it may belong to another account, or was already removed).' };
         }
         done.add(op.opId);
       } catch (e) {
@@ -1087,7 +1094,9 @@ let _allSavedAt = 0, _allSavedTimer = null;
 function updateSyncStatus() {
   const el = document.getElementById('sync-status');
   if (!el) return;
-  const q = loadOutbox();
+  // Counts only the signed-in account's ops; another account's queued ops are mentioned, never counted
+  // as this account's unsaved work (TASK-017).
+  const all = loadOutbox(), q = all.filter(isOwnOutboxOp), foreign = all.length - q.length;
   const hard = q.filter(op => op.hardError), pending = q.length - hard.length;
   el.style.background = ''; el.style.color = ''; el.style.borderColor = '';
   el.style.cursor = ''; el.title = '';
@@ -1101,6 +1110,10 @@ function updateSyncStatus() {
   } else if (q.length) {
     el.textContent = `${plural(q.length)} pending sync — tap to review`;
     el.className = 'sync-badge warn';
+    el.style.display = 'inline-flex';
+  } else if (foreign) {
+    el.textContent = `✓ Your changes are saved · ${plural(foreign)} held for another account`;
+    el.className = 'sync-badge';
     el.style.display = 'inline-flex';
   } else if (Date.now() - _allSavedAt < 5000) {
     el.textContent = '✓ All changes saved';
@@ -1119,6 +1132,7 @@ function updateSyncStatus() {
 // account's own db, so they reveal nothing of another account.
 function outboxOpOwner(op) { return op.type === 'upsert' ? op.payload && op.payload.user_id : op.owner; }
 function isOwnOutboxOp(op) { const o = outboxOpOwner(op); return !o || (!!_session && o === _session.user.id); }
+function ownOutbox() { return loadOutbox().filter(isOwnOutboxOp); }
 const OUTBOX_TABLE_LABEL = { rooms: 'Room', bills: 'Bill', payments: 'Payment', expenses: 'Expense',
   maintenance: 'Maintenance', mortgages: 'Mortgage payment', settings: 'Settings' };
 function outboxRecord(op) {
@@ -1179,7 +1193,7 @@ function renderOutboxReview() {
       ${op.hardError ? `<button class="btn btn-err" onclick="discardOutboxOp(this.closest('[data-op]').dataset.op)">Discard…</button>` : ''}</div></li>`;
   };
   box.innerHTML = `<div class="modal-hdr"><span class="modal-title">Unsaved changes</span><button class="modal-close" aria-label="Close" onclick="closeModal()">✕</button></div>
-    ${!q.length ? '<p class="ob-ok">✓ All changes are saved to the cloud.</p>' : ''}
+    ${!q.length ? `<p class="ob-ok">✓ ${foreign ? 'Your' : 'All'} changes are saved to the cloud.</p>` : ''}
     ${foreign ? `<p class="ob-why">${foreign} queued change${foreign > 1 ? 's belong' : ' belongs'} to another account used on this device. Sign in to that account to review ${foreign > 1 ? 'them' : 'it'}.</p>` : ''}
     ${failed.length ? `<h3 class="ob-sec">NOT saved (${failed.length})</h3><ul class="ob-list">${failed.map(item).join('')}</ul>` : ''}
     ${pending.length ? `<h3 class="ob-sec">Pending sync (${pending.length})</h3><ul class="ob-list">${pending.map(item).join('')}</ul>` : ''}
@@ -1240,28 +1254,58 @@ let _legacyUploading = false;
 // one-time migration of any full-db backup left by an older app version.
 async function syncLocalBackup() {
   const legacy = localStorage.getItem('apt_local_db');
-  if (legacy) {
-    try {
-      const data = JSON.parse(legacy);
-      if (confirm('Unsynced changes from an earlier version were found. Upload them to the cloud now?')) {
-        // This backup was written by a pre-TASK-015 app, so it is uploaded under the LEGACY client
-        // identity (gen 0): the server's stale-client guard judges it exactly as it would judge the
-        // old app. Uploading through this version never makes old data trusted. Refused rows stay
-        // queued (red) for the owner to review, copy or discard; they are never retried blindly.
-        const before = new Set(loadOutbox().map(op => op.opId));
-        const prev = db;
-        db = data; _legacyUploading = true;
-        try { await bulkReplaceCloud({ gen: 0, quiet: true }); } finally { db = prev; _legacyUploading = false; }
-        const refused = loadOutbox().filter(op => !before.has(op.opId) && op.hardError).length;
-        toast(refused ? `⚠ ${refused} older change${refused > 1 ? 's were' : ' was'} NOT saved — tap the red badge to review`
-                      : 'Older offline changes synced to cloud', refused ? 't-err' : '');
-      }
-    } catch (e) { console.error('Legacy backup migration failed:', e); }
-    localStorage.removeItem('apt_local_db');
-    localStorage.removeItem('apt_unsynced_at');
+  // The old full-db backup records no owner. It is never uploaded automatically: the signed-in
+  // person must confirm it belongs to this account (TASK-017). Declining keeps it on the device.
+  if (legacy && _session && _legacyPromptFor !== _session.user.id) {
+    let data = null;
+    try { data = JSON.parse(legacy); } catch (e) { console.error('Legacy backup unreadable:', e); }
+    if (data && typeof data === 'object') { _legacyPromptFor = _session.user.id; openLegacyBackupPrompt(data); }
+    else { localStorage.removeItem('apt_local_db'); localStorage.removeItem('apt_unsynced_at'); }
   }
   const drained = await flushOutbox();
   if (drained && loadOutbox().length === 0) updateSyncStatus();
+}
+let _legacyPromptFor = null;
+function openLegacyBackupPrompt(data) {
+  const n = k => (Array.isArray(data[k]) ? data[k].length : 0);
+  const rooms = (Array.isArray(data.rooms) ? data.rooms : []).map(r => r && r.number).filter(Boolean);
+  const email = (_session.user && _session.user.email) || 'this account';
+  openModal(`<div id="legacy-backup" class="management-form" data-owner="${escAttr(_session.user.id)}">
+    <div class="modal-hdr"><span class="modal-title">Older unsaved data found</span><button class="modal-close" aria-label="Close" onclick="keepLegacyBackup()">✕</button></div>
+    <p>This device has data saved by an older version of the app. It does not record which account it belongs to, so it is not uploaded automatically.</p>
+    <p>It contains ${n('rooms')} room${n('rooms') === 1 ? '' : 's'}${rooms.length ? ' (' + esc(rooms.slice(0, 12).join(', ')) + (rooms.length > 12 ? ', …' : '') + ')' : ''}, ${n('bills')} bill${n('bills') === 1 ? '' : 's'}, ${n('payments')} payment${n('payments') === 1 ? '' : 's'} and ${n('expenses')} expense${n('expenses') === 1 ? '' : 's'}.</p>
+    <p><strong>Signed in as ${esc(email)}.</strong> Upload it only if this data belongs to this account. If it belongs to someone else, choose “Not my data” and sign in to that account on this device.</p>
+    <div class="fcheck"><input type="checkbox" id="legacy-owner-ok" onchange="document.getElementById('legacy-upload').disabled=!this.checked"><label for="legacy-owner-ok">This data belongs to ${esc(email)}</label></div>
+    <div class="modal-ftr"><button class="btn btn-sec" onclick="keepLegacyBackup()">Not my data — keep it on this device</button>
+    <button class="btn btn-p" id="legacy-upload" disabled onclick="uploadLegacyBackup()">Upload to this account</button></div></div>`);
+}
+function keepLegacyBackup() {
+  closeModal();
+  toast('Older data kept on this device. Sign in to the account it belongs to, to upload it.');
+}
+async function uploadLegacyBackup() {
+  const box = document.getElementById('legacy-backup'), ok = document.getElementById('legacy-owner-ok');
+  if (!box || !ok || !ok.checked || !_session || box.dataset.owner !== _session.user.id) return;
+  let data;
+  try { data = JSON.parse(localStorage.getItem('apt_local_db') || 'null'); } catch (e) { data = null; }
+  closeModal();
+  if (!data || typeof data !== 'object') return;
+  // This backup was written by a pre-TASK-015 app, so it is uploaded under the LEGACY client
+  // identity (gen 0): the server's stale-client guard judges it exactly as it would judge the
+  // old app. Uploading through this version never makes old data trusted. Refused rows stay
+  // queued (red) for the owner to review, copy or discard; they are never retried blindly.
+  try {
+    const before = new Set(loadOutbox().map(op => op.opId));
+    const prev = db;
+    db = data; _legacyUploading = true;
+    try { await bulkReplaceCloud({ gen: 0, quiet: true }); } finally { db = prev; _legacyUploading = false; }
+    const refused = loadOutbox().filter(op => !before.has(op.opId) && op.hardError).length;
+    toast(refused ? `⚠ ${refused} older change${refused > 1 ? 's were' : ' was'} NOT saved — tap the red badge to review`
+                  : 'Older offline changes synced to cloud', refused ? 't-err' : '');
+  } catch (e) { console.error('Legacy backup migration failed:', e); }
+  localStorage.removeItem('apt_local_db');
+  localStorage.removeItem('apt_unsynced_at');
+  updateSyncStatus();
 }
 
 // Hard-delete a row from Supabase (alias kept for existing call sites).
@@ -1519,14 +1563,14 @@ async function saveManagementDraft(table, draft) {
   const owner = _session && _session.user.id, status = document.getElementById('management-save-status'), button = document.getElementById('management-save');
   if (!owner || button.disabled) return;
   // Do not bypass earlier queued rows: stale snapshots must drain first, in this account only.
-  const pending = loadOutbox();
+  const pending = ownOutbox();
   if (pending.length) { status.textContent='Not saved. Resolve pending sync (tap the sync badge to review) before retrying this arrangement.'; return; }
   button.disabled=true; status.textContent='Saving…';
   let accepted;
   if (table==='settings') {
     await queueBillSheetSettingsWrite(owner,async()=>{
       while (_flushing && _session && _session.user.id===owner) await new Promise(resolve=>setTimeout(resolve,25));
-      if (!_session || _session.user.id!==owner || !status.isConnected || !document.getElementById('overlay').classList.contains('open') || loadOutbox().length) return;
+      if (!_session || _session.user.id!==owner || !status.isConnected || !document.getElementById('overlay').classList.contains('open') || ownOutbox().length) return;
       // Notes/preferences may have completed while this starting balance waited.
       draft={...db.settings,phase1Baseline:draft.phase1Baseline};
       accepted=await persistUpsert('settings',draft);
@@ -5466,7 +5510,7 @@ async function refreshFromCloud() {
   if (overlay && overlay.classList.contains('open')) return;
   // Ops refused as outdated never replay, so they must not freeze refresh forever; anything that
   // can still save is flushed first so a stale refresh cannot clobber it.
-  if (loadOutbox().some(op => !op.outdated)) { await flushOutbox(); return; }
+  if (ownOutbox().some(op => !op.outdated)) { await flushOutbox(); return; }
   if (Date.now() - _lastRefresh < 8000) return;
   _refreshing = true;
   try {

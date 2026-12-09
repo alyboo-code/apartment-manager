@@ -107,7 +107,8 @@
       this._single = false;
     }
 
-    select(cols) { this._op = 'select'; this._cols = cols; return this; }
+    // After delete()/upsert(), select() asks for the affected rows back (Prefer: return=representation).
+    select(cols) { if (this._op === 'delete' || this._op === 'upsert') { this._returning = true; return this; } this._op = 'select'; this._cols = cols; return this; }
     upsert(payload, opts) { this._op = 'upsert'; this._payload = payload; this._opts = opts; return this; }
     delete() { this._op = 'delete'; return this; }
     insert(payload) { this._op = 'insert'; this._payload = payload; return this; }
@@ -187,11 +188,13 @@
 
       if (this._op === 'delete') {
         const list = __TEST__.rows[table];
+        let removed = [];
         if (Array.isArray(list)) {
           const match = r => this._filters.every(f => r[f.col] === f.val);
+          removed = list.filter(match);
           __TEST__.rows[table] = list.filter(r => !match(r));
         }
-        return Promise.resolve({ error: null });
+        return Promise.resolve(this._returning ? { data: removed.map(r => ({ id: r.id })), error: null } : { error: null });
       }
 
       return Promise.resolve({ data: null, error: null });

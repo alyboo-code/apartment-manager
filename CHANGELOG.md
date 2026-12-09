@@ -336,3 +336,15 @@ interpolated onclick string; open details survive re-render; the legacy upload t
 upload's refusals; refreshFromCloud is skipped while the legacy backup stands in for db
 (_legacyUploading). Tests: cross-account and delete-owner/details tests; legacy test asserts the count.
 Pre-existing foreign-delete replay recorded in the readiness packet, not changed here.
+
+### TASK-017 — Account isolation of queued writes and the legacy backup (2026-12-09)
+Branch task-017 from task-016 baa9215. index.html: flushOutbox skips ops owned by another account and
+replays ownerless older deletes with .select('id'), keeping them (red, "Not applied: no matching record
+in this account") when no row of this account was removed; updateSyncStatus counts only this account's
+ops ("✓ Your changes are saved · N held for another account"), panel line matches; ownOutbox() used by
+refreshFromCloud and saveManagementDraft so another account's held ops do not block this account;
+syncLocalBackup no longer uploads: openLegacyBackupPrompt (summary, signed-in email, confirmation
+checkbox), keepLegacyBackup, uploadLegacyBackup (session must match the prompt's owner). Stub:
+delete().select() returns deleted rows. New tests/account-isolation.spec.js (6); two earlier tests
+updated where this task supersedes their expectation. D-052, ARCHITECTURE, DATA_MODEL, readiness packet
+(freeze and next gates). No schema, SQL, auth or billing change; no production access, merge or deploy.

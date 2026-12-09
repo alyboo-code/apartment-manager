@@ -89,7 +89,9 @@ opens `openOutboxReview()` (TASK-016): one card per op naming the room, bill or 
 `discardOutboxOp()` confirms, removes that one local op (never a server delete), then
 `reloadRecordFromServer()` re-reads the record (user_id + id) and re-applies this device's other
 still-valid queued edits to it. A failed re-read leaves the local copy in place (Hard Rule 4).
-Another account's queued ops (`isOwnOutboxOp()`) are only counted, never shown or re-applied.
+Another account's queued ops (`isOwnOutboxOp()`) are only counted, never shown, re-applied or replayed:
+`flushOutbox()` skips them until their account signs in, and the badge counts only this account's ops
+(TASK-017).
 
 ### Restore — `replaceCloudWithDb()`, `bulkReplaceCloud()`
 
@@ -102,7 +104,8 @@ Reached only from an explicit user-initiated Restore. It is the sanctioned excep
 ### Legacy migration — `syncLocalBackup()`
 
 One-time migration off the old whole-db-in-localStorage scheme. If `apt_local_db` exists, prompts to
-upload it via `bulkReplaceCloud({gen: 0})`, i.e. under the legacy client identity, so the server's
+upload it via `bulkReplaceCloud({gen: 0})` only after the signed-in owner confirms it belongs to
+their account (`openLegacyBackupPrompt()` / `uploadLegacyBackup()`, TASK-017), under the legacy client identity, so the server's
 stale-client guard judges old data as old (TASK-016); refused rows stay queued for review. Then it
 removes `apt_local_db` and `apt_unsynced_at`. Runs before
 the normal outbox flush. `saveWithFallback()` is a legacy alias kept so any un-migrated caller

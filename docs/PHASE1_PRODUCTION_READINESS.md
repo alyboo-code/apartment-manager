@@ -168,9 +168,15 @@ automatic November carry-forward: December arrangement bills start with previous
 2. Addressed on branch task-016: the `apt_local_db` legacy backup upload is sent under the legacy
    client identity, so the guard refuses old data for protected records; refused rows are held for
    review instead of becoming trusted.
-   Known, pre-existing and out of TASK-016 scope: flushOutbox replays a queued delete with the
-   signed-in user's id, so another account's queued delete is silently dropped as a zero-row delete.
-   New deletes now record their owner, which a follow-up can use to hold them for that account.
+   TASK-017 (held, not deployed): queued ops never sync under another account (held until that
+   account signs in; ownerless older deletes are kept unless they remove a row of this account), the
+   badge counts only this account's changes, and the ownerless backup uploads only after the
+   signed-in owner explicitly confirms it belongs to their account.
+
+**Phase 1 development is frozen after TASK-017 (owner decision, 2026-12-09).** Next are the release
+gates, in order, each separately approved: hosted compatibility verification on staging, production
+backup and point-in-time restore verification, then the migration and deployment approval gates.
+Phase 2 and Phase 3 remain deferred.
 3. API calls with the service_role key and no marker are also rejected; maintenance must use SQL
    sessions or send the marker.
 4. Verify on staging that hosted Supabase passes the extended X-Client-Info value to PostgREST. Non-production PostgreSQL/PostgREST execution

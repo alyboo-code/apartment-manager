@@ -30,6 +30,11 @@ const serverRow=async(app,table,id)=>(await app.page.evaluate(([t,i])=>{const r=
   return JSON.parse(JSON.stringify(Array.isArray(r)?r.find(x=>x.id===i)||null:r));},[table,id]));
 const writesTo=async(app,table,id)=>(await app.writeLog()).filter(w=>w.table===table&&
   ((w.payload&&w.payload.id===id)||w.filters.some(f=>f.col==='id'&&f.val===id)));
+// TASK-017: the ownerless legacy backup uploads only after the signed-in owner confirms it.
+async function confirmLegacyUpload(page) {
+  await expect(page.locator('#legacy-backup')).toBeVisible();
+  await page.locator('#legacy-owner-ok').check();await page.locator('#legacy-upload').click();
+}
 const card=(page,text)=>page.locator('#outbox-review .ob-item',{hasText:text});
 
 test('an outdated queued room edit is refused once, shown as NOT saved, and never retried endlessly',async({app,page})=>{
@@ -194,9 +199,9 @@ test('legacy backup upload is judged as the old app: managed data refused and he
     expenses:[{id:'bk-exp',date:'2026-12-02',description:'Backup expense',category:'Repairs',amount:250}],maintenance:[],mortgages:[],
     settings:{...rows.settings.config,phase1Baseline:undefined,electricity:17}};
   const earlier={type:'upsert',table:'rooms',payload:{...rows.rooms.find(r=>r.id==='R07'),user_id:'user-1',management:null},hardError:'Outdated Apartment Manager version',outdated:true,opId:'earlier'};
-  const dialogs=await boot(app,page,{rows,backup,outbox:[earlier]});
+  await boot(app,page,{rows,backup,outbox:[earlier]});
+  await confirmLegacyUpload(page);
   await expect.poll(async()=>page.evaluate(()=>localStorage.getItem('apt_local_db'))).toBeNull();
-  expect(dialogs[0]).toContain('Unsynced changes from an earlier version');
   const backupWrites=(await app.writeLog()).filter(w=>['rooms','bills','payments','expenses','settings'].includes(w.table)&&w.op==='upsert');
   expect(backupWrites.length).toBeGreaterThanOrEqual(5);
   expect(backupWrites.every(w=>w.headers&&w.headers['X-Client-Info']===LEGACY)).toBe(true);   // never the trusted marker
@@ -221,6 +226,7 @@ test('legacy backup for an unmanaged (pre-Phase 1) account still uploads in full
   const rows=seedRows();rows.settings.config={...rows.settings.config};
   const backup={...rows,rooms:rows.rooms.filter(r=>r.user_id==='user-1').map(r=>({...r,tenant:r.tenant+' (backup)'})),settings:rows.settings.config};
   await boot(app,page,{rows,backup});
+  await confirmLegacyUpload(page);
   await expect.poll(async()=>page.evaluate(()=>localStorage.getItem('apt_local_db'))).toBeNull();
   expect(await app.outbox()).toEqual([]);
   expect((await serverRow(app,'rooms','room-1')).tenant).toBe('Ana Cruz (backup)');
@@ -231,7 +237,8 @@ test("another account's queued changes on this device are never shown, copied, d
   const rows=seedRows();
   await boot(app,page,{rows,outbox:[{type:'upsert',table:'rooms',
     payload:{...rows.rooms[0],id:'u2-room',user_id:'user-2',tenant:'Secret Tenant of user-2',management:{version:1,terms:[]}}}]});
-  await expect.poll(async()=>(await app.outbox()).filter(o=>o.outdated).length).toBe(1);
+  await page.evaluate(async()=>{await flushOutbox();});
+  expect((await app.writeLog()).filter(w=>w.table==='rooms')).toEqual([]);          // TASK-017: held, never sent under user-1
   // Settings writes are refused (reads still work): one queued for user-2, one for the signed-in user.
   await page.evaluate(async()=>{window.__TEST__.failures={settings:{kind:'reject',writesOnly:true,message:'permission denied'}};
     const q=loadOutbox();q.push({type:'upsert',table:'settings',opId:'u2-settings',gen:1,hardError:'permission denied',

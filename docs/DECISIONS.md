@@ -233,3 +233,20 @@ judged as the current app.
 
 Verify: index.html contains "function discardOutboxOp"
 Verify: index.html contains "bulkReplaceCloud({ gen: 0, quiet: true })"
+
+## D-052 — Queued writes and the legacy backup belong to one account
+
+**Decision (TASK-017):** A queued op replays only while its own account is signed in; another
+account's ops are held and only counted. Deletes queued before owners were recorded count as done only
+when they removed a row of the signed-in account. The ownerless legacy backup uploads only after the
+signed-in person ticks "This data belongs to <email>"; declining keeps it on the device.
+
+**Why:** The offline queue and the old backup survive sign-out, so on a shared phone they could be
+written into whichever account signs in next, or silently dropped.
+
+**Tradeoff:** A held op waits until its account signs in on that device, and an unmatched ownerless
+delete stays red until discarded. Confirmation relies on the person recognising their own data; the
+legacy identity and server guard still apply after they confirm.
+
+Verify: index.html contains "function uploadLegacyBackup"
+Verify: index.html contains "if (op.outdated || !isOwnOutboxOp(op)) continue;"

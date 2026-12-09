@@ -647,3 +647,19 @@ Worked examples superseding the first R08 example (December 2026, 100 -> 150 = 5
 - Mutation checks (each restored): re-applying foreign ops, listing foreign ops and counting all refusals
   each fail exactly the intended test.
 - Full suite: npx playwright test --workers=1: 110 passed 0 failed (1.4m).
+
+### TASK-017 — Account isolation (2026-12-09)
+- New tests/account-isolation.spec.js 6/6: another account's queued upsert is never sent under user-1,
+  badge "✓ Your changes are saved · 1 change held for another account" and panel "Your changes are
+  saved" agree, refresh not blocked; the same op syncs when user-2 signs in; ownerless deletes: user-1's
+  exp-1 applied, user-2's room-x held with "no matching record in this account" and untouched; owned
+  user-2 delete not replayed; legacy backup: prompt shows "1 room (101)" and "Signed in as
+  landlord@test.dev", Upload disabled until confirmed, nothing written before confirmation, "Not my
+  data" keeps it, asked again after reload, confirmed upload all user-1 with legacy header; a prompt
+  opened for user-1 cannot upload after the session changes to user-2.
+- Updated: failed-save-recovery legacy tests confirm the prompt; its cross-account test asserts the
+  foreign op is never sent; phase1 "pending outbox" test uses this account's pending op and also
+  asserts another account's held op no longer blocks the arrangement save.
+- Mutation checks (each restored): syncing foreign ops (3 fail), dropping zero-row ownerless deletes
+  (1), badge counting all ops (2), auto-upload of the backup (4), no session-owner check on upload (1).
+- Full suite npx playwright test --workers=1: 116 passed 0 failed (1.3m). Docs checks: no drift.

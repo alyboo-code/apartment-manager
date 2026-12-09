@@ -1,5 +1,48 @@
 # TASKS
 
+## Phase 1 release blockers: account isolation of queued writes
+Execution: Solo
+Risk: High
+
+### TASK-017 — Queued writes and the legacy backup never cross accounts; consistent sync wording
+
+status: review
+owner: builder
+source: explicit human request (2026-12-09), TASK-016 re-review should-fix items; final Phase 1 task
+risk: High
+checkpoint: No queued op or legacy backup syncs under an account it does not belong to
+
+#### Objective
+Narrow release blockers only, no sync redesign: (1) the badge and review panel use the same,
+account-scoped wording; (2) queued ops never sync under a different account; (3) the ownerless
+legacy apt_local_db backup uploads only after the signed-in owner explicitly confirms it.
+
+#### Files
+index.html (flushOutbox skip and ownerless-delete match, updateSyncStatus, renderOutboxReview line,
+ownOutbox, refreshFromCloud and saveManagementDraft pending checks, syncLocalBackup,
+openLegacyBackupPrompt, keepLegacyBackup, uploadLegacyBackup), tests/account-isolation.spec.js,
+tests/failed-save-recovery.spec.js and tests/phase1.spec.js (assertions superseded by this task),
+tests/support/supabase-stub.js (delete().select() returns deleted rows; test-only), docs/ARCHITECTURE.md,
+docs/DATA_MODEL.md, docs/DECISIONS.md (D-052), docs/PHASE1_PRODUCTION_READINESS.md, TASKS.md,
+CHANGELOG.md, TEST_REPORT.md.
+
+#### Acceptance criteria
+- Badge counts only the signed-in account's ops; with only another account's ops it reads
+  "✓ Your changes are saved · N held for another account", matching the panel's "Your changes are saved".
+- flushOutbox never replays an op owned by another account (upsert user_id / delete owner); it waits
+  for that account. Ownerless (pre-TASK-016) deletes count as done only when they removed a row of
+  this account; a zero-row match is held and shown, never silently dropped.
+- Another account's held ops do not block this account's refresh or arrangement saves.
+- The legacy backup is never uploaded automatically: a prompt shows its contents summary and the
+  signed-in email, Upload stays disabled until the owner ticks the confirmation, "Not my data" keeps it
+  on the device, and a prompt opened for one account cannot upload under another session.
+- Upload still uses the legacy identity (TASK-016). Existing tests, Hard Rules 3-7 and billing unchanged.
+
+#### Constraints and verification
+No redesign, unrelated refactor or new features. No production migration, configuration, merge or
+deploy. Regression and mutation tests, full suite, docs checks, fresh independent review; lands
+approved (red-zone, held human merge). After this task Phase 1 development is frozen.
+
 ## Phase 1 failed-save recovery
 Execution: Solo
 Risk: High

@@ -187,7 +187,9 @@ first load for ops queued by older versions) used to review or discard one op. `
 generation that queued it (absent = legacy identity). `outdated` marks a refusal by the stale-client
 guard: that op is never retried and stays until the owner discards it (TASK-016). The queue survives
 sign-out, so ops owned by another account (upsert `payload.user_id`, delete `owner`) are never shown,
-copied, discarded or re-applied by the review panel; it only counts them.
+copied, discarded or re-applied by the review panel; it only counts them, and `flushOutbox()` never
+replays them under another account (TASK-017). Ownerless deletes from older versions are done only when
+they remove a row of the signed-in account.
 
 ## Persistence paths
 
@@ -198,7 +200,7 @@ copied, discarded or re-applied by the review panel; it only counts them.
 | Delete one row | mutator → `persistDelete(table, id)` → `.delete().eq('id').eq('user_id')` |
 | Write while offline | → `enqueue()` → `apt_outbox` → `flushOutbox()` on reconnect |
 | Restore from backup | `replaceCloudWithDb()` → delete-not-in-keep-set, then `bulkReplaceCloud()` |
-| Legacy migration | `syncLocalBackup()` → `bulkReplaceCloud({gen: 0})` (legacy identity) → remove `apt_local_db` |
+| Legacy migration | `syncLocalBackup()` → owner confirms in `openLegacyBackupPrompt()` → `uploadLegacyBackup()` → `bulkReplaceCloud({gen: 0})` (legacy identity) → remove `apt_local_db` |
 | Discard one rejected op | `discardOutboxOp()` → local queue only, then `reloadRecordFromServer()` (no server write) |
 
 There is no other sanctioned write path. Adding one is a Hard Rule 3 violation.
