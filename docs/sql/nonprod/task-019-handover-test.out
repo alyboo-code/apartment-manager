@@ -1,0 +1,20 @@
+PASS owner insert
+PASS concurrent duplicate allocation: exactly one accepted — ok | Already in another handover: 1 item(s)
+PASS allocated payment refused — Already in another handover: 1 item(s)
+PASS allocated expense refused
+PASS correction reuses own items
+PASS second correction of same version refused — This handover was already corrected
+PASS item released by correction is allocatable
+PASS racing corrections: exactly one accepted — This handover was already corrected | ok
+PASS update refused — permission denied for table cash_handovers
+PASS delete refused — permission denied for table cash_handovers
+PASS upsert cannot overwrite — permission denied for table cash_handovers
+PASS stored rows unchanged after overwrite attempts — 5 rows
+PASS other account sees none — 0
+PASS other account cannot insert as owner — new row violates row-level security policy for table "cash_handovers"
+PASS same payment id in another account is independent
+PASS cannot correct another account's handover — Handover to correct was not found
+PASS anonymous read denied — permission denied for table cash_handovers
+PASS anonymous insert denied — permission denied for table cash_handovers
+PASS forced overlap: second save waits for the first, then is refused — holder exit 0, waited 2129 ms, Already in another handover: 1 item(s)
+ALL PASSED

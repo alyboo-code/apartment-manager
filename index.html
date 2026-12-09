@@ -4972,7 +4972,7 @@ function renderHandovers() {
   const all = handoverList(), cur = currentHandovers(all).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   const earlier = h => { const out = []; let x = h; while (x && x.supersedes && out.length < 50) { x = all.find(y => y.id === x.supersedes); if (x) out.push(x); } return out; };
   const months = {};
-  cur.forEach(h => { const t = handoverTotals(h), k = h.date.slice(0,7), m = months[k] || (months[k] = { n:0, caretaker:0, owner:0, expenses:0, expected:0, actual:0 });
+  cur.filter(h => !handoverCancelled(h)).forEach(h => { const t = handoverTotals(h), k = h.date.slice(0,7), m = months[k] || (months[k] = { n:0, caretaker:0, owner:0, expenses:0, expected:0, actual:0 });
     m.n++; ['caretaker','owner','expenses','expected','actual'].forEach(f => { m[f] = hoRound(m[f] + t[f]); }); });
   const legacy = db.settings.reportedCashHandovers && typeof db.settings.reportedCashHandovers === 'object' && !Array.isArray(db.settings.reportedCashHandovers)
     ? Object.entries(db.settings.reportedCashHandovers) : [];
@@ -4980,7 +4980,7 @@ function renderHandovers() {
     cur.map(h => { const t = handoverTotals(h), prev = earlier(h);
       return `<tr data-ho="${escAttr(h.id)}"><td>${esc(h.date)}</td><td>${esc(h.from)} – ${esc(h.to)}</td><td>${fmt(t.caretaker)}</td><td>${fmt(t.owner)}</td>
         <td>${fmt(t.expenses)}${t.salary ? `<br><small>incl. salary ${fmt(t.salary)}</small>` : ''}</td><td>${fmt(t.expected)}</td>
-        <td>${fmt(t.actual)}<br><small>cash ${fmt(h.cash)} · transfer ${fmt(h.transfer)}</small></td><td>${hoDiffText(t.discrepancy)}</td>
+        <td>${fmt(t.actual)}<br><small>cash ${fmt(h.cash)} · transfer ${fmt(h.transfer)}</small></td><td>${handoverCancelled(h) ? 'Cancelled' : hoDiffText(t.discrepancy)}</td>
         <td>${esc(h.note)}${handoverChanged(h) ? '<br><small style="color:var(--err)">⚠ A payment or expense changed after this handover</small>' : ''}${prev.length ? `<details><summary><small>Corrected · ${prev.length} earlier version${prev.length > 1 ? 's' : ''}</small></summary>${prev.map(v => { const vt = handoverTotals(v);
             return `<small>Saved ${esc(new Date(v.createdAt).toISOString().slice(0,10))}: expected ${fmt(vt.expected)}, received ${fmt(vt.actual)}, ${hoDiffText(vt.discrepancy)}</small><br>`; }).join('')}</details>` : ''}</td>
         <td><button type="button" class="btn btn-out btn-sm" data-ho="${escAttr(h.id)}" onclick="openHandoverModal(this.dataset.ho)">Correct</button></td></tr>`; }).join('') +
@@ -5070,30 +5070,53 @@ function renderHandoverSummary() {
     row('Expected handover', fmt(t.expected), true) + row('Received (cash + transfer)', fmt(t.actual)) +
     row('Difference', hoDiffText(t.discrepancy), true) + row('Paid to you directly (not in expected)', fmt(t.owner));
 }
+// The same handover (ignoring when it was built): used to confirm a save whose reply was lost.
+function sameHandover(a, b) {
+  const pick = h => h && JSON.stringify(['supersedes','date','from','to','payments','expenses','prior','cash','transfer','note'].map(k => h[k] === undefined ? null : h[k]));
+  return !!a && !!b && pick(a) === pick(b);
+}
+function handoverCancelled(h) { return !!h.supersedes && !h.payments.length && !h.expenses.length && !h.cash && !h.transfer; }
 async function saveHandover() {
   const form = document.getElementById('ho-form'), button = document.getElementById('ho-save'), status = document.getElementById('ho-status');
   const owner = _session && _session.user.id;
   if (!form || !button || button.disabled || !owner || form.dataset.owner !== owner) return;
   const live = () => _session && _session.user.id === owner && document.getElementById('ho-form') === form && document.getElementById('overlay').classList.contains('open');
-  const saved = (h, msg) => { renderHandovers(); if (live()) { closeModal(); toast(msg || (h.supersedes ? 'Handover corrected; earlier version kept' : 'Handover saved')); } };
-  if (!handoversReady()) {   // e.g. the re-read after a lost reply failed: check the server before saving again
-    button.disabled = true; status.textContent = 'Checking the latest handovers…';
-    await loadHandovers(); button.disabled = false;
+  const tickedKeys = () => [...form.querySelectorAll('#ho-pays [data-pay] input[type=checkbox]:checked')].map(i => 'p:' + i.closest('[data-pay]').dataset.pay)
+    .concat([...form.querySelectorAll('#ho-exps [data-exp] input[type=checkbox]:checked')].map(i => 'e:' + i.closest('[data-exp]').dataset.exp)).sort().join();
+  const waitForEdit = () => { const on = () => { button.disabled = false; }; form.addEventListener('input', on, { once: true }); form.addEventListener('change', on, { once: true }); };
+  // This form's id is already stored (a reply was lost). Report saved only if the server holds exactly
+  // what the form shows (Hard Rule 6); otherwise point to Correct and keep Save off.
+  const settleStored = (row, shown) => {
+    const stored = handoverFromRow(row);
+    renderHandovers();
     if (!live()) return;
-    if (!handoversReady()) { status.textContent = 'Not saved: could not check the latest handovers. Check your connection and retry.'; return; }
+    if (sameHandover(stored, shown)) { closeModal(); toast('Handover saved (confirmed after reconnecting)'); return; }
+    button.disabled = true;
+    status.textContent = 'This handover was already saved before your last change. Close this form and use Correct to change it.';
+  };
+  const storedRow = () => handoversReady() ? _hoState.rows.find(r => r && r.id === _hoDraft.id) : null;
+  if (!handoversReady()) {
+    // The history could not be read (e.g. after a lost reply). Check the server; save nothing in this tap
+    // unless the list on screen is unchanged by what other devices saved meanwhile.
+    const shown = buildHandoverEntry(), before = tickedKeys();
+    button.disabled = true; status.textContent = 'Checking the latest handovers…';
+    await loadHandovers();
+    if (!live()) return;
+    if (!handoversReady()) { button.disabled = false; status.textContent = 'Not saved: could not check the latest handovers. Check your connection and retry.'; return; }
+    const row = storedRow();
+    if (row) { settleStored(row, shown); return; }
     renderHandoverLines();
+    if (tickedKeys() !== before) { status.textContent = 'Not saved: another device saved some of these items. The list now shows only open items; review it, then save.'; waitForEdit(); return; }
+    button.disabled = false;
   }
-  if (_hoState.rows.some(r => r && r.id === _hoDraft.id)) { saved(handoverList().find(h => h.id === _hoDraft.id) || {}, 'Handover saved (confirmed after reconnecting)'); return; }
   const entry = buildHandoverEntry();
   if (!entry) { status.textContent = 'Enter valid dates and amounts (0 or more).'; return; }
   if (!entry.payments.length && !entry.expenses.length && !entry.cash && !entry.transfer && !(entry.supersedes && entry.note)) {
     status.textContent = entry.supersedes ? 'Nothing to save: include a payment, enter the amount received, or write in Notes why this handover is cancelled.'
       : 'Nothing to save: include a payment or enter the amount received.'; return; }
   // Save exactly the items ticked on screen, never a different set.
-  const ticked = [...form.querySelectorAll('#ho-pays [data-pay] input[type=checkbox]:checked')].map(i => 'p:' + i.closest('[data-pay]').dataset.pay)
-    .concat([...form.querySelectorAll('#ho-exps [data-exp] input[type=checkbox]:checked')].map(i => 'e:' + i.closest('[data-exp]').dataset.exp));
-  const keys = [...entry.payments.map(l => 'p:' + l.id), ...entry.expenses.map(l => 'e:' + l.id)];
-  if (ticked.sort().join() !== keys.sort().join()) { renderHandoverLines(); status.textContent = 'The list changed. Check the ticked items, then save again.'; return; }
+  if (tickedKeys() !== [...entry.payments.map(l => 'p:' + l.id), ...entry.expenses.map(l => 'e:' + l.id)].sort().join()) {
+    renderHandoverLines(); status.textContent = 'The list changed. Check the ticked items, then save again.'; return; }
   button.disabled = true; status.textContent = 'Saving…';
   // One insert; the database re-checks allocation and corrections atomically (D-055). No offline queue:
   // a handover is saved only when the server accepts it.
@@ -5103,26 +5126,29 @@ async function saveHandover() {
   if (!_session || _session.user.id !== owner) return;
   if (error) {
     await loadHandovers();
-    // The reply was lost but the server has this form's handover (same id): it is saved, once.
-    if (handoversReady() && _hoState.rows.some(r => r && r.id === entry.id)) { saved(entry, 'Handover saved (confirmed after reconnecting)'); return; }
+    const row = storedRow();
+    if (row) { settleStored(row, entry); return; }   // the reply was lost; the server has it
     if (!live()) return;
-    if (/already corrected|not found/i.test(error.message || '')) {
+    if (!handoversReady()) {   // cannot see the latest list: the next tap re-checks before saving
+      status.textContent = `Not saved: ${error.message}. Could not load the latest handovers; check your connection and tap Save to check again.`;
+      button.disabled = false; return;
+    }
+    if (/already corrected|Handover to correct was not found/.test(error.message || '')) {
       status.textContent = `Not saved: ${error.message} on another device. Close this form to see the latest.`; return;   // Save stays off
     }
-    if (/another handover/i.test(error.message || '')) {
+    if (/Already in another handover/.test(error.message || '')) {
       // Another device saved some of these items first. Show the refreshed list; Save turns back on only
       // after the owner touches the form, so a repeated tap cannot save a different handover.
       renderHandoverLines();
       status.textContent = `Not saved: ${error.message}. Another device saved them first; the list now shows only open items. Review it, then save.`;
-      const enable = () => { button.disabled = false; };
-      form.addEventListener('input', enable, { once: true }); form.addEventListener('change', enable, { once: true });
-      return;
+      waitForEdit(); return;
     }
     status.textContent = `Not saved: ${error.message}. Nothing changed; check your connection and retry.`;
     button.disabled = false; return;
   }
   _hoState = { ..._hoState, rows: [..._hoState.rows, { id: entry.id, user_id: owner, supersedes: entry.supersedes, entry, created_at: new Date().toISOString() }] };
-  saved(entry); loadHandovers();
+  renderHandovers(); loadHandovers();
+  if (live()) { closeModal(); toast(entry.supersedes ? (handoverCancelled(entry) ? 'Handover cancelled; earlier version kept' : 'Handover corrected; earlier version kept') : 'Handover saved'); }
 }
 
 // ======================== BILL SHEET ========================

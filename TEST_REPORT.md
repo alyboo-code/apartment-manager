@@ -751,3 +751,17 @@ new and extended tests (tests/cash-handover.spec.js, 16 total):
   - overlapping reads: an older empty reply arriving last does not replace the newer history.
 mutation (each caught, then restored): new id per tap → 1 fails; Save re-enabled at once after a
 refusal → 1 fails; cancel not allowed → 1 fails; no read-sequence guard → 1 fails.
+
+## TASK-019 rework after re-review · 2026-12-10
+suite: Playwright full suite, serial — 139 passed, 0 failed (136 + 3 new)
+new tests (the reviewer's three reproductions, now asserted):
+  - offline save (save and re-read fail), another device saves the same two payments with 5,500 cash →
+    retry tap stops with "another device saved some of these items", list shows only open items, Save
+    off; server holds only the other device's handover.
+  - refusal whose re-read fails → "Could not load the latest handovers"; next tap re-checks and stops the
+    same way; no second handover stored.
+  - lost reply + failed re-read, cash edited 5,500 → 5,000 → "already saved before your last change",
+    form stays open, Save off; server holds one handover with 5,500.
+  - cancel: history shows "Cancelled"; monthly table has no row for it.
+mutation (each caught, then restored): no list-change stop → 2 fail; always confirm a stored id → 1
+fails; cancelled counted in months → 1 fails.

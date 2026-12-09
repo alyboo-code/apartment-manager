@@ -142,7 +142,7 @@ test('a lost server reply never duplicates: the retry is recognised as already s
   await openWeek(page);await page.locator('#ho-cash').fill('5');
   await page.evaluate(()=>{window.__TEST__.dropReply='cash_handovers';window.__TEST__.failNextSelect='cash_handovers';});
   await page.locator('#ho-save').click();
-  await expect(page.locator('#ho-status')).toContainText('check your connection and retry');
+  await expect(page.locator('#ho-status')).toContainText('tap Save to check again');
   expect(await mine(page)).toHaveLength(2);
   await page.locator('#ho-save').click();
   await expect(page.locator('#overlay')).not.toHaveClass(/open/);
@@ -162,7 +162,48 @@ test('a mistaken handover is cancelled by a correction with a reason; the origin
   await page.locator('#ho-note').fill('Entered twice by mistake');await save(page);
   const list=await mine(page);
   expect(list).toHaveLength(2);expect(list[1].entry).toMatchObject({payments:[],expenses:[],cash:0,transfer:0,note:'Entered twice by mistake'});
+  await expect(page.locator('#tbl-handovers tbody tr')).toContainText('Cancelled');
+  await expect(page.locator('#tbl-handover-months tbody tr')).toHaveCount(0);     // not counted as a handover
   await openWeek(page);await expect(page.locator('#ho-pays .ho-line')).toHaveCount(3);   // items released
+});
+
+// After a failed save whose history re-read also failed, the next tap re-checks the server and never
+// saves a list the owner has not seen, nor reports an amount the server does not hold.
+const phoneA=page=>otherDeviceInsert(page,entry('phone-a',['p-cash1','p-cash2'],{cash:5500}));
+test('offline save, then another device saves the same items: the retry tap stops and shows the open list',async({app,page})=>{
+  await boot(app,page);await openWeek(page);await page.locator('#ho-cash').fill('5500');
+  await app.failTables(['cash_handovers'],'network');
+  await page.locator('#ho-save').click();
+  await expect(page.locator('#ho-status')).toContainText('tap Save to check again');
+  await app.clearFailures();await phoneA(page);
+  await page.locator('#ho-save').click();
+  await expect(page.locator('#ho-status')).toContainText('another device saved some of these items');
+  await expect(page.locator('[data-pay="p-cash1"]')).toHaveCount(0);
+  await expect(page.locator('#ho-save')).toBeDisabled();
+  expect((await mine(page)).map(r=>r.id)).toEqual(['phone-a']);
+});
+test('refusal whose re-read fails: no unfiltered list is saved',async({app,page})=>{
+  await boot(app,page);await openWeek(page);await page.locator('#ho-cash').fill('5500');
+  await phoneA(page);
+  await page.evaluate(()=>{window.__TEST__.failNextSelect='cash_handovers';});
+  await page.locator('#ho-save').click();
+  await expect(page.locator('#ho-status')).toContainText('Could not load the latest handovers');
+  await page.locator('#ho-note').fill('x');await page.locator('#ho-save').click();
+  await expect(page.locator('#ho-status')).toContainText('another device saved some of these items');
+  await expect(page.locator('#ho-save')).toBeDisabled();
+  expect((await mine(page)).map(r=>r.id)).toEqual(['phone-a']);
+});
+test('lost reply, then the amount is edited: never reported saved with an amount the server does not hold',async({app,page})=>{
+  await boot(app,page);await openWeek(page);await page.locator('#ho-cash').fill('5500');
+  await page.evaluate(()=>{window.__TEST__.dropReply='cash_handovers';window.__TEST__.failNextSelect='cash_handovers';});
+  await page.locator('#ho-save').click();
+  await expect(page.locator('#ho-status')).toContainText('tap Save to check again');
+  await page.locator('#ho-cash').fill('5000');await page.locator('#ho-save').click();
+  await expect(page.locator('#ho-status')).toContainText('already saved before your last change');
+  await expect(page.locator('#overlay')).toHaveClass(/open/);
+  await expect(page.locator('#ho-save')).toBeDisabled();
+  const rowsNow=await mine(page);expect(rowsNow).toHaveLength(1);expect(rowsNow[0].entry.cash).toBe(5500);
+  await expect(page.locator('#tbl-handovers tbody tr')).toHaveCount(1);
 });
 
 test('overlapping history reads: an older reply never replaces newer history',async({app,page})=>{

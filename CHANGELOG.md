@@ -414,3 +414,13 @@ changed:
   - tests/support/supabase-stub.js → `dropReply`, `failNextSelect` test hooks.
   - tests/cash-handover.spec.js → 3 new tests, two-device test extended (16 total).
   - docs/sql/nonprod/task-019-handover-test.js (real-PostgreSQL test, committed) + README; D-055.
+
+## TASK-019 — rework after re-review of 44aeb2b (branch: task-019-cash-handover)
+changed:
+  - index.html → `saveHandover()` rewritten around one rule: save only what is on screen. When the history
+    is not loaded, the tap re-checks the server and stops if the list changed; a refusal whose re-read
+    fails asks to tap Save to check again; a stored row with this form's id is reported saved only if it
+    equals the form (`sameHandover()`), otherwise the owner is pointed to Correct.
+  - index.html → `handoverCancelled()`: cancelled handovers show "Cancelled" and are left out of monthly totals;
+    refusal messages matched exactly.
+  - tests/cash-handover.spec.js → 3 new tests (19); docs/sql/nonprod/task-019-handover-test.out committed; D-055.

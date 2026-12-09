@@ -298,9 +298,11 @@ another current handover, and refuses correcting a missing or already-corrected 
 partial index allows one correction per handover. The client reads with a user_id filter
 (loadHandovers) and saves with one direct insert, reported as saved only after the server accepts it.
 Each open form has one id, so a retry after a lost reply is recognised as already saved, never stored
-twice. When the server refuses items another device saved first, the form shows only the open items
+twice, and reported saved only if the stored handover equals the form (otherwise: use Correct). When
+the history cannot be re-read, the next tap re-checks the server and saves nothing if the list changed. When the server refuses items another device saved first, the form shows only the open items
 and Save waits until the owner touches the form; the saved items always equal the ticked ones. A
-mistaken handover is cancelled by a correction with no items and the reason in Notes.
+mistaken handover is cancelled by a correction with no items and the reason in Notes; it is labelled
+Cancelled and left out of the monthly totals.
 
 **Why:** The settings row is written whole, last-write-wins, so a stale phone or tab could drop a
 handover saved elsewhere. Financial handover records must never be overwritten or lost. With no UPDATE

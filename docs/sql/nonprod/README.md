@@ -85,4 +85,4 @@ PostgREST (must be checked on staging before relying on it), and real phones.
 Covers concurrent and forced-overlap duplicate allocation (second save waits for the lock, then is
 refused), corrections (reuse own items, one correction only, racing corrections, released items),
 UPDATE/DELETE/upsert denied with rows unchanged, cross-account read/insert/correction refused, and a
-valid anon-role token denied for read and insert.
+valid anon-role token denied for read and insert. Output: [task-019-handover-test.out](task-019-handover-test.out).

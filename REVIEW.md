@@ -1701,3 +1701,89 @@ Independent verification:
 Gate: on approval this is APPROVED → status: approved (held), not done. It adds a schema migration,
 a direct write path and money records (Hard Rules 3, 5, 6, 7 surface), so it is red-zone under D-032.
 No production access, merge or deploy.
+
+## TASK-019 — re-review of rework (44aeb2b)
+
+Reviewer: independent, fresh context. Scope: diff a9a3579..44aeb2b (saveHandover, openHandoverModal,
+buildHandoverEntry, loadHandovers, doLogout, stub hooks, cash-handover tests, nonprod handover test, D-055).
+Verdict: **REWORK** → status: codex.
+
+What the rework fixes (verified): one id per open form, so a retry after a lost reply hits the same id and
+is confirmed by the re-read instead of stored twice; after an allocation refusal with a successful re-read
+the lines are re-rendered and Save stays off until the form is touched; "already corrected / not found"
+keeps Save off; the ticked-on-screen vs entry check refuses a save when a background re-read changed the
+candidate list; loadHandovers has a sequence guard; a correction with no items and a note cancels a
+handover; doLogout clears _hoState after signOut (sign-out behaviour otherwise unchanged; a late read is
+discarded by the owner/sequence checks); D-055 states READ COMMITTED and release order; the real-PostgreSQL
+test is committed (19/19 output read; real anon token, forced overlap with pg_sleep, waited ~2.1 s then refused).
+
+Must-fix:
+1. The duplicate-cash handover from the previous must-fix is still reachable through the new
+   "history not loaded" path in saveHandover(). That path re-reads, calls renderHandoverLines() and then
+   saves in the same tap. The ticked-vs-entry check is computed after that re-render, so it always agrees,
+   and the owner never sees the list that is saved. Reproduced (probe spec outside the repo, synthetic data):
+   a. Offline save: the insert fails with a network error and the re-read fails ("check your connection
+      and retry"). Device A then saves the same two cash payments with the same cash. This device
+      reconnects and taps Save. The re-read drops both payments, nothing is ticked, the cash is still
+      entered, and a handover with payments [] and the same cash is stored. The form closes with
+      "Handover saved", and the monthly Received is doubled.
+   b. The refusal "Already in another handover" arrives, then its re-read fails. renderHandoverLines()
+      runs on an empty history (handoverList() returns [] while the status is error). It shows every item,
+      including the taken ones, still ticked, under the message "the list now shows only open items".
+      Typing a note enables Save, and the tap stores the same empty, same-cash duplicate as in a.
+   The table is insert-only, so the extra row can only be cancelled by a correction, and only if the owner
+   notices it. Fix direction: in the not-loaded path, compare the ticked set before and after the
+   re-render (or always stop after re-rendering, with "The list changed…"), so that only a tap on an
+   unchanged, freshly checked list saves. After a refusal whose re-read failed, do not re-render from an
+   empty history: keep Save off with a retry message. Add tests for a and b.
+2. "Confirmed after reconnecting" can report a different amount as saved. The reply is lost and the
+   re-read fails, so the owner sees "Not saved … retry", changes the cash (for example 5500 → 5000) and
+   taps Save. The re-check finds this form's id and closes the form with "Handover saved (confirmed after
+   reconnecting)", but the stored row holds 5500 (reproduced). Hard Rule 6: what is reported as saved must
+   be what the server holds. Compare the stored entry with the form (items, prior, cash, transfer, dates,
+   note). If they differ, keep the form open with "An earlier version was saved; correct it from history",
+   or open the correction directly. Add a test.
+
+Should-fix:
+- A cancelled handover (correction with no items and 0 received) still counts in the monthly "Handovers"
+  number and shows as a row of zeros. Label it "Cancelled" (note shown) and leave it out of the count.
+- The "not found" pattern in the client also matches any future error text containing "not found", and
+  then Save stays off. Closing the form recovers, so this is low risk. Matching the exact trigger messages
+  (or the P0001 code plus the text) is tighter.
+- docs/sql/nonprod/README.md records 19/19, but the raw output is not committed beside the script (it
+  exists only in a temporary folder). Commit it, without secrets.
+- The full-database re-read after every refusal and save is fine at current volumes. Note it if
+  handover counts grow.
+
+Not issues (checked): the ticked-vs-entry check does not misfire for out-of-period items of the handover
+being corrected (they are both rendered and in the candidates via _hoDraft.own), for released items, or
+when the period is invalid (the entry is null first). An id collision across forms needs a uid() collision
+(crypto.randomUUID in secure contexts), and an in-flight save from a closed form confirms by its own
+captured entry id, never the new form's. Save cannot stay disabled in a recoverable state except after
+"already corrected / not found", where closing and reopening is the intended recovery. Hard Rule 4: a
+failed read still shows the error with Retry, never an empty history (but see must-fix 1b for the form).
+Hard Rule 5: the read filter and the insert user_id are unchanged.
+
+Owner conditions:
+1. No stale device can overwrite or lose a handover, server-enforced, no manual reloads — overwrite/loss
+   MET (insert-only, real-PostgreSQL denial checks). The "no manual reload / no wrong record" part is NOT
+   MET while must-fix 1 stands: a reconnecting device can still store a duplicate cash handover.
+2. Concurrent saves, corrections, duplicate allocation, settings changes across two devices — server side
+   MET (forced-overlap and racing-correction checks on real PostgreSQL). Client side NOT MET (must-fix 1a/1b
+   when a refusal coincides with a failed re-read or an offline first attempt).
+3. Two accounts sharing history — MET as documented: per account, not shared (D-055). Isolation verified
+   (RLS, user_id filter, cross-account read, insert and correction refused on real PostgreSQL).
+4. Phone layout — MET: unchanged by this rework, and the 320–430px tests pass.
+5. Historical amounts preserved after payment/expense edits — MET for stored snapshots. Must-fix 2 is the
+   one way the reported amount can differ from the stored one.
+
+Independent verification:
+- npx playwright test --workers=1: 136 passed, 0 failed (1.4m).
+- Probe spec outside the repo (3 scenarios: offline then the other device saves; refusal plus failed
+  re-read; lost reply plus edited cash): all three reproduce the must-fixes above.
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1: 25/25 hold.
+- docs/sql/nonprod/task-019-handover-test.js read, and its 19/19 output read.
+
+Gate: on approval this is APPROVED → status: approved (held), not done. It is red-zone under D-032
+(schema migration, direct write path, money records; Hard Rules 3, 5, 6, 7 surface). No production
+access, merge or deploy.
