@@ -182,6 +182,8 @@ Known, accepted for release (TASK-017 review should-fix, not built under the fre
 - The backup prompt repeats on each page load until uploaded; same-user re-sign-in without reload
   does not re-prompt.
 
+**Release procedure (2026-12-09, Free plan, no staging):** see [PHASE1_RELEASE_RUNBOOK.md](PHASE1_RELEASE_RUNBOOK.md); it supersedes the execution order and staging steps here.
+
 **Phase 1 development is frozen after TASK-017 (owner decision, 2026-12-09).** Next are the release
 gates, in order, each separately approved: hosted compatibility verification on staging, production
 backup and point-in-time restore verification, then the migration and deployment approval gates.
