@@ -402,3 +402,15 @@ changed:
   - tests/cash-handover.spec.js rewritten (13 tests); docs D-054, D-055, DATA_MODEL, FEATURES, TASKS.
 why: owner's deployment conditions — stale devices must never overwrite or lose handover records.
 deviations: D-055 documents the handover insert as an exception to the persistUpsert-only write path.
+
+## TASK-019 — rework after review of a9a3579 (branch: task-019-cash-handover)
+changed:
+  - index.html → `openHandoverModal()` gives each form one id; `buildHandoverEntry()` uses it.
+  - index.html → `saveHandover()`: saved items must equal the ticked ones; after an allocation refusal the
+    list is re-rendered and Save waits for a form change; "already corrected" keeps Save off; a refused or
+    lost reply re-reads and confirms a save with this form's id instead of duplicating; Save re-checks the
+    server when the history is not loaded; a correction may cancel a handover (no items, reason in Notes).
+  - index.html → `loadHandovers()` ignores replies older than the newest read; `doLogout()` clears `_hoState`.
+  - tests/support/supabase-stub.js → `dropReply`, `failNextSelect` test hooks.
+  - tests/cash-handover.spec.js → 3 new tests, two-device test extended (16 total).
+  - docs/sql/nonprod/task-019-handover-test.js (real-PostgreSQL test, committed) + README; D-055.

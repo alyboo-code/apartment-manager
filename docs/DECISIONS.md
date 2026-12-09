@@ -297,6 +297,10 @@ account's saves with a transaction advisory lock, refuses an insert whose paymen
 another current handover, and refuses correcting a missing or already-corrected handover; a unique
 partial index allows one correction per handover. The client reads with a user_id filter
 (loadHandovers) and saves with one direct insert, reported as saved only after the server accepts it.
+Each open form has one id, so a retry after a lost reply is recognised as already saved, never stored
+twice. When the server refuses items another device saved first, the form shows only the open items
+and Save waits until the owner touches the form; the saved items always equal the ticked ones. A
+mistaken handover is cancelled by a correction with no items and the reason in Notes.
 
 **Why:** The settings row is written whole, last-write-wins, so a stale phone or tab could drop a
 handover saved elsewhere. Financial handover records must never be overwritten or lost. With no UPDATE
@@ -306,6 +310,9 @@ touch them, and two devices cannot allocate the same payment: the server decides
 **Tradeoff:** A documented exception to the single persistUpsert write path (Hard Rule 3): append-only
 inserts with no outbox, so a handover cannot be saved offline; the form stays open with "Not saved" and
 nothing changes. A failed read shows an error with Retry and blocks new handovers (Hard Rule 4).
+The trigger relies on PostgreSQL's default READ COMMITTED isolation (each statement sees rows
+committed while it waited for the lock), which Supabase and PostgREST use. Release order: apply the SQL
+before the app; an app without the table shows "Could not load handovers" and blocks new ones.
 Handovers are per account like every table; two accounts do not share a property's history. Rows are
 not part of the JSON backup or Restore. Rollback is DROP TABLE plus DROP FUNCTION, only before any real
 handover exists; afterwards it needs a data export first.

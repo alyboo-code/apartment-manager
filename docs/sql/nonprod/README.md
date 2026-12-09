@@ -78,3 +78,11 @@ room/bill/payment writes, settings writes preserving the baseline. First run fou
 upsert preserving the baseline fired the INSERT branch); fixed and rerun from a reset state.
 Not established: hosted Supabase gateway passing the extended X-Client-Info value through to
 PostgREST (must be checked on staging before relying on it), and real phones.
+
+## TASK-019 cash handovers (2026-12-10)
+[task-019-handover-test.js](task-019-handover-test.js) on the same disposable stack after
+`phase1-migration.sql` and `docs/sql/task-019-cash-handovers.sql`, synthetic owners only: 19/19 passed.
+Covers concurrent and forced-overlap duplicate allocation (second save waits for the lock, then is
+refused), corrections (reuse own items, one correction only, racing corrections, released items),
+UPDATE/DELETE/upsert denied with rows unchanged, cross-account read/insert/correction refused, and a
+valid anon-role token denied for read and insert.

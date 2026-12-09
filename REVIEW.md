@@ -1610,3 +1610,94 @@ Independent verification:
 Gate: APPROVED → status: approved (held), not done. The task writes the settings row and adds money
 arithmetic (Hard Rules 3, 6, 7 surface), so it is red-zone under D-032; main is merged only by the human.
 No production access, merge or deploy.
+
+## TASK-019 — review of deployment conditions (a9a3579)
+
+Reviewer: independent, fresh context. Scope: diff 6d22fae..a9a3579 (cash_handovers table, D-055).
+Verdict: **REWORK** → status: codex.
+
+Must-fix:
+1. Re-tapping Save after a server refusal saves a different, duplicate handover. saveHandover()
+   re-enables #ho-save after a refusal and reloads _hoState, but does not re-render the lines. On the
+   next tap buildHandoverEntry() rebuilds from handoverCandidates(), which now drops every item the other
+   device allocated, while the checkboxes on screen stay ticked and the summary is stale. If cash or
+   transfer was entered, the "Nothing to save" guard passes and a second handover with no payments and
+   the same cash is inserted. Reproduced (probe spec, synthetic data): device A saves p-cash1 + p-cash2
+   with cash 5500; this device had the same week open with cash 5500 → first tap refused ("Another device
+   saved first"), 2 boxes still ticked, Save enabled → second tap stores a row with payments [] and cash
+   5500. History then shows two handovers (one "Over 5,500") and the monthly Received is doubled. The
+   same happens after a lost response to a committed insert ("check your connection and retry", then
+   retry): the retry gets a new uid(), so it is not idempotent. Insert-only means the bad row can never
+   be removed, and it cannot be zeroed by a correction either (the "Nothing to save" guard refuses a
+   correction with no items and 0 received). This breaks owner condition 2 (two-device saves) and the
+   "no reliance on manual reloads" part of condition 1 (the message asks the user to close and reopen).
+   Fix direction (builder decides): keep the entry id fixed per open form, so a retry of a committed
+   insert hits the primary key and is shown as saved after the reload; after an allocation or
+   correction refusal, re-render the lines from the fresh state (or keep Save disabled), and never save
+   an entry whose item set differs from what the user ticked. Add a test for both paths.
+
+Should-fix:
+- loadHandovers() has no request sequence: two overlapping loads for the same account (saveHandover's
+  un-awaited refresh plus another trigger) can resolve out of order and leave an older list in place. The
+  server still refuses duplicate allocation, so this is display-only; add a generation counter.
+- A mistaken handover cannot be neutralised: allow a correction to zero (no items, 0 received) with a
+  note, or document how to void one.
+- Evidence durability and accuracy: tests/cash-handover.spec.js and supabase-stub.js say the real SQL
+  is tested in docs/sql/nonprod, but no handover test is there; it exists only in a temporary scratchpad.
+  Commit the script (no secrets) and its output under docs/sql/nonprod. The "anonymous access denied"
+  check passed on a JWT parse error from the placeholder anon key, not on the grants, so it does not
+  prove the anon REVOKE; the concurrent-insert check is one Promise.all run with no forced overlap (for
+  example pg_sleep after the lock, or a loop), so it shows the outcome but not that the lock path ran.
+- SQL nits: the trigger's correctness relies on READ COMMITTED (new snapshot per plpgsql statement
+  after the lock). That holds for PostgREST/Supabase defaults; note the assumption in D-055. No size cap
+  on entry jsonb and duplicate ids inside one entry are not refused (own account only). REVOKE on the
+  function from PUBLIC does not remove Supabase's default EXECUTE grants to anon/authenticated
+  (harmless for a trigger function). _hoState is not cleared on logout (never displayed: every read is
+  keyed by owner).
+- Deployment order: apply the SQL before merging; until then the deployed client shows "Could not load
+  handovers" and blocks new ones (safe, but state it in the release steps).
+
+SQL review (docs/sql/task-019-cash-handovers.sql): sound apart from the nits above. RLS owner-only on
+SELECT and INSERT; REVOKE ALL then GRANT SELECT, INSERT to authenticated only, so no UPDATE/DELETE/upsert
+for API roles. Advisory transaction lock per account, then the checks: under READ COMMITTED each
+statement in the volatile plpgsql function takes a fresh snapshot, so a second transaction waiting on
+the lock sees the first's committed row once the lock is released at commit. The unique partial index
+on supersedes independently stops double corrections. SECURITY INVOKER is sufficient: the trigger
+only needs the invoker's own rows, which RLS makes visible; a forged user_id fails the RLS WITH CHECK
+after the trigger (at worst it briefly takes another account's advisory lock). The supersedes check
+requires the same user_id, so another account's row cannot be corrected even though the FK itself
+bypasses RLS. Forged entry ids affect only the forger's own allocation check (reference-only). search_path
+pinned, rerun refused, rollback noted.
+
+Client review: reads filter .eq('user_id', owner) and the insert stamps user_id (Hard Rule 5). A failed
+read shows an error with Retry and blocks new handovers, never an empty history (Hard Rule 4). "Saved"
+only after the insert returns no error; no outbox (Hard Rule 6). Responses after logout or account switch
+are discarded and handoverList() is gated on the session owner. Restore, bulkReplaceCloud and the outbox
+never touch cash_handovers. No settings, payment, bill or expense write from the handover path. Rendered
+entry fields are escaped (esc/escAttr) or validated numbers/dates. Double-submit: the button is disabled
+while saving. Hard Rule 3 exception (direct insert) is recorded in D-055.
+
+Owner conditions:
+1. No stale phone/tab can overwrite or lose a handover — MET for overwrite/loss (insert-only, no UPDATE or
+   DELETE grant, outside db/settings/Restore; stale-settings test and real-PostgreSQL denial checks). The
+   "no manual reload" part is NOT MET while must-fix 1 stands.
+2. Concurrent saves, corrections, duplicate allocations, settings changes across two devices — NOT MET:
+   server-side refusals are correct (real-PostgreSQL race checks, stub tests), but the refusal path lets
+   the next tap store a duplicate handover (must-fix 1).
+3. Two accounts sharing one property's history — truthfully documented, not built: D-055 states handovers
+   are per account and two accounts do not share a history. Isolation holds (RLS, user_id filter, foreign
+   row with the same payment id neither shown nor blocking; real-PostgreSQL other-account checks). MET.
+4. Phone layout — MET: cards with labels and no sideways scroll at 320–430px (6 tests); reviewer
+   screenshot at 360px after a save and a correction: cards, page overflow 0.
+5. Historical amounts preserved after edits — MET: totals use stored snapshots; edit/delete test keeps
+   cells and stored amounts unchanged and flags the change.
+
+Independent verification:
+- npx playwright test --workers=1: 133 passed, 0 failed (1.4m).
+- Probe spec outside the repo (re-tap after refusal; 360px screenshot): reproduced must-fix 1.
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1: 25/25 hold.
+- Real-PostgreSQL test script and output read (17/17 PASS); limits noted under should-fix.
+
+Gate: on approval this is APPROVED → status: approved (held), not done. It adds a schema migration,
+a direct write path and money records (Hard Rules 3, 5, 6, 7 surface), so it is red-zone under D-032.
+No production access, merge or deploy.

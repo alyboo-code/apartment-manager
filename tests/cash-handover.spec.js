@@ -109,9 +109,15 @@ test('two devices: duplicate allocation and racing corrections are refused by th
   const n=(await app.writeLog()).length;
   await page.locator('#ho-cash').fill('10');await page.locator('#ho-save').click();
   await expect(page.locator('#ho-status')).toContainText('Already in another handover: 1 item(s)');
-  await expect(page.locator('#ho-status')).toContainText('Another device saved first');
+  await expect(page.locator('#ho-status')).toContainText('Another device saved them first');
   expect((await app.writeLog()).slice(n).filter(w=>w.op!=='insert'||w.table!=='cash_handovers')).toEqual([]);
   expect((await mine(page)).map(r=>r.id).sort()).toEqual([first.id,'phone-a'].sort());
+  // The form now shows only open items, and a repeated tap cannot save a different handover.
+  await expect(page.locator('[data-pay="p-gcash"]')).toHaveCount(0);
+  await expect(page.locator('#ho-save')).toBeDisabled();
+  await page.locator('#ho-save').click({force:true});
+  expect(await mine(page)).toHaveLength(2);
+  await page.locator('#ho-note').fill('recount');await expect(page.locator('#ho-save')).toBeEnabled();
   await page.evaluate(()=>closeModal());
   await expect(page.locator('#tbl-handovers tbody tr')).toHaveCount(2);      // refreshed: phone A's handover shown
   // Racing corrections of the same handover: phone A corrects first, this device's correction is refused.
@@ -119,9 +125,56 @@ test('two devices: duplicate allocation and racing corrections are refused by th
   await otherDeviceInsert(page,entry('phone-a-fix',['p-cash1'],{sup:first.id,cash:1}));
   await page.locator('#ho-cash').fill('3100');await page.locator('#ho-save').click();
   await expect(page.locator('#ho-status')).toContainText('already corrected');
+  await expect(page.locator('#ho-save')).toBeDisabled();
   const all=await mine(page);
   expect(all.find(r=>r.id===first.id)).toEqual(first);                       // corrected version kept byte-for-byte
   expect(all.filter(r=>r.supersedes===first.id).map(r=>r.id)).toEqual(['phone-a-fix']);
+});
+
+test('a lost server reply never duplicates: the retry is recognised as already saved',async({app,page})=>{
+  await boot(app,page);
+  await openWeek(page);await page.locator('#ho-cash').fill('1800');
+  await page.evaluate(()=>{window.__TEST__.dropReply='cash_handovers';});
+  await page.locator('#ho-save').click();
+  await expect(page.locator('#overlay')).not.toHaveClass(/open/);          // confirmed by the re-read
+  expect(await mine(page)).toHaveLength(1);
+  // Reply lost and the re-read also fails: the retry uses the same id and is recognised, not duplicated.
+  await openWeek(page);await page.locator('#ho-cash').fill('5');
+  await page.evaluate(()=>{window.__TEST__.dropReply='cash_handovers';window.__TEST__.failNextSelect='cash_handovers';});
+  await page.locator('#ho-save').click();
+  await expect(page.locator('#ho-status')).toContainText('check your connection and retry');
+  expect(await mine(page)).toHaveLength(2);
+  await page.locator('#ho-save').click();
+  await expect(page.locator('#overlay')).not.toHaveClass(/open/);
+  expect(await mine(page)).toHaveLength(2);
+  await expect(page.locator('#tbl-handovers tbody tr')).toHaveCount(2);
+});
+
+test('a mistaken handover is cancelled by a correction with a reason; the original stays stored',async({app,page})=>{
+  await boot(app,page);
+  await openWeek(page);await page.locator('#ho-cash').fill('1800');await save(page);
+  await page.locator('#tbl-handovers button',{hasText:'Correct'}).click();
+  for (const id of ['p-cash1','p-cash2','p-gcash']) await page.locator(`[data-pay="${id}"] input[type=checkbox]`).uncheck();
+  for (const id of ['e-sal','e-rep']) await page.locator(`[data-exp="${id}"] input[type=checkbox]`).uncheck();
+  await page.locator('#ho-cash').fill('0');
+  await page.locator('#ho-save').click();
+  await expect(page.locator('#ho-status')).toContainText('why this handover is cancelled');
+  await page.locator('#ho-note').fill('Entered twice by mistake');await save(page);
+  const list=await mine(page);
+  expect(list).toHaveLength(2);expect(list[1].entry).toMatchObject({payments:[],expenses:[],cash:0,transfer:0,note:'Entered twice by mistake'});
+  await openWeek(page);await expect(page.locator('#ho-pays .ho-line')).toHaveCount(3);   // items released
+});
+
+test('overlapping history reads: an older reply never replaces newer history',async({app,page})=>{
+  await boot(app,page);
+  await otherDeviceInsert(page,entry('phone-a',['p-gcash']));
+  await page.evaluate(async()=>{
+    const orig=_sb.from.bind(_sb);let n=0;
+    _sb.from=t=>{const q=orig(t);if(t!=='cash_handovers')return q;const k=++n,run=q._run.bind(q);
+      q._run=()=>k===1?new Promise(r=>setTimeout(()=>r({data:[],error:null}),300)):run();return q;};
+    try{await Promise.all([loadHandovers(),loadHandovers()]);}finally{_sb.from=orig;}
+  });
+  await expect(page.locator('#tbl-handovers tbody tr')).toHaveCount(1);
 });
 
 test('correction appends a version, keeps the original, releases only removed items',async({app,page})=>{

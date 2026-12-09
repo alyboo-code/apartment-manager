@@ -736,3 +736,18 @@ new tests:
   - phone widths 320, 360, 375, 390, 412, 430: page and history overflow 0, rows are cards, labels set.
 mutation (each caught, then restored): no decorateTables → 6 fail; stub without allocation check → 1
 fails; totals from live payments instead of snapshots → 1 fails; settings write on handover save → 3 fail.
+
+## TASK-019 rework after review · 2026-12-10
+suite: Playwright full suite, serial — 136 passed, 0 failed (133 + 3 new)
+database: docs/sql/nonprod/task-019-handover-test.js — 19/19 passed (adds real anon-token read/insert
+denial and a forced overlap: second save waited 2,129 ms for the first device's lock, then refused).
+new and extended tests (tests/cash-handover.spec.js, 16 total):
+  - two devices: after "Already in another handover" the claimed payment disappears from the form, Save
+    is disabled and a forced tap stores nothing; editing the form re-enables it; "already corrected"
+    keeps Save off.
+  - lost reply: stored row + network error → re-read confirms, one row; lost reply + failed re-read →
+    "check your connection", retry re-checks and confirms the same id, still one row per handover.
+  - cancel: a correction with no items and 0 received needs a reason, then saves; items released.
+  - overlapping reads: an older empty reply arriving last does not replace the newer history.
+mutation (each caught, then restored): new id per tap → 1 fails; Save re-enabled at once after a
+refusal → 1 fails; cancel not allowed → 1 fails; no read-sequence guard → 1 fails.

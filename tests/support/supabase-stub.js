@@ -97,8 +97,8 @@
       details: null, hint: 'Phase 1 arrangements can only be changed from the current app version.', code: 'P0001' } : null;
   }
 
-  // Model of docs/sql/task-019-cash-handovers.sql (the real SQL is tested against PostgreSQL in
-  // docs/sql/nonprod): owner-only, insert-only; no item in two current handovers; one correction each.
+  // Model of docs/sql/task-019-cash-handovers.sql (the real SQL is tested against PostgreSQL by
+  // docs/sql/nonprod/task-019-handover-test.js): owner-only, insert-only; no item in two current handovers; one correction each.
   function handoverInsertError(list, row) {
     const deny = message => ({ message, details: null, hint: null, code: 'P0001' });
     if (row.user_id !== __TEST__.userId) return { message: 'new row violates row-level security policy for table "cash_handovers"', details: null, hint: null, code: '42501' };
@@ -178,6 +178,10 @@
         return Promise.resolve({ error: postgrestError(fail.message, fail.hint) });
       }
 
+      if (this._op === 'select' && __TEST__.failNextSelect === table) {
+        __TEST__.failNextSelect = null;
+        return Promise.resolve({ data: null, error: { message: 'TypeError: Failed to fetch', details: null, hint: null, code: '' } });
+      }
       if (this._op === 'select') {
         let rows = __TEST__.rows[table];
         if (this._single) {
@@ -202,6 +206,8 @@
           if (err) return Promise.resolve({ error: err });
           list.push(JSON.parse(JSON.stringify({ created_at: new Date().toISOString(), ...row })));
         }
+        // Simulates a reply lost on the way back: the server stored the row, the client sees a network error.
+        if (__TEST__.dropReply === table) { __TEST__.dropReply = null; return Promise.resolve({ error: { message: 'Failed to fetch', details: null, hint: null, code: '' } }); }
         return Promise.resolve({ error: null });
       }
 
