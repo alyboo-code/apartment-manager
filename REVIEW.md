@@ -1443,3 +1443,107 @@ Gate: approved (held), not done. TASK-018 changes the settings write path for ph
 overdue-day calculation (Hard Rules 6-7 surface), so it is red-zone under D-032: main is not merged; the
 human reviews branch task-018-bill-due-correction and merges. November values are applied only after the
 owner approves the preview. No production access, merge or deploy.
+
+## TASK-019 — independent review · 2026-12-10 · verdict: REWORK
+
+Reviewer: fresh context (claude1), branch task-019-cash-handover at 97d7dbd, base main.
+Read: TASK-019 contract, `git diff main...task-019-cash-handover`, CHANGELOG/TEST_REPORT entries, D-054,
+docs/sql/phase1-stale-client-guard.sql (settings branch), and index.html ranges for every new handover
+function plus queueBillSheetSettingsWrite, pendingBillSheetSettings, persistUpsert, rowPayload,
+classifyWriteError, flushOutbox, reloadRecordFromServer, saveManagementDraft, syncBillSheetPreferences,
+the bill-sheet notes writer, saveMortgageGoal, rate settings, downloadBackup, esc/escAttr, moneyValue,
+validCalendarDate, fmt.
+
+Acceptance criteria:
+- Record contents and defaults: PASS. Date, period, payment lines (caretaker/owner, bill/rent/electricity),
+  expenses (salary shown separately), prior, cash, transfer, note. Cash defaults to caretaker, other modes
+  to owner.
+- Arithmetic: PASS. Expected = caretaker payments − expenses − prior; difference = (cash + transfer) −
+  expected; sums rounded to centavos; monthly totals summed from per-handover totals; difference shown as
+  Balanced / Short / Over. Worked example re-derived: 4000 + 1500 − 2500 − 1000 = 2000; 1500 + 300 = 1800;
+  Short 200. Owner-direct payments stay outside expected. A negative expected (expenses > collections)
+  displays as "₱-500.00"; acceptable.
+- One current handover per payment/expense, checked against the server at save: FAIL (must-fix 1).
+- Correction keeps the old version: PASS for the normal path (append-only, supersedes; a second
+  correction of an already-superseded entry is refused once the server copy is read). Fails under a read
+  error (must-fix 1).
+- History, monthly totals, changed-record flag, imported report read-only and excluded: PASS.
+- No payment, bill, expense or room write: PASS. The only write is persistUpsert('settings', db.settings)
+  inside queueBillSheetSettingsWrite, payload user_id from the session, refused when another account has
+  queued ops or this account has queued settings ops that do not flush. Success toast only after
+  persistUpsert returns true (server acknowledgement); offline/rejected keeps the modal open with
+  "Not saved to cloud". Revenue, reports, dashboard and balances never read cashHandovers.
+
+Must-fix:
+1. index.html → saveHandover: a failed server re-read is treated as "no other handovers".
+   `if (!error && data && data.config)` silently skips the merge and allocation re-check on error, then
+   upserts the whole settings row. Reproduced with a temporary probe: another device's handover holding
+   p-gcash is on the server; the settings select returns an error; this device saves a handover with
+   p-gcash; the server row now contains only this device's handover. The other device's handover is
+   erased and p-gcash is allocated twice. Offline the same happens later: the read fails, the upsert is
+   queued, and flushOutbox replays the stale whole row without any re-check. This breaks the contract
+   ("checked again against the server copy at save") and is the Hard Rule 4 pattern (a failed read
+   looks like empty data). Fix: on `error`, refuse with a clear "Not saved, could not check the saved
+   copy; retry when online" and write nothing. Add a test.
+2. index.html → handoverCandidates / renderHandoverLines: every payment or expense ever displayed stays
+   in the draft and stays included after the period is narrowed (`inRange(p.date) || _hoDraft.pay[p.id]`,
+   `_hoDraft.exp[e.id] !== undefined`). Reproduced: open, set From 2026-10-01, then From 2026-12-05;
+   the 2026-11-01 Cash payment of 999 remains listed and ticked, expected becomes 4,999 instead of 4,000,
+   and saving allocates a November payment to the December handover (it is then unavailable to the right
+   handover). With a date picker, intermediate values trigger this easily. Fix: keep out-of-range lines
+   only when they belong to the handover being corrected; drop other out-of-range draft entries on
+   re-render. Add a test that widens then narrows the period.
+3. index.html → validHandover / renderHandovers: a stored entry with a finite but out-of-range createdAt
+   (e.g. 1e20) passes validation, and `new Date(v.createdAt).toISOString()` throws RangeError when the
+   entry is shown as an earlier version. renderPayments calls renderHandovers first, so the whole
+   Payments tab stops rendering (reproduced: "Invalid time value"). Fix: bound createdAt (e.g. integer
+   0 < t < 8.64e15) in validHandover, or format defensively. Add a malformed-store test.
+
+Should-fix:
+- index.html → openHandoverModal / renderHandoverLines: a correction pre-ticks in-range payments and
+  expenses that the original handover deliberately left out (they are unallocated, so they get
+  on:true by default). Saving the correction silently adds them. Pre-tick only the original's lines.
+- index.html → handoverList / saveHandover: entries that fail validHandover are dropped on the next save
+  (both local and server copies are filtered before writing). A future version-2 entry, or a slightly
+  malformed one, is permanently erased from the append-only history. Carry unrecognised entries through
+  unchanged and only exclude them from display and totals.
+- D-054 residual risk is accurate but incomplete: (a) the handover save itself writes this device's whole
+  settings row, so it can overwrite newer notes, preferences, rates or phase1Baseline saved on another
+  current-version device (pre-existing last-writer-wins, same as other writers); (b) the stale-client
+  guard protects only phase1Baseline, so an outdated app version (any device still on main) writing
+  settings drops cashHandovers. Say so, and advise saving handovers from one device and reloading others.
+- renderHandovers: an imported report with a non-finite totalReportedCashReceived (NaN/Infinity is
+  typeof number) prints "₱NaN"; use Number.isFinite.
+- Mobile: the modal fits at 390px (tested), but the history is a 10-column table that scrolls sideways
+  inside .tbl-wrap; the 390px test does not check the history. Acceptable for now; consider stacked rows.
+- Offline save: the entry appears in history immediately with no pending marker (only the global sync
+  badge). Consistent with other settings writers; consider a "not yet synced" label.
+
+Other checks:
+- XSS: PASS. ids go into data-ho / data-pay / data-exp via escAttr and are read through dataset (no ids in
+  inline JS strings); note, category, description, mode, dates, imported key escaped with esc; date input
+  values are validated dates; option values are constants; numbers go through fmt.
+- Account isolation: PASS. form.dataset.owner checked against the session; re-read filtered by user_id;
+  live() re-checked after each await; payload user_id from the session (Hard Rule 5).
+- Imported reportedCashHandovers: preserved by the spread and asserted deep-equal in test 1.
+- Other settings writers (saveManagementDraft, bill-sheet notes/preferences, saveMortgageGoal, rates,
+  downloadBackup) all write `{...db.settings}` or mutate db.settings in place, so on the same device they
+  keep cashHandovers. Cross-device/outdated-version loss is the residual risk above.
+- Scope: index.html, one new spec, D-054, DATA_MODEL, FEATURES, TASKS, CHANGELOG, TEST_REPORT. No schema,
+  SQL, auth or unrelated change. No new architecture.
+
+Tests: the four tests are meaningful for the worked example, the single settings write, unchanged
+records, local and server-copy duplicate refusal, correction history and the 390px modal. They do not
+cover a failed re-read, period narrowing, correction pre-selection, malformed stored entries or an
+offline save; must-fix 1-3 need regression tests.
+
+Independent verification:
+- Static server on 127.0.0.1:4173 already up (HTTP 200).
+- npx playwright test tests/cash-handover.spec.js --workers=1: 4 passed, 0 failed.
+- npx playwright test --workers=1: 124 passed, 0 failed (1.3m).
+- Temporary probes (deleted afterwards, not committed) reproduced must-fix 1, 2 and 3.
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1: 22/22 hold.
+
+Gate: REWORK → TASK-019 returns to status: codex. When it is approved it lands `approved` (held), not
+`done`: it writes the settings row and adds money arithmetic (Hard Rules 3, 6, 7 surface), so it is
+red-zone under D-032 and main is merged only by the human. No production access, merge or deploy.
