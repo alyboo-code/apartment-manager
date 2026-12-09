@@ -113,7 +113,6 @@ Rehearsal on the restored copy: migration COMMIT; postverification per account d
 two new nullable columns and zero populated counts; rooms/bills hashes excluding the new columns
 equal production; migration rerun refused; guard installed four triggers (bills, payments, rooms,
 settings) with data unchanged; guard rerun refused. Container removed. All outputs are private in
-`private-datapartment-manager
 `private-data/apartment-manager/release-2026-12-09/` (retain until 30 days after release).
 
 ## G3 — Production migration (separate approval)
