@@ -6,7 +6,7 @@ Risk: High
 
 ### TASK-019 — Weekly caretaker cash handover (reference-only, correctable)
 
-status: approved
+status: review
 owner: builder
 source: explicit human request (2026-12-10)
 risk: High
@@ -17,9 +17,10 @@ Weekend routine: record a caretaker cash handover for a collection period, reusi
 and expense records, and show the expected amount, what was received and the difference.
 
 #### Files
-index.html (Payments tab card, handover helpers, openHandoverModal, saveHandover, renderHandovers,
-renderPayments hook), tests/cash-handover.spec.js, docs/DATA_MODEL.md, docs/FEATURES.md,
-docs/DECISIONS.md (D-054), TASKS.md, CHANGELOG.md, TEST_REPORT.md.
+index.html (Payments tab card, handover helpers, loadHandovers, openHandoverModal, saveHandover,
+renderHandovers, renderPayments hook), docs/sql/task-019-cash-handovers.sql, tests/cash-handover.spec.js,
+tests/support/supabase-stub.js, docs/DATA_MODEL.md, docs/FEATURES.md, docs/DECISIONS.md (D-054, D-055),
+TASKS.md, CHANGELOG.md, TEST_REPORT.md.
 
 #### Acceptance criteria
 - A handover records date, collection period, the included payments (who received each: caretaker or
@@ -33,11 +34,16 @@ docs/DECISIONS.md (D-054), TASKS.md, CHANGELOG.md, TEST_REPORT.md.
   save). A correction saves a new version that replaces the old one; the old version is kept and shown.
 - History lists current handovers with monthly totals; a payment changed or deleted after the
   handover is flagged. The imported 2026-12-07 report is shown read-only and excluded from totals.
-- No payment, bill, expense or room row is written; tenant balances, revenue and reports unchanged.
-  Only the signed-in account's settings row is written, through the existing settings write path.
+- No payment, bill, expense, room or settings row is written; tenant balances, revenue and reports
+  unchanged. A handover is one insert into cash_handovers for the signed-in account.
+- Deployment conditions (owner, 2026-12-10): no stale device or tab can overwrite or lose a saved
+  handover (insert-only table, server-checked allocation and corrections, D-055); two-device saves,
+  corrections, duplicate allocation and unrelated settings saves verified; per-account isolation
+  verified; history cards with no sideways scroll at 320–430px; stored amounts unchanged after payments
+  or expenses are edited or deleted.
 
 #### Constraints and verification
-Stored in settings.cashHandovers (no schema change). No new architecture, no payment creation, no
+Stored in the insert-only cash_handovers table (additive migration, D-055). No new architecture, no payment creation, no
 unrelated changes. Mobile layout at phone width. Regression tests, full suite, docs checks, fresh
 independent review; lands approved (red-zone: money arithmetic and settings write path), held for
 human merge.

@@ -707,3 +707,32 @@ new tests (each fails on the pre-fix commit 97d7dbd: 3 failed):
   - stored entry with createdAt 1e20, its valid correction, and an unknown version-2 entry: tab renders,
     one row shown, all three carried through byte-identical on the next save; non-numeric imported total
     shows "see original record", no NaN.
+
+## TASK-019 deployment conditions · 2026-12-10
+suite: Playwright full suite, serial — 133 passed, 0 failed (127 − 7 replaced + 13 in tests/cash-handover.spec.js)
+database: docs/sql/task-019-cash-handovers.sql applied to a disposable PostgreSQL 17 + PostgREST stack
+(real Supabase-style roles, RLS and JWTs) — 17/17 checks passed: owner insert; two concurrent inserts of
+the same payment, exactly one accepted; allocated payment and expense refused; a correction may reuse its
+own items; second and racing corrections refused (exactly one accepted); items released by a correction
+become allocatable; UPDATE, DELETE and upsert denied with rows unchanged; another account sees none,
+cannot insert as the owner, cannot correct the owner's handover, and its own same-id payment is
+independent; anonymous access denied.
+worked example (unchanged): caretaker 4000 + 1500 = 5500; expenses 2000 salary + 500 = 2500; earlier
+1000; expected 2000; received 1500 + 300 = 1800 → Short 200; GCash 3000 to owner outside expected.
+new tests:
+  - worked example: exactly one write (insert into cash_handovers, user_id stamped); bills, payments,
+    expenses, rooms and settings deep-equal before/after; every select filtered by user_id; another
+    account's handover with the same payment id neither shown nor blocking.
+  - stale device: an old tab's whole-settings save and another phone's settings change leave both
+    handovers stored; handover saves write no settings.
+  - two devices: other phone allocates p-gcash first → save refused "Already in another handover",
+    history refreshed; racing correction refused "already corrected", original kept byte-for-byte.
+  - correction appends, original kept, released expense allocatable again.
+  - snapshots: payment 4000→3999, expense 2000→2500 and a payment deleted → history cells and stored
+    amounts unchanged (4000, 1500, 3000 / 2000, 500), monthly received 1800, change flagged.
+  - failed read → error with Retry (never "No handovers"), modal blocked; offline save → "Not saved",
+    no row, empty outbox.
+  - period narrowing, correction defaults, malformed rows ignored and never rewritten.
+  - phone widths 320, 360, 375, 390, 412, 430: page and history overflow 0, rows are cards, labels set.
+mutation (each caught, then restored): no decorateTables → 6 fail; stub without allocation check → 1
+fails; totals from live payments instead of snapshots → 1 fails; settings write on handover save → 3 fail.

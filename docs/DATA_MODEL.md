@@ -27,9 +27,8 @@ financial stay classification on earlier term versions. No automatic financial r
 
 settings.config.phase1Baseline version1: confirmedFrom YYYY-MM and unreconciledPeriods array; optional
 rentalDueCorrections object, bill id to YYYY-MM-DD or null (Not confirmed), for legacy bills only (D-053).
-settings.config.cashHandovers: append-only array of {id, version 1, createdAt, supersedes, date, from, to,
-payments [{id, by caretaker|owner, kind bill|rent|electricity, amount}], expenses [{id, amount, category}],
-prior, cash, transfer, note} (D-054). settings.config.reportedCashHandovers: imported report, read-only.
+Cash handovers are not in settings: see the cash_handovers table below (D-054, D-055).
+settings.config.reportedCashHandovers: imported report, read-only.
 Only explicit confirmation saves it. New arrangements skip previous carry when missing or before
 confirmation, or explicitly unreconciled. No hardcoded account/date rules. Existing legacy bills
 and carryIn remain intact. Baseline uses existing Notes/preferences serial settings lane, merges
@@ -147,6 +146,14 @@ changed. persistUpsert returns a server-acceptance boolean; Notes distinguishes 
 from a queued change or failed local storage. Notes share the account's existing settings last-write-wins behavior (concurrent/offline devices
 can overwrite the settings row); this feature does not introduce conflict resolution or change rates.
 
+### `cash_handovers` (TASK-019, D-055; outside `db`)
+Created by docs/sql/task-019-cash-handovers.sql, not supabase-schema.sql. `id` text, `user_id` uuid,
+`supersedes` text (id of the handover this corrects, or null), `entry` jsonb {id, version 1, createdAt,
+supersedes, date, from, to, payments [{id, by caretaker|owner, kind bill|rent|electricity, amount}],
+expenses [{id, amount, category}], prior, cash, transfer, note}, `created_at`. Insert-only for API roles
+(SELECT, INSERT), owner-only RLS; a BEFORE INSERT trigger refuses duplicate allocation and repeat
+corrections. Held in memory as `_hoState`, read by `loadHandovers()`, never written by Restore or the outbox.
+
 ## localStorage keys
 
 | Key | Constant | Contents | Owner |
@@ -205,6 +212,7 @@ they remove a row of the signed-in account.
 | Write while offline | → `enqueue()` → `apt_outbox` → `flushOutbox()` on reconnect |
 | Restore from backup | `replaceCloudWithDb()` → delete-not-in-keep-set, then `bulkReplaceCloud()` |
 | Legacy migration | `syncLocalBackup()` → owner confirms in `openLegacyBackupPrompt()` → `uploadLegacyBackup()` → `bulkReplaceCloud({gen: 0})` (legacy identity) → remove `apt_local_db` |
+| Save a cash handover | `saveHandover()` → one `.insert()` into cash_handovers, no outbox (D-055) |
 | Discard one rejected op | `discardOutboxOp()` → local queue only, then `reloadRecordFromServer()` (no server write) |
 
 There is no other sanctioned write path. Adding one is a Hard Rule 3 violation.

@@ -390,3 +390,15 @@ changed:
     shown only when finite.
   - docs/DECISIONS.md D-054 tradeoff restated (no offline handover saves; whole-row settings risk).
   - tests/cash-handover.spec.js — 3 rework tests.
+
+## TASK-019 — deployment conditions (branch: task-019-cash-handover)
+changed:
+  - docs/sql/task-019-cash-handovers.sql (new) → insert-only `cash_handovers` table, owner-only RLS,
+    `cash_handover_check()` BEFORE INSERT trigger (advisory lock, duplicate allocation, one correction).
+  - index.html → `_hoState`, `handoverFromRow()`, `handoversReady()`, `loadHandovers()`; `handoverList()`
+    reads the table copy; `saveHandover()` is one insert, refreshes on refusal; `renderHandovers()` shows
+    load errors with Retry and calls `decorateTables()`; `openHandoverModal()` blocked until loaded.
+  - tests/support/supabase-stub.js → cash_handovers insert model mirroring the trigger; other ops denied.
+  - tests/cash-handover.spec.js rewritten (13 tests); docs D-054, D-055, DATA_MODEL, FEATURES, TASKS.
+why: owner's deployment conditions — stale devices must never overwrite or lose handover records.
+deviations: D-055 documents the handover insert as an exception to the persistUpsert-only write path.

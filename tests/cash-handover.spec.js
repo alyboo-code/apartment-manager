@@ -1,6 +1,7 @@
-// TASK-019 / D-054: weekly caretaker cash handover. Reference-only: it never writes payments, bills
-// or expenses; corrections append a new version and keep the old one.
-const {test,expect,seedRows,USER_ID}=require('./support/fixtures');
+// TASK-019 / D-054 / D-055: weekly caretaker cash handover. Reference-only (never writes payments,
+// bills, expenses or settings); stored insert-only in cash_handovers, checked by the database (modelled
+// in tests/support/supabase-stub.js; the real SQL is tested against PostgreSQL in docs/sql/nonprod).
+const {test,expect,seedRows,USER_ID,OTHER_USER_ID}=require('./support/fixtures');
 test.use({serviceWorkers:'block'});
 
 function rows() {
@@ -11,11 +12,17 @@ function rows() {
   r.expenses.push({id:'e-sal',user_id:USER_ID,date:'2026-12-07',description:'Weekly salary',category:'Caretaker Salary',amount:2000,createdAt:1},
     {id:'e-rep',user_id:USER_ID,date:'2026-12-08',description:'Faucet',category:'Repairs',amount:500,createdAt:1});
   r.settings.config.reportedCashHandovers={'2026-12-07':{date:'2026-12-07',totalReportedCashReceived:12345,note:'imported'}};
+  // Another account's handover with the same payment id: never shown, never blocks this account.
+  r.cash_handovers=[{id:'foreign',user_id:OTHER_USER_ID,supersedes:null,created_at:'2026-12-01T00:00:00Z',entry:{id:'foreign',version:1,createdAt:1,supersedes:null,
+    date:'2026-12-09',from:'2026-12-05',to:'2026-12-09',payments:[{id:'p-cash1',by:'caretaker',kind:'bill',amount:999}],expenses:[],prior:0,cash:77777,transfer:0,note:'other property'}}];
   return r;
 }
+const server=page=>page.evaluate(()=>JSON.parse(JSON.stringify(window.__TEST__.rows.cash_handovers||[])));
+const mine=async page=>(await server(page)).filter(r=>r.user_id==='user-1');
 async function boot(app,page,r=rows()) {
   await app.seed(r);await app.authenticate();await app.goto();await expect(page.locator('#app-root')).toBeVisible();
   await page.evaluate(()=>showTab('payments',navBtn('payments')));
+  await expect(page.locator('#handover-card')).not.toContainText('Loading handovers');
 }
 async function openWeek(page) {
   await page.locator('#handover-card button',{hasText:'New handover'}).click();
@@ -23,190 +30,198 @@ async function openWeek(page) {
   await page.locator('#ho-from').fill('2026-12-05');
   await page.locator('#ho-to').fill('2026-12-11');
 }
-const snap=async app=>{const d=await app.db();return JSON.stringify({b:d.bills,p:d.payments,e:d.expenses,r:d.rooms});};
+async function save(page) { await page.locator('#ho-save').click(); await expect(page.locator('#overlay')).not.toHaveClass(/open/); }
+// Simulates a second phone: writes straight to the server copy.
+const otherDeviceInsert=(page,row)=>page.evaluate(row=>{(window.__TEST__.rows.cash_handovers||=[]).push({user_id:'user-1',created_at:new Date().toISOString(),...row});},row);
+const entry=(id,pays,{sup=null,exps=[],cash=0}={})=>({id,supersedes:sup,entry:{id,version:1,createdAt:Date.now(),supersedes:sup,date:'2026-12-12',from:'2026-12-05',to:'2026-12-11',
+  payments:pays.map(p=>({id:p,by:'owner',kind:'bill',amount:3000})),expenses:exps.map(e=>({id:e,amount:500,category:'Repairs'})),prior:0,cash,transfer:0,note:'other phone'}});
+const snap=async app=>{const d=await app.db();return JSON.stringify({b:d.bills,p:d.payments,e:d.expenses,r:d.rooms,s:d.settings});};
 
-test('worked example: expected, received and difference; only settings written; records unchanged',async({app,page})=>{
+test('worked example; one insert, no settings or financial writes; other account invisible',async({app,page})=>{
   await boot(app,page);
   const before=await snap(app);
   await openWeek(page);
-  await expect(page.locator('#ho-pays .ho-line')).toHaveCount(3);            // p-old is outside the period
+  await expect(page.locator('#ho-pays .ho-line')).toHaveCount(3);            // p-old outside; foreign handover ignored
   await expect(page.locator('#ho-exps .ho-line')).toHaveCount(2);
-  // Defaults: Cash -> caretaker, GCash -> paid to me directly.
   await expect(page.locator('[data-pay="p-gcash"] select[aria-label="Received by"]')).toHaveValue('owner');
   await page.locator('[data-pay="p-cash1"] select[aria-label="Collection type"]').selectOption('rent');
   await page.locator('[data-pay="p-cash2"] select[aria-label="Collection type"]').selectOption('electricity');
-  await page.locator('#ho-prior').fill('1000');
-  await page.locator('#ho-cash').fill('1500');
-  await page.locator('#ho-transfer').fill('300');
+  await page.locator('#ho-prior').fill('1000');await page.locator('#ho-cash').fill('1500');await page.locator('#ho-transfer').fill('300');
   await page.locator('#ho-note').fill('R05 faucet still leaking');
-  // Worked: caretaker 4000+1500=5500; expenses 2000 salary + 500 = 2500; earlier 1000
-  // expected 5500-2500-1000 = 2000; received 1500+300 = 1800; short 200. GCash 3000 is outside expected.
+  // Worked: caretaker 4000+1500=5500; expenses 2000 salary + 500 = 2500; earlier 1000 → expected 2000;
+  // received 1500+300 = 1800 → short 200. GCash 3000 paid to the owner is outside expected.
   const sum=page.locator('#ho-summary');
-  await expect(sum).toContainText('Expected handover₱2,000.00');
-  await expect(sum).toContainText('Received (cash + transfer)₱1,800.00');
-  await expect(sum).toContainText('DifferenceShort ₱200.00');
-  await expect(sum).toContainText('Paid to you directly (not in expected)₱3,000.00');
+  await expect(sum).toContainText('Expected handover₱2,000.00');await expect(sum).toContainText('Received (cash + transfer)₱1,800.00');
+  await expect(sum).toContainText('DifferenceShort ₱200.00');await expect(sum).toContainText('Paid to you directly (not in expected)₱3,000.00');
   await expect(sum).toContainText('incl. salary ₱2,000.00');
-  await page.locator('#ho-save').click();
-  await expect(page.locator('#overlay')).not.toHaveClass(/open/);
+  await save(page);
   const writes=await app.writeLog();
-  expect(writes.length).toBe(1);
-  expect(writes[0]).toMatchObject({table:'settings'});expect(writes[0].payload.user_id).toBe(USER_ID);
-  const saved=writes[0].payload.config.cashHandovers;
-  expect(saved).toHaveLength(1);
-  expect(saved[0]).toMatchObject({version:1,supersedes:null,date:'2026-12-12',from:'2026-12-05',to:'2026-12-11',prior:1000,cash:1500,transfer:300,
-    note:'R05 faucet still leaking'});
-  expect(saved[0].payments).toEqual([{id:'p-cash1',by:'caretaker',kind:'rent',amount:4000},{id:'p-cash2',by:'caretaker',kind:'electricity',amount:1500},
-    {id:'p-gcash',by:'owner',kind:'bill',amount:3000}]);
-  expect(saved[0].expenses).toEqual([{id:'e-sal',amount:2000,category:'Caretaker Salary'},{id:'e-rep',amount:500,category:'Repairs'}]);
-  expect(writes[0].payload.config.reportedCashHandovers).toEqual(rows().settings.config.reportedCashHandovers);  // imported record kept
-  expect(await snap(app)).toBe(before);                                       // payments, bills, expenses, rooms untouched
-  const hist=page.locator('#tbl-handovers tbody tr');
-  await expect(hist).toHaveCount(1);
-  await expect(hist).toContainText('Short ₱200.00');
-  await expect(page.locator('#tbl-handover-months')).toContainText('December 2026');
-  await expect(page.locator('#handover-history')).toContainText('Imported report 2026-12-07: ₱12,345.00 reported received');
-  // The imported report is not in the monthly totals (received column shows only 1,800).
+  expect(writes.map(w=>[w.op,w.table])).toEqual([['insert','cash_handovers']]);
+  expect(writes[0].payload.user_id).toBe(USER_ID);
+  const [row]=await mine(page);
+  expect(row.entry).toMatchObject({version:1,supersedes:null,date:'2026-12-12',from:'2026-12-05',to:'2026-12-11',prior:1000,cash:1500,transfer:300,note:'R05 faucet still leaking'});
+  expect(row.entry.payments).toEqual([{id:'p-cash1',by:'caretaker',kind:'rent',amount:4000},{id:'p-cash2',by:'caretaker',kind:'electricity',amount:1500},{id:'p-gcash',by:'owner',kind:'bill',amount:3000}]);
+  expect(row.entry.expenses).toEqual([{id:'e-sal',amount:2000,category:'Caretaker Salary'},{id:'e-rep',amount:500,category:'Repairs'}]);
+  expect(await snap(app)).toBe(before);                                       // bills, payments, expenses, rooms, settings untouched
+  const sel=(await app.selectLog()).filter(q=>q.table==='cash_handovers');
+  expect(sel.length).toBeGreaterThan(0);
+  expect(sel.every(q=>q.filters.some(f=>f.col==='user_id'&&f.val===USER_ID))).toBe(true);
+  await expect(page.locator('#tbl-handovers tbody tr')).toHaveCount(1);
+  await expect(page.locator('#handover-history')).not.toContainText('other property');
+  await expect(page.locator('#handover-history')).not.toContainText('77,777');
+  await expect(page.locator('#tbl-handovers tbody tr')).toContainText('Short ₱200.00');
   await expect(page.locator('#tbl-handover-months tbody tr')).toContainText('₱1,800.00');
   await expect(page.locator('#tbl-handover-months tbody tr')).not.toContainText('12,345');
-  // Survives a reload from the server.
-  await page.evaluate(async()=>{await loadDB();renderHandovers();});
-  await expect(page.locator('#tbl-handovers tbody tr')).toHaveCount(1);
+  await expect(page.locator('#handover-history')).toContainText('Imported report 2026-12-07: ₱12,345.00 reported received');
 });
 
-test('payments and expenses cannot be allocated twice, including from another device',async({app,page})=>{
+test('stale device: unrelated settings saves from an old copy can never remove handovers; handover saves never touch settings',async({app,page})=>{
+  await boot(app,page);
+  const staleSettings=await page.evaluate(()=>JSON.parse(JSON.stringify(db.settings)));   // a tab opened earlier
+  await openWeek(page);await page.locator('#ho-cash').fill('2000');await save(page);
+  // The old tab now saves a different setting from its outdated copy (whole settings row).
+  await page.evaluate(async s=>{await persistUpsert('settings',{...s,name:'Renamed on old phone'});},staleSettings);
+  // Another phone changed a setting on the server; the next handover save must not overwrite it.
+  await page.evaluate(()=>{window.__TEST__.rows.settings={...window.__TEST__.rows.settings,config:{...window.__TEST__.rows.settings.config,wifi:999}};});
+  await page.evaluate(async()=>{await loadDB();await loadHandovers();});
+  expect(await mine(page)).toHaveLength(1);
+  await expect(page.locator('#tbl-handovers tbody tr')).toHaveCount(1);
+  await openWeek(page);
+  await expect(page.locator('#ho-pays .ho-line')).toHaveCount(0);            // everything already handed over
+  await page.locator('#ho-cash').fill('50');await save(page);
+  const s=await page.evaluate(()=>window.__TEST__.rows.settings.config);
+  expect(s.wifi).toBe(999);expect(s.name).toBe('Renamed on old phone');
+  expect((await app.writeLog()).filter(w=>w.table==='settings').length).toBe(1);   // only the old tab's own save
+  expect(await mine(page)).toHaveLength(2);
+});
+
+test('two devices: duplicate allocation and racing corrections are refused by the server',async({app,page})=>{
   await boot(app,page);
   await openWeek(page);
   await page.locator('[data-pay="p-gcash"] input[type=checkbox]').uncheck();
   await page.locator('[data-exp="e-rep"] input[type=checkbox]').uncheck();
-  await page.locator('#ho-cash').fill('3000');
-  await page.locator('#ho-save').click();
-  await expect(page.locator('#overlay')).not.toHaveClass(/open/);
-  // A second handover for the same week only offers what is still unallocated.
+  await page.locator('#ho-cash').fill('3000');await save(page);
+  const first=(await mine(page))[0];
+  // Device B (this page) prepares a handover with p-gcash; device A saves p-gcash first.
   await openWeek(page);
   await expect(page.locator('#ho-pays .ho-line')).toHaveCount(1);
-  await expect(page.locator('[data-pay="p-gcash"]')).toHaveCount(1);
-  await expect(page.locator('#ho-exps .ho-line')).toHaveCount(1);
-  // Meanwhile another device allocates p-gcash: the save is refused, nothing written.
-  // Clone first: the stub stores the uploaded row by reference, so the server copy must be independent.
-  await page.evaluate(()=>{window.__TEST__.rows.settings=JSON.parse(JSON.stringify(window.__TEST__.rows.settings));const c=window.__TEST__.rows.settings.config;
-    c.cashHandovers=[...(c.cashHandovers||[]),{id:'other-device',version:1,createdAt:1,supersedes:null,date:'2026-12-12',from:'2026-12-05',to:'2026-12-11',
-      payments:[{id:'p-gcash',by:'owner',kind:'bill',amount:3000}],expenses:[],prior:0,cash:0,transfer:0,note:''}];});
+  await otherDeviceInsert(page,entry('phone-a',['p-gcash']));
   const n=(await app.writeLog()).length;
-  await page.locator('#ho-cash').fill('10');
-  await page.locator('#ho-save').click();
-  await expect(page.locator('#ho-status')).toContainText('already in another handover');
-  expect((await app.writeLog()).length).toBe(n);
-  // After reopening, the other device's handover is kept and p-gcash is no longer offered.
+  await page.locator('#ho-cash').fill('10');await page.locator('#ho-save').click();
+  await expect(page.locator('#ho-status')).toContainText('Already in another handover: 1 item(s)');
+  await expect(page.locator('#ho-status')).toContainText('Another device saved first');
+  expect((await app.writeLog()).slice(n).filter(w=>w.op!=='insert'||w.table!=='cash_handovers')).toEqual([]);
+  expect((await mine(page)).map(r=>r.id).sort()).toEqual([first.id,'phone-a'].sort());
   await page.evaluate(()=>closeModal());
-  await page.evaluate(async()=>{await loadDB();});
-  await openWeek(page);
-  await expect(page.locator('[data-pay="p-gcash"]')).toHaveCount(0);
+  await expect(page.locator('#tbl-handovers tbody tr')).toHaveCount(2);      // refreshed: phone A's handover shown
+  // Racing corrections of the same handover: phone A corrects first, this device's correction is refused.
+  await page.locator(`#tbl-handovers tr[data-ho="${first.id}"] button`,{hasText:'Correct'}).click();
+  await otherDeviceInsert(page,entry('phone-a-fix',['p-cash1'],{sup:first.id,cash:1}));
+  await page.locator('#ho-cash').fill('3100');await page.locator('#ho-save').click();
+  await expect(page.locator('#ho-status')).toContainText('already corrected');
+  const all=await mine(page);
+  expect(all.find(r=>r.id===first.id)).toEqual(first);                       // corrected version kept byte-for-byte
+  expect(all.filter(r=>r.supersedes===first.id).map(r=>r.id)).toEqual(['phone-a-fix']);
 });
 
-test('correction appends a new version, keeps the old one, and frees nothing twice',async({app,page})=>{
+test('correction appends a version, keeps the original, releases only removed items',async({app,page})=>{
   await boot(app,page);
-  await openWeek(page);
-  await page.locator('#ho-cash').fill('1000');
-  await page.locator('#ho-save').click();
-  await expect(page.locator('#overlay')).not.toHaveClass(/open/);
-  const first=(await app.db()).settings.cashHandovers[0];
+  await openWeek(page);await page.locator('#ho-cash').fill('1000');await save(page);
+  const first=(await mine(page))[0];
   await page.locator('#tbl-handovers button',{hasText:'Correct'}).click();
   await expect(page.locator('#ho-cash')).toHaveValue('1000');
-  await expect(page.locator('#ho-pays .ho-line')).toHaveCount(3);            // its own items stay selectable
+  await expect(page.locator('#ho-pays .ho-line')).toHaveCount(3);
   await page.locator('[data-exp="e-rep"] input[type=checkbox]').uncheck();
-  await page.locator('#ho-cash').fill('2500');
-  await page.locator('#ho-save').click();
-  await expect(page.locator('#overlay')).not.toHaveClass(/open/);
-  const list=(await app.db()).settings.cashHandovers;
+  await page.locator('#ho-cash').fill('2500');await save(page);
+  const list=await mine(page);
   expect(list).toHaveLength(2);
-  expect(list[0]).toEqual(first);                                              // original kept byte-for-byte
-  expect(list[1]).toMatchObject({supersedes:first.id,cash:2500});
-  expect(list[1].expenses.map(e=>e.id)).toEqual(['e-sal']);
+  expect(list[0]).toEqual(first);
+  expect(list[1]).toMatchObject({supersedes:first.id});expect(list[1].entry.cash).toBe(2500);
+  expect(list[1].entry.expenses.map(e=>e.id)).toEqual(['e-sal']);
   await expect(page.locator('#tbl-handovers tbody tr')).toHaveCount(1);
   await expect(page.locator('#tbl-handovers')).toContainText('Corrected · 1 earlier version');
-  // The released expense is available to a new handover; corrected items are not.
   await openWeek(page);
-  await expect(page.locator('#ho-exps .ho-line')).toHaveCount(1);
-  await expect(page.locator('[data-exp="e-rep"]')).toHaveCount(1);
+  await expect(page.locator('#ho-exps .ho-line')).toHaveCount(1);await expect(page.locator('[data-exp="e-rep"]')).toHaveCount(1);
   await expect(page.locator('#ho-pays .ho-line')).toHaveCount(0);
 });
 
-test('later payment edits are flagged, invalid input refused, phone layout fits',async({app,page})=>{
-  await page.setViewportSize({width:390,height:844});
+test('history amounts are preserved when payments and expenses are later edited or deleted',async({app,page})=>{
   await boot(app,page);
-  await openWeek(page);
-  await page.locator('#ho-cash').fill('-5');
-  await page.locator('#ho-save').click();
-  await expect(page.locator('#ho-status')).toHaveText('Enter valid dates and amounts (0 or more).');
-  expect(await app.writeLog()).toEqual([]);
-  const overflow=await page.evaluate(()=>{const m=document.querySelector('#overlay .modal')||document.getElementById('ho-form');return m.scrollWidth-m.clientWidth;});
-  expect(overflow).toBeLessThanOrEqual(0);
-  await page.locator('#ho-cash').fill('2000');
-  await page.locator('#ho-save').click();
-  await expect(page.locator('#overlay')).not.toHaveClass(/open/);
-  await page.evaluate(()=>{db.payments.find(p=>p.id==='p-cash1').amount=3999;renderHandovers();});
-  await expect(page.locator('#tbl-handovers')).toContainText('changed after this handover');
-  // The stored snapshot is unchanged.
-  expect((await app.db()).settings.cashHandovers[0].payments.find(l=>l.id==='p-cash1').amount).toBe(4000);
+  await openWeek(page);await page.locator('#ho-cash').fill('1800');await save(page);
+  const row=page.locator('#tbl-handovers tbody tr');
+  const cells=async()=>row.locator('td').allTextContents();
+  const before=await cells();
+  // Edit a payment, edit an expense, delete another payment through the app's own paths.
+  await page.evaluate(()=>{const p=db.payments.find(x=>x.id==='p-cash1');Object.assign(p,{amount:3999});persistUpsert('payments',p);
+    addExpense({...db.expenses.find(e=>e.id==='e-sal'),amount:2500},'e-sal');deletePayment('p-cash2');renderHandovers();});
+  await expect(row).toContainText('changed after this handover');
+  const after=await cells();
+  expect(after.slice(0,8)).toEqual(before.slice(0,8));                        // date..difference unchanged
+  const stored=(await mine(page))[0].entry;
+  expect(stored.payments.map(l=>l.amount)).toEqual([4000,1500,3000]);
+  expect(stored.expenses.map(l=>l.amount)).toEqual([2000,500]);
+  await page.evaluate(async()=>{await loadDB();await loadHandovers();});
+  expect((await cells()).slice(0,8)).toEqual(before.slice(0,8));
+  await expect(page.locator('#tbl-handover-months tbody tr')).toContainText('₱1,800.00');
 });
 
-test('rework: a failed server re-read saves nothing and keeps the other device\'s handover',async({app,page})=>{
+test('a failed read shows an error (never an empty history) and blocks new handovers until retried',async({app,page})=>{
+  await app.failTablesOnBoot(['cash_handovers'],'network');
   await boot(app,page);
-  await openWeek(page);
-  await page.locator('#ho-cash').fill('100');
-  await app.failTables(['settings'],'network');
-  const n=(await app.writeLog()).length;
-  await page.locator('#ho-save').click();
-  await expect(page.locator('#ho-status')).toContainText('could not check the latest handovers');
-  expect((await app.writeLog()).slice(n).filter(w=>w.table==='settings')).toEqual([]);
-  expect(await app.outbox()).toEqual([]);
-  expect((await app.db()).settings.cashHandovers).toBeUndefined();
+  await expect(page.locator('#handover-history')).toContainText('Could not load handovers');
+  await expect(page.locator('#handover-history')).not.toContainText('No handovers recorded yet');
+  await page.locator('#handover-card button',{hasText:'New handover'}).click();
+  await expect(page.locator('#ho-form')).toHaveCount(0);
   await app.clearFailures();
-  await page.locator('#ho-save').click();                                    // retry once online
-  await expect(page.locator('#overlay')).not.toHaveClass(/open/);
-  expect((await app.db()).settings.cashHandovers).toHaveLength(1);
+  await page.locator('#handover-history button',{hasText:'Retry'}).click();
+  await expect(page.locator('#handover-history')).toContainText('No handovers recorded yet');
+  // A failed save (offline) saves nothing and reports it.
+  await openWeek(page);await page.locator('#ho-cash').fill('5');
+  await app.failTables(['cash_handovers'],'network');
+  await page.locator('#ho-save').click();
+  await expect(page.locator('#ho-status')).toContainText('Not saved');
+  expect(await mine(page)).toEqual([]);expect(await app.outbox()).toEqual([]);
 });
 
-test('rework: narrowing the period drops out-of-period items; corrections do not pre-tick new items',async({app,page})=>{
-  await boot(app,page);
+test('period narrowing, correction defaults and malformed stored rows',async({app,page})=>{
+  const r=rows();
+  const bad={id:'bad-time',user_id:USER_ID,supersedes:null,created_at:'x',entry:{id:'bad-time',version:1,createdAt:1e20,supersedes:null,date:'2026-12-01',from:'2026-11-25',to:'2026-12-01',payments:[],expenses:[],prior:0,cash:5,transfer:0,note:''}};
+  const v2={id:'v2-entry',user_id:USER_ID,supersedes:null,created_at:'x',entry:{version:2,payments:[],expenses:[]}};
+  r.cash_handovers.push(bad,v2);
+  r.settings.config.reportedCashHandovers={'2026-12-07':{totalReportedCashReceived:'n/a'}};
+  await boot(app,page,r);
+  await expect(page.locator('#handover-history')).toContainText('No handovers recorded yet');
+  await expect(page.locator('#handover-history')).toContainText('see original record');
+  await expect(page.locator('#handover-history')).not.toContainText('NaN');
   await openWeek(page);
-  await page.locator('#ho-from').fill('2026-10-01');
-  await expect(page.locator('[data-pay="p-old"]')).toHaveCount(1);
-  await page.locator('#ho-from').fill('2026-12-05');
-  await expect(page.locator('[data-pay="p-old"]')).toHaveCount(0);
+  await page.locator('#ho-from').fill('2026-10-01');await expect(page.locator('[data-pay="p-old"]')).toHaveCount(1);
+  await page.locator('#ho-from').fill('2026-12-05');await expect(page.locator('[data-pay="p-old"]')).toHaveCount(0);
   await page.locator('[data-pay="p-gcash"] input[type=checkbox]').uncheck();
   await page.locator('#ho-cash').fill('3000');
-  // Worked: caretaker 4000+1500 = 5500; expenses 2500; expected 3000; received 3000 → Balanced.
-  await expect(page.locator('#ho-summary')).toContainText('Expected handover₱3,000.00');
-  await expect(page.locator('#ho-summary')).toContainText('DifferenceBalanced');
-  await page.locator('#ho-save').click();
-  await expect(page.locator('#overlay')).not.toHaveClass(/open/);
-  expect((await app.db()).settings.cashHandovers[0].payments.map(l=>l.id)).toEqual(['p-cash1','p-cash2']);
+  await expect(page.locator('#ho-summary')).toContainText('Expected handover₱3,000.00');await expect(page.locator('#ho-summary')).toContainText('DifferenceBalanced');
+  await save(page);
   await page.locator('#tbl-handovers button',{hasText:'Correct'}).click();
   await expect(page.locator('[data-pay="p-gcash"] input[type=checkbox]')).not.toBeChecked();
   await expect(page.locator('[data-pay="p-cash1"] input[type=checkbox]')).toBeChecked();
-  await page.locator('#ho-from').fill('2026-12-07');                         // the original item stays listed
-  await expect(page.locator('[data-pay="p-cash1"]')).toHaveCount(1);
+  const stored=await mine(page);
+  expect(stored.find(x=>x.id==='bad-time')).toEqual(bad);expect(stored.find(x=>x.id==='v2-entry')).toEqual(v2);
 });
 
-test('rework: malformed stored entries do not break the tab and are carried through unchanged',async({app,page})=>{
-  const r=rows();
-  const bad={id:'bad-time',version:1,createdAt:1e20,supersedes:null,date:'2026-12-01',from:'2026-11-25',to:'2026-12-01',payments:[],expenses:[],prior:0,cash:5,transfer:0,note:''};
-  const fix={...bad,id:'fixed',createdAt:2,supersedes:'bad-time',cash:6};
-  const future={id:'v2-entry',version:2,whatever:true};
-  r.settings.config.cashHandovers=[bad,fix,future];
-  r.settings.config.reportedCashHandovers={'2026-12-07':{totalReportedCashReceived:'n/a'}};
-  await boot(app,page,r);
-  await expect(page.locator('#pay-body')).toBeAttached();
-  await expect(page.locator('#handover-history')).toContainText('see original record');
-  await expect(page.locator('#handover-history')).not.toContainText('NaN');
-  await expect(page.locator('#tbl-handovers tbody tr')).toHaveCount(1);       // only the valid one is shown
-  await openWeek(page);
-  await page.locator('#ho-cash').fill('1');
-  await page.locator('#ho-save').click();
-  await expect(page.locator('#overlay')).not.toHaveClass(/open/);
-  const saved=(await app.db()).settings.cashHandovers;
-  expect(saved.slice(0,3)).toEqual([bad,fix,future]);
-  expect(saved).toHaveLength(4);
-});
+for (const width of [320,360,375,390,412,430]) {
+  test(`phone layout at ${width}px: history and monthly totals are cards, no sideways scrolling`,async({app,page})=>{
+    await page.setViewportSize({width,height:800});
+    await boot(app,page);
+    await openWeek(page);
+    expect(await page.evaluate(()=>{const m=document.getElementById('modal-box')||document.querySelector('#overlay .modal');return m.scrollWidth-m.clientWidth;})).toBeLessThanOrEqual(0);
+    await page.locator('#ho-note').fill('A long note about the broken faucet in room five and the missing receipt for the paint');
+    await page.locator('#ho-cash').fill('1800');await save(page);
+    const r=await page.evaluate(()=>({page:document.documentElement.scrollWidth-document.documentElement.clientWidth,
+      wraps:[...document.querySelectorAll('#handover-history .tbl-wrap')].map(w=>w.scrollWidth-w.clientWidth),
+      display:getComputedStyle(document.querySelector('#tbl-handovers tbody tr')).display,
+      labels:[...document.querySelectorAll('#tbl-handovers tbody td')].slice(0,8).map(td=>td.dataset.label)}));
+    expect(r.page).toBeLessThanOrEqual(0);
+    expect(Math.max(...r.wraps)).toBeLessThanOrEqual(0);
+    expect(r.display).toBe('block');
+    expect(r.labels).toEqual(['Date','Period','Collected by caretaker','Paid to you directly','Expenses','Expected','Received','Difference']);
+  });
+}

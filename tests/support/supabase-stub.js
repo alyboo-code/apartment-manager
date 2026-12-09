@@ -97,6 +97,23 @@
       details: null, hint: 'Phase 1 arrangements can only be changed from the current app version.', code: 'P0001' } : null;
   }
 
+  // Model of docs/sql/task-019-cash-handovers.sql (the real SQL is tested against PostgreSQL in
+  // docs/sql/nonprod): owner-only, insert-only; no item in two current handovers; one correction each.
+  function handoverInsertError(list, row) {
+    const deny = message => ({ message, details: null, hint: null, code: 'P0001' });
+    if (row.user_id !== __TEST__.userId) return { message: 'new row violates row-level security policy for table "cash_handovers"', details: null, hint: null, code: '42501' };
+    const own = list.filter(r => r.user_id === row.user_id);
+    if (row.supersedes) {
+      if (!own.some(r => r.id === row.supersedes)) return deny('Handover to correct was not found');
+      if (list.some(r => r.supersedes === row.supersedes)) return deny('This handover was already corrected');
+    }
+    const keys = e => [...(e.payments || []).map(l => 'p:' + l.id), ...(e.expenses || []).map(l => 'e:' + l.id)];
+    const mine = new Set(keys(row.entry || {}));
+    const clash = own.filter(h => h.id !== row.supersedes && !list.some(s => s.supersedes === h.id))
+      .reduce((n, h) => n + keys(h.entry || {}).filter(k => mine.has(k)).length, 0);
+    return clash ? deny(`Already in another handover: ${clash} item(s)`) : null;
+  }
+
   // ---- Query builder -------------------------------------------------------
   class Query {
     constructor(table) {
@@ -172,6 +189,20 @@
         // Apply eq filters so user_id scoping is genuinely exercised, not assumed.
         for (const f of this._filters) rows = rows.filter(r => r && r[f.col] === f.val);
         return Promise.resolve({ data: rows.map(r => ({ ...r })), error: null });
+      }
+
+      if (table === 'cash_handovers' && this._op !== 'insert') {
+        return Promise.resolve({ error: { message: 'permission denied for table cash_handovers', details: null, hint: null, code: '42501' } });
+      }
+      if (this._op === 'insert') {
+        const list = __TEST__.rows[table] || (__TEST__.rows[table] = []);
+        for (const row of [].concat(this._payload)) {
+          if (list.some(r => r.id === row.id)) return Promise.resolve({ error: { message: 'duplicate key value violates unique constraint', details: null, hint: null, code: '23505' } });
+          const err = table === 'cash_handovers' ? handoverInsertError(list, row) : null;
+          if (err) return Promise.resolve({ error: err });
+          list.push(JSON.parse(JSON.stringify({ created_at: new Date().toISOString(), ...row })));
+        }
+        return Promise.resolve({ error: null });
       }
 
       if (this._op === 'upsert') {

@@ -74,7 +74,7 @@ money. Legacy moved-out profiles default to History when opting in, preventing a
 | Payment mode and notes | `mode`, `notes` | shipped |
 | Partial payments / running balance | `"paidAmount"`, `balance`, `status` | shipped |
 | Overdue alerts | `renderOverdueAlerts()`, `#dash-overdue` | shipped |
-| Weekly caretaker cash handover (reference-only) | `openHandoverModal()`, `saveHandover()`, `renderHandovers()`, `#handover-card` | task-019; held for human merge |
+| Weekly caretaker cash handover (reference-only) | `openHandoverModal()`, `saveHandover()`, `loadHandovers()`, `renderHandovers()`, `#handover-card` | task-019; insert-only cash_handovers table (D-055) |
 | Online payment collection | — | **non-goal** (see `docs/PROJECT.md`) |
 
 ## Expenses

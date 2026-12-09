@@ -272,24 +272,44 @@ Verify: index.html contains "function saveDueCorrection"
 
 ## D-054 — Cash handovers reference payments; they never are payments
 
-**Decision (TASK-019):** A weekly caretaker handover is stored in the account's settings.cashHandovers
-as an append-only list. Each entry lists existing payment and expense ids with amount snapshots, who
+**Decision (TASK-019):** A weekly caretaker handover is an append-only record (storage: D-055; it was
+first kept in settings.cashHandovers, never released). Each entry lists existing payment and expense ids with amount snapshots, who
 received each payment (caretaker or owner directly), an optional rent / electricity split, amounts
 handed over earlier, and the cash and transfer received. Expected = caretaker-received payments −
 included expenses − handed over earlier; difference = received − expected. A payment or expense can be
 in one current handover only. A correction appends a new entry that supersedes the old one.
 
 **Why:** The owner reconciles the caretaker's cash weekly. Creating payments from a handover would
-double revenue and change tenant balances; referencing existing records cannot. Settings already holds
-per-account metadata written through the existing per-row path, so no schema change is needed.
+double revenue and change tenant balances; referencing existing records cannot. Amount snapshots are stored with each handover, so later payment or expense edits never change history.
 
 **Tradeoff:** Payments carry no rent/electricity split, so the split is optional per handover line.
-Settings is written as one row. A handover save re-reads the server copy, keeps handovers saved
-by another device and refuses to save if that read fails (so no offline handover saves). Still, any
-settings save, including a handover save, sends this device's copy of the other settings keys, and a tab
-opened before another device's change can drop it; the stale-client guard protects only the starting
-balances. Reload other devices before the weekend handover. Unrecognised entries are carried unchanged.
-The imported 2026-12-07 report stays as recorded and outside the totals.
+The imported 2026-12-07 report stays as recorded in settings and outside the totals.
 
 Verify: index.html contains "function saveHandover"
 Verify: index.html contains "function handoverAllocated"
+
+## D-055 — Cash handovers live in their own insert-only table, checked by the database
+
+**Decision (TASK-019 deployment conditions):** Handovers are rows of public.cash_handovers (id,
+user_id, supersedes, entry jsonb, created_at), created by docs/sql/task-019-cash-handovers.sql. API
+roles get SELECT and INSERT only, owner-only RLS on both. A BEFORE INSERT trigger serializes one
+account's saves with a transaction advisory lock, refuses an insert whose payments or expenses are in
+another current handover, and refuses correcting a missing or already-corrected handover; a unique
+partial index allows one correction per handover. The client reads with a user_id filter
+(loadHandovers) and saves with one direct insert, reported as saved only after the server accepts it.
+
+**Why:** The settings row is written whole, last-write-wins, so a stale phone or tab could drop a
+handover saved elsewhere. Financial handover records must never be overwritten or lost. With no UPDATE
+or DELETE grant and the table outside db, no settings save, outbox replay, Restore or stale device can
+touch them, and two devices cannot allocate the same payment: the server decides, not the client.
+
+**Tradeoff:** A documented exception to the single persistUpsert write path (Hard Rule 3): append-only
+inserts with no outbox, so a handover cannot be saved offline; the form stays open with "Not saved" and
+nothing changes. A failed read shows an error with Retry and blocks new handovers (Hard Rule 4).
+Handovers are per account like every table; two accounts do not share a property's history. Rows are
+not part of the JSON backup or Restore. Rollback is DROP TABLE plus DROP FUNCTION, only before any real
+handover exists; afterwards it needs a data export first.
+
+Verify: index.html contains "function loadHandovers"
+Verify: index.html contains "from('cash_handovers')"
+Verify: docs/sql/task-019-cash-handovers.sql contains "pg_advisory_xact_lock"
