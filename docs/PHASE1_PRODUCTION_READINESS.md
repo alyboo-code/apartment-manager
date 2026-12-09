@@ -173,6 +173,15 @@ automatic November carry-forward: December arrangement bills start with previous
    badge counts only this account's changes, and the ownerless backup uploads only after the
    signed-in owner explicitly confirms it belongs to their account.
 
+Known, accepted for release (TASK-017 review should-fix, not built under the freeze):
+- An unmatched ownerless older delete stays red and blocks refresh and arrangement saves on that
+  device until discarded (only deletes queued by versions before TASK-016).
+- Bill Sheet note/preference saves still pause while another account's op is held on the device.
+- The backup prompt lists rooms, bills, payments and expenses; upload also writes maintenance,
+  mortgage records and this account's settings from the backup (pre-existing behaviour).
+- The backup prompt repeats on each page load until uploaded; same-user re-sign-in without reload
+  does not re-prompt.
+
 **Phase 1 development is frozen after TASK-017 (owner decision, 2026-12-09).** Next are the release
 gates, in order, each separately approved: hosted compatibility verification on staging, production
 backup and point-in-time restore verification, then the migration and deployment approval gates.

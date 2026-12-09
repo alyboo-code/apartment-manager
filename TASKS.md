@@ -6,7 +6,7 @@ Risk: High
 
 ### TASK-017 — Queued writes and the legacy backup never cross accounts; consistent sync wording
 
-status: review
+status: approved
 owner: builder
 source: explicit human request (2026-12-09), TASK-016 re-review should-fix items; final Phase 1 task
 risk: High

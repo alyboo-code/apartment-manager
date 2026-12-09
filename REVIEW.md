@@ -1274,3 +1274,99 @@ Gate: approved (held), not done. TASK-016 changes the apt_outbox queue, flushOut
 persistUpsert/persistDelete error handling and queued-op shape, write-status reporting and the legacy
 bulkReplaceCloud upload (Hard Rules 3-6 surface), so it is red-zone under D-032: main is not merged; the
 human reviews branch task-016 and merges. No production access, merge or deploy.
+
+## TASK-017 independent review — 2026-12-09 — APPROVED (held)
+
+Reviewed in a fresh context: git diff baa9215..task-017 (commit 24ba5fe); TASK-017 contract, CHANGELOG and
+TEST_REPORT entries, D-051/D-052, the TASK-016 review entries, tests/account-isolation.spec.js, the changed
+assertions in tests/failed-save-recovery.spec.js and tests/phase1.spec.js, and the stub change. index.html
+read by function ranges (loadOutbox/enqueue, classifyWriteError, persistUpsert/persistDelete, flushOutbox,
+bulkReplaceCloud/replaceCloudWithDb, updateSyncStatus, the unsaved-change review block, discardOutboxOp,
+reloadRecordFromServer, syncLocalBackup and the legacy prompt functions, saveManagementDraft, the bill-sheet
+settings guards, refreshFromCloud, bindCloudListeners/init).
+
+Requirement checks:
+1. Badge wording: updateSyncStatus and renderOutboxReview now share the same own/foreign split
+   (isOwnOutboxOp). With only another account's ops the badge reads "✓ Your changes are saved · N held for
+   another account" and the panel "✓ Your changes are saved to the cloud." Foreign hardError strings no
+   longer reach the badge title. Resolves the TASK-016 should-fix.
+2. No cross-account replay: flushOutbox skips any op failing isOwnOutboxOp (upsert payload.user_id, delete
+   owner). Every replay path goes through flushOutbox (persistUpsert/persistDelete opportunistic flush,
+   syncLocalBackup, refreshFromCloud, bill-sheet settings, saveManagementDraft via persistUpsert), so no
+   path writes another account's op under the signed-in user. Ops with no owner: upserts always carry
+   user_id via rowPayload (including legacy-upload and settings ops); only pre-TASK-016 deletes are
+   ownerless. Those now replay as delete().eq(id).eq(user_id = session).select('id'): they can only ever
+   remove a row of the signed-in account (client filter plus RLS), a matched row counts as done, and a
+   zero-row result is kept as a red hardError op (shown, discardable, retried per flush as a harmless
+   no-op). No loop beyond one request per flush, no own data lost, no foreign row reachable.
+   discardOutboxOp/copyOutboxOp/reloadRecordFromServer still refuse or skip foreign ops (unchanged).
+3. Legacy backup: syncLocalBackup no longer uploads on any path (init or the 'online' listener); it only
+   opens openLegacyBackupPrompt once per signed-in user per page load (_legacyPromptFor). Upload is
+   disabled until the checkbox is ticked, and uploadLegacyBackup re-checks the box, the tick, and
+   box.dataset.owner === current session user before reading apt_local_db. "Not my data", ✕ and overlay
+   click all leave apt_local_db in place; it is asked again on the next load. Upload still runs
+   bulkReplaceCloud under gen 0 (legacy identity, TASK-016 unchanged); a wrongly confirmed foreign row id
+   is still refused by RLS on update, never overwritten. Unparseable backups are removed (as before).
+   XSS: room numbers and email go through esc(), owner id through escAttr(); probe with
+   `<img onerror>` as a room number rendered no element and ran nothing. Mobile 360x740: prompt fits, no
+   horizontal scroll, buttons 44px tall, label is tappable for the checkbox.
+4. Tests: 6 new specs cover each criterion.
+
+Changed pre-existing assertions (judged legitimately superseded, not weakened):
+- failed-save-recovery legacy tests: the native confirm() text assertion is removed because the confirm()
+  no longer exists; it is replaced by an explicit tick-and-upload step, and every downstream assertion
+  (legacy header, refused/held counts, uploaded values) is unchanged.
+- failed-save-recovery cross-account test: previously asserted the foreign op became `outdated`, which
+  means it WAS sent under user-1 and refused. It now asserts no rooms write at all, a stronger statement
+  of the same privacy intent; the rest of the test is unchanged.
+- phase1 "pending outbox prevents stale configuration": the blocking case now uses this account's own
+  pending op (the protection the test name describes is still asserted) and adds the new requirement
+  that a foreign held op does not block and is never written.
+- Stub: delete().select() returning the removed rows as {id} matches postgrest-js 2.x (select() after
+  delete sets Prefer: return=representation; PostgREST returns only rows the RLS policies let the user
+  see, which are exactly the rows it could delete). Plain delete still returns { error: null }.
+
+Hard Rules: 3 unchanged (per-row persistUpsert; bulkReplaceCloud only from the explicit confirmed
+upload). 4 unchanged (no read path touched). 5 strengthened (no foreign replay; every delete still
+filters user_id). 6 preserved (zero-row ownerless delete shown red, never reported saved or silently
+dropped). 7 untouched (no billing arithmetic in the diff; billing specs pass).
+
+Must-fix: none.
+
+Should-fix (non-blocking):
+- A held zero-row ownerless delete is red but not `outdated`, so refreshFromCloud's
+  `ownOutbox().some(op => !op.outdated)` gate keeps flushing instead of refreshing, and
+  saveManagementDraft refuses arrangement saves, until the owner discards it. Verified by probe: with
+  {type:'delete',table:'rooms',id:'room-x'} held, a server-side edit to room-2 never appeared after
+  refreshFromCloud(). Before TASK-017 such an op was dropped silently. It is visible (red badge, Discard
+  works) and only affects deletes queued by the pre-TASK-016 app, so not a release blocker; consider not
+  letting this specific held op gate refresh.
+- saveBillSheetNoteNow and syncBillSheetPreferences still check
+  `loadOutbox().some(op => op.payload && op.payload.user_id !== owner)`, so another account's held op
+  blocks this account's bill-sheet notes/preferences ("Sign in to the account with pending changes
+  first"). Pre-existing guard, but foreign ops now persist until that account signs in, so the block can
+  last indefinitely. Use ownOutbox() there for consistency with refresh/arrangement saves.
+- The prompt summary lists rooms, bills, payments and expenses only; the upload also writes maintenance
+  and mortgages and replaces this account's settings row with the backup's (pre-existing
+  bulkReplaceCloud behaviour). Say so in the prompt.
+- Minor: _legacyPromptFor is not reset on sign-out, so the same user signing back in within one page
+  load is not re-prompted (next reload is); a declined backup re-prompts on every load. The checkbox is
+  13px on mobile (label is tappable).
+
+Independent verification:
+- Static server on 127.0.0.1:4173 already up (HTTP 200).
+- npx playwright test --workers=1: 116 passed, 0 failed (1.2m).
+- Probes (temporary spec, deleted): ownerless held delete blocks refresh (see should-fix 1); mobile
+  prompt layout; XSS in room number; foreign op blocks bill-sheet guard (should-fix 2).
+- Mutation 1: flushOutbox skip reduced to `if (op.outdated) continue;` -> account-isolation 2 failed
+  (foreign upsert test, owned foreign delete test) plus the failed-save-recovery cross-account test
+  (3 failed, 13 passed across the two specs).
+  Mutation 2: syncLocalBackup auto-ticks and calls uploadLegacyBackup -> account-isolation 2 failed,
+  4 passed. Each restored with git checkout index.html.
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1: 18/18 hold.
+- git status after review: only REVIEW.md modified.
+
+Gate: approved (held), not done. TASK-017 changes flushOutbox replay and the apt_outbox ownership rules,
+write-status reporting (badge) and the legacy bulkReplaceCloud upload trigger (Hard Rules 3, 5, 6
+surface), so it is red-zone under D-032: main is not merged; the human reviews branch task-017 and
+merges. No production access, merge or deploy.
