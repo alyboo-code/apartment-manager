@@ -1214,3 +1214,63 @@ Gate: rework -> status: codex. When re-approved, TASK-016 lands approved, not do
 apt_outbox queue, flushOutbox replay, persistUpsert/persistDelete error handling, write-status
 reporting and the legacy bulkReplaceCloud upload (Hard Rules 3-6 surface), so it is red-zone under
 D-032 and held for human merge. No production access, merge or deploy.
+
+## TASK-016 independent re-review after rework — 2026-12-09 — APPROVED (held)
+
+Reviewed in a fresh context: git diff 2021290..task-016 (full task) and git diff 0515147..e4e06c4 (rework);
+the previous REWORK entry, TASK-016 contract, CHANGELOG and TEST_REPORT rework entries, the DATA_MODEL,
+ARCHITECTURE and readiness-packet edits. index.html read by function ranges (persistDelete, flushOutbox,
+updateSyncStatus, the unsaved-change review block, reloadRecordFromServer, syncLocalBackup,
+refreshFromCloud, bindCloudListeners/init). The stub is unchanged by the rework.
+
+Previous must-fix:
+1. Resolved. reloadRecordFromServer skips any op failing isOwnOutboxOp(), so another account's queued
+   settings (or row) op is never re-applied; the server re-read is still user_id-scoped and returns
+   false on .error before touching db (Hard Rules 4, 5, 7). The new spec discards user-1's settings op
+   with a user-2 settings op queued and asserts db.settings stays at user-1's server config (17, not 999).
+2. Resolved. renderOutboxReview lists only the session user's ops and shows a count-only line for the
+   rest; copyOutboxOp and discardOutboxOp both refuse a foreign op even when called directly (spec
+   asserts nothing copied and the op kept). Ownership: upsert payload.user_id (always set by rowPayload,
+   including legacy-upload and settings ops), delete `owner` (new). Deletes queued before TASK-016 have
+   no owner and are treated as this account's; they are described from this account's db only, so at most
+   an opaque record id is shown, and discarding one changes nothing a flush would not already do (flush
+   replays deletes under the session user_id, a zero-row no-op for a foreign id). No leak found.
+
+Should-fix handling: escAttr-in-onclick replaced by data-op + dataset (resolved; data-op is a
+double-quoted attribute escaped by esc). Legacy refused count now counts only ops not present before the
+upload (resolved, asserted: toast 4, badge 5). Refresh during the legacy upload: _legacyUploading is set
+synchronously before the first await, so the 'online' listener's refreshFromCloud() is skipped (resolved).
+Open details survive the sync re-render (resolved, tested). Foreign-delete replay recorded in the
+readiness packet as pre-existing (acceptable; out of scope).
+
+Other checks: discard still issues no server write or delete; flush merge by opId and the _flushing
+refusal in discard are unchanged; per-op generation tagging unchanged (legacy ops keep gen 0, nothing
+laundered); no billing arithmetic touched; Hard Rule 3 unchanged.
+
+Must-fix: none.
+
+Should-fix (non-blocking):
+- updateSyncStatus still counts another account's ops in the badge (red "N NOT saved") and puts their
+  hardError strings in its title, while the panel for that account can say "All changes are saved to the
+  cloud". Scope the badge to own ops (with a separate "other account" hint) or word the panel line as
+  "Your changes are saved" so the two never contradict.
+- Pre-existing, unchanged: flushOutbox still replays another account's queued upserts under the current
+  session (RLS refuses them, so they turn red) and drops their deletes as zero-row; the new `owner`
+  field and isOwnOutboxOp() make a follow-up "hold foreign ops until their owner signs in" easy.
+- Pre-existing, unchanged: the apt_local_db legacy backup carries no owner, so it is uploaded under
+  whoever signs in first on that device (now under the legacy identity, so protected records are refused).
+
+Independent verification:
+- Static server on 127.0.0.1:4173 already up (HTTP 200).
+- npx playwright test --workers=1 --reporter=line: 110 passed, 0 failed (1.2m).
+- Mutation 1: dropped `!isOwnOutboxOp(op)` in reloadRecordFromServer -> failed-save-recovery 1 failed
+  (cross-account test), 9 passed. Mutation 2: renderOutboxReview lists all ops (q = all) -> same 1 failed,
+  9 passed. Mutation 3: dropped the ownership check in discardOutboxOp -> same 1 failed, 9 passed. Each
+  restored with git checkout index.html.
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1: 16/16 hold.
+- git status after review: only REVIEW.md modified.
+
+Gate: approved (held), not done. TASK-016 changes the apt_outbox queue, flushOutbox replay,
+persistUpsert/persistDelete error handling and queued-op shape, write-status reporting and the legacy
+bulkReplaceCloud upload (Hard Rules 3-6 surface), so it is red-zone under D-032: main is not merged; the
+human reviews branch task-016 and merges. No production access, merge or deploy.

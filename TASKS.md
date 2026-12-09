@@ -6,7 +6,7 @@ Risk: High
 
 ### TASK-016 — Failed-save recovery: review, copy and discard rejected local writes
 
-status: review
+status: approved
 owner: builder
 source: explicit human request (2026-12-09), TASK-015 review should-fix items 1 and 2
 risk: High
