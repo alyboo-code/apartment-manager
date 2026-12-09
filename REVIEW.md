@@ -1126,3 +1126,91 @@ flushOutbox replay (Hard Rules 3/6 surface), the Supabase client used by every r
 adds database triggers on rooms, bills, payments and settings (schema). Held for human merge; main is
 not merged. No production migration, guard installation, configuration or deployment is authorized
 by this approval.
+
+## TASK-016 independent failed-save recovery review — 2026-12-09 — REWORK
+
+Reviewed in a fresh context: git diff 2021290..task-016 (0515147); TASK-016 contract, CHANGELOG and
+TEST_REPORT entries, D-050, D-051, docs/sql/phase1-stale-client-guard.sql, tests/failed-save-recovery.spec.js
+and the tests/support/supabase-stub.js changes. index.html read by function ranges.
+
+What holds:
+- Hard Rule 3: no whole-db write added. Discard and reloadRecordFromServer only remove the local op and
+  SELECT; no server upsert or delete is reachable from discard (confirmed in code and by the spec's
+  write log). bulkReplaceCloud stays per-row and is reached only from Restore and the legacy upload.
+- Hard Rule 4: reloadRecordFromServer returns false on .error before touching db; a null settings
+  row maps to defaults exactly as loadDB does; a null row for an id removes it only after a successful
+  read (server truth).
+- Hard Rule 5: the re-read filters user_id (+ id); persistUpsert payloads still go through rowPayload.
+- Hard Rule 6: outdated refusals stay hardError (red), the quiet legacy path still queues with
+  hardError and shows a summary error toast; "All changes saved" is set only when flushOutbox removed
+  accepted ops and the queue is empty.
+- Hard Rule 7: no billing arithmetic touched; Room 8 and billing specs unchanged and passing.
+- Generation tagging: clientInfoFor/tagForGen replay each op under its own gen; flush copies ops with
+  spread and never adds gen; legacy-upload offline/refused ops are enqueued with gen 0 (no gen field),
+  so nothing is laundered into the current identity. The version marker is documented as
+  compatibility only (D-051).
+- Old ops without opId get one in loadOutbox and it is persisted before use. flushOutbox merges by opId
+  into the queue as it is at the end, so mid-flush enqueues survive; discard is refused while
+  _flushing and is synchronous from the check through writeOutbox (confirm blocks), so it cannot
+  interleave with a flush merge.
+- syncLocalBackup restores db in finally; refused legacy rows are held in the outbox before
+  apt_local_db is removed. refreshFromCloud only ignores outdated ops; any op that can still save
+  still blocks refresh.
+- Escaping: every user-derived string in the panel (d.what, hardError, the JSON detail) goes through
+  esc(); confirm/toast/title are text contexts.
+- Stub guard model matches the SQL rules for rooms/bills/payments/settings including the settings
+  upsert INSERT-then-UPDATE leg; it is opt-in (staleGuard) and a configured failure takes precedence,
+  so existing tests are unaffected. The single-select change returns the first row matching all
+  filters, which is stricter-or-equal to the old rows[0] check for every existing caller.
+
+Must-fix:
+1. index.html reloadRecordFromServer — re-applies queued settings ops from ANY account. The settings
+   branch takes the last non-outdated settings upsert in the outbox without checking
+   op.payload.user_id. The outbox survives doLogout (the app already guards this state elsewhere:
+   "Sign in to the account with pending changes first"). Reproduced with a temporary probe spec
+   (deleted): signed in as user-1 with a queued user-2 settings op (rejected by RLS) and a rejected
+   user-1 settings op; discarding the user-1 op set db.settings to user-2's config (elecRate 999,
+   note "OTHER ACCOUNT"). Refresh stays blocked by the other account's non-outdated op, so user-1 keeps
+   billing at another landlord's rates, and any settings save writes that config under user-1's
+   user_id. Hard Rules 5 and 7. Fix: re-apply only ops whose payload.user_id equals the session user
+   (also for non-settings tables, for consistency).
+2. index.html renderOutboxReview / describeOutboxOp / outboxDetailText / copyOutboxOp — the review
+   panel renders, copies and offers discard for another account's queued ops on this device. Same
+   probe: user-1's panel showed "Secret Tenant of user-2" with full JSON and a Discard button.
+   This is a new surface (the badge previously showed only counts and error text) and is exactly
+   Hard Rule 5's "one landlord seeing another's tenants". Fix: list only the session user's ops in
+   detail; summarise others as "N changes belong to another account on this device — sign in to that
+   account to review them", without details, Copy or Discard. Add a regression test for both items.
+
+Should-fix (non-blocking):
+- index.html renderOutboxReview: opId is put in onclick="copyOutboxOp('…')" via escAttr. HTML entity
+  decoding turns &#39; back into a quote before the JS parses, so escAttr does not protect a JS string
+  in an attribute. opId is always uid()-generated today, so not exploitable, but prefer
+  data-op + this.closest('[data-op]').dataset.op.
+- index.html syncLocalBackup: the refused count counts every gen-less hardError op, including
+  pre-existing ones, not only those from this upload.
+- index.html syncLocalBackup (pre-existing pattern): db is swapped to the backup across awaits; the
+  'online' listener runs syncLocalBackup and refreshFromCloud together, so a refresh can land mid-upload
+  and finally then restores the older prev. Display staleness only; capture-and-compare or skip
+  refresh while the upload runs.
+- updateSyncStatus re-renders the open panel on every status change, collapsing an open details
+  block during a flush; minor on mobile.
+- Pre-existing, outside this diff: queued delete ops carry no user_id, so another account's delete
+  replays as a zero-row success and is silently dropped; the cross-account guards in
+  saveManagementDraft and the bill-sheet writer also miss them. Track separately.
+
+Independent verification:
+- npx playwright test --workers=1 --reporter=line: 108 passed, 0 failed (1.2m); server on
+  127.0.0.1:4173.
+- Mutation 1: removed `if (op.outdated) continue;` in flushOutbox -> failed-save-recovery 3 failed,
+  5 passed (outdated-not-retried, multi-op, legacy backup). Mutation 2: legacy upload as
+  bulkReplaceCloud({ quiet: true }) (current gen) -> 1 failed (legacy backup test), 7 passed. Both
+  restored with git checkout index.html.
+- Cross-account probe (temporary tests/zz-reviewer-probe.spec.js, deleted): confirmed must-fix 1 and 2.
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1: 16/16 hold.
+- git status after review: only REVIEW.md modified.
+
+Gate: rework -> status: codex. When re-approved, TASK-016 lands approved, not done: it changes the
+apt_outbox queue, flushOutbox replay, persistUpsert/persistDelete error handling, write-status
+reporting and the legacy bulkReplaceCloud upload (Hard Rules 3-6 surface), so it is red-zone under
+D-032 and held for human merge. No production access, merge or deploy.

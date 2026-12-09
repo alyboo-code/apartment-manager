@@ -972,9 +972,9 @@ async function persistDelete(table, id) {
     const cls = classifyWriteError(e);
     if (cls.offline) {
       console.warn('Delete ' + table + ' deferred (offline) — queued:', e);
-      enqueue({ type: 'delete', table, id });
+      enqueue({ type: 'delete', table, id, owner: _session.user.id });
     } else {
-      enqueue({ type: 'delete', table, id, hardError: cls.message, ...(cls.outdated ? { outdated: true } : {}) });
+      enqueue({ type: 'delete', table, id, owner: _session.user.id, hardError: cls.message, ...(cls.outdated ? { outdated: true } : {}) });
       reportWriteRejection(table, cls.message);
     }
   }
@@ -1113,6 +1113,12 @@ function updateSyncStatus() {
 }
 
 // ---- Unsaved-change review (TASK-016) ----
+// The queue survives sign-out, so it can hold another account's ops. Those are never shown,
+// copied, discarded or re-applied here (Hard Rule 5). Upserts carry user_id; deletes record
+// `owner` from TASK-016 on. Older deletes carry only an id and are described from this
+// account's own db, so they reveal nothing of another account.
+function outboxOpOwner(op) { return op.type === 'upsert' ? op.payload && op.payload.user_id : op.owner; }
+function isOwnOutboxOp(op) { const o = outboxOpOwner(op); return !o || (!!_session && o === _session.user.id); }
 const OUTBOX_TABLE_LABEL = { rooms: 'Room', bills: 'Bill', payments: 'Payment', expenses: 'Expense',
   maintenance: 'Maintenance', mortgages: 'Mortgage payment', settings: 'Settings' };
 function outboxRecord(op) {
@@ -1155,8 +1161,10 @@ function openOutboxReview() {
 function renderOutboxReview() {
   const box = document.getElementById('outbox-review');
   if (!box) return;
-  const q = loadOutbox();
+  const all = loadOutbox(), q = all.filter(isOwnOutboxOp), foreign = all.length - q.length;
   const failed = q.filter(op => op.hardError), pending = q.filter(op => !op.hardError);
+  // Keep any open "details" open across the re-render a sync triggers.
+  const open = new Set([...box.querySelectorAll('[data-op] details[open]')].map(d => d.closest('[data-op]').dataset.op));
   const item = op => {
     const d = describeOutboxOp(op), id = escAttr(op.opId);
     const why = op.outdated
@@ -1166,12 +1174,13 @@ function renderOutboxReview() {
     return `<li class="ob-item ${op.hardError ? 'failed' : 'pending'}" data-op="${id}">
       <div class="ob-what">${esc(d.what)}</div>
       <div class="ob-why">${op.hardError ? '<strong>NOT saved.</strong> ' : '<strong>Pending.</strong> '}${why}</div>
-      <details><summary>Review unsaved details</summary><pre>${esc(outboxDetailText(op))}</pre></details>
-      <div class="ob-actions"><button class="btn btn-sec" onclick="copyOutboxOp('${id}')">Copy details</button>
-      ${op.hardError ? `<button class="btn btn-err" onclick="discardOutboxOp('${id}')">Discard…</button>` : ''}</div></li>`;
+      <details${open.has(op.opId) ? ' open' : ''}><summary>Review unsaved details</summary><pre>${esc(outboxDetailText(op))}</pre></details>
+      <div class="ob-actions"><button class="btn btn-sec" onclick="copyOutboxOp(this.closest('[data-op]').dataset.op)">Copy details</button>
+      ${op.hardError ? `<button class="btn btn-err" onclick="discardOutboxOp(this.closest('[data-op]').dataset.op)">Discard…</button>` : ''}</div></li>`;
   };
   box.innerHTML = `<div class="modal-hdr"><span class="modal-title">Unsaved changes</span><button class="modal-close" aria-label="Close" onclick="closeModal()">✕</button></div>
     ${!q.length ? '<p class="ob-ok">✓ All changes are saved to the cloud.</p>' : ''}
+    ${foreign ? `<p class="ob-why">${foreign} queued change${foreign > 1 ? 's belong' : ' belongs'} to another account used on this device. Sign in to that account to review ${foreign > 1 ? 'them' : 'it'}.</p>` : ''}
     ${failed.length ? `<h3 class="ob-sec">NOT saved (${failed.length})</h3><ul class="ob-list">${failed.map(item).join('')}</ul>` : ''}
     ${pending.length ? `<h3 class="ob-sec">Pending sync (${pending.length})</h3><ul class="ob-list">${pending.map(item).join('')}</ul>` : ''}
     ${q.length ? '<p class="ob-why">Everything not listed here is saved. Discarding removes only that change from this device; nothing already saved is deleted.</p>' : ''}
@@ -1179,7 +1188,7 @@ function renderOutboxReview() {
 }
 async function copyOutboxOp(opId) {
   const op = loadOutbox().find(o => o.opId === opId);
-  if (!op) return;
+  if (!op || !isOwnOutboxOp(op)) return;
   const text = outboxDetailText(op);
   try { await navigator.clipboard.writeText(text); toast('Copied unsaved details'); }
   catch (e) {
@@ -1194,7 +1203,7 @@ async function copyOutboxOp(opId) {
 async function discardOutboxOp(opId) {
   if (_flushing) { toast('Sync in progress — try again in a moment', 't-err'); return; }
   const op = loadOutbox().find(o => o.opId === opId);
-  if (!op || !op.hardError) return;
+  if (!op || !op.hardError || !isOwnOutboxOp(op)) return;
   if (!confirm(`Discard this unsaved change?\n\n${describeOutboxOp(op).what}\n\nIt was NOT saved to the cloud. Only this change is removed from this device; nothing already saved is deleted. Copy the details first if you need them.`)) return;
   writeOutbox(loadOutbox().filter(o => o.opId !== opId));
   updateSyncStatus();
@@ -1212,7 +1221,7 @@ async function reloadRecordFromServer(table, id) {
   if (error) return false;
   let local = table === 'settings' ? (data ? data.config : newDB().settings) : data;
   for (const op of loadOutbox()) {
-    if (op.table !== table || op.outdated) continue;
+    if (op.table !== table || op.outdated || !isOwnOutboxOp(op)) continue;
     if (table === 'settings') { if (op.type === 'upsert') local = op.payload.config; continue; }
     if (op.type === 'upsert' && op.payload && op.payload.id === id) local = { ...op.payload };
     if (op.type === 'delete' && op.id === id) local = null;
@@ -1225,6 +1234,8 @@ async function reloadRecordFromServer(table, id) {
   return true;
 }
 
+// While the old backup temporarily stands in for `db`, a focus/online refresh must not run.
+let _legacyUploading = false;
 // Try to push any queued offline changes to the cloud. Also performs a
 // one-time migration of any full-db backup left by an older app version.
 async function syncLocalBackup() {
@@ -1237,10 +1248,11 @@ async function syncLocalBackup() {
         // identity (gen 0): the server's stale-client guard judges it exactly as it would judge the
         // old app. Uploading through this version never makes old data trusted. Refused rows stay
         // queued (red) for the owner to review, copy or discard; they are never retried blindly.
+        const before = new Set(loadOutbox().map(op => op.opId));
         const prev = db;
-        db = data;
-        try { await bulkReplaceCloud({ gen: 0, quiet: true }); } finally { db = prev; }
-        const refused = loadOutbox().filter(op => !(op.gen >= 1) && op.hardError).length;
+        db = data; _legacyUploading = true;
+        try { await bulkReplaceCloud({ gen: 0, quiet: true }); } finally { db = prev; _legacyUploading = false; }
+        const refused = loadOutbox().filter(op => !before.has(op.opId) && op.hardError).length;
         toast(refused ? `⚠ ${refused} older change${refused > 1 ? 's were' : ' was'} NOT saved — tap the red badge to review`
                       : 'Older offline changes synced to cloud', refused ? 't-err' : '');
       }
@@ -5449,7 +5461,7 @@ function renderAll() {
 let _refreshing = false;
 let _lastRefresh = 0;
 async function refreshFromCloud() {
-  if (_refreshing || !_session) return;
+  if (_refreshing || _legacyUploading || !_session) return;
   const overlay = document.getElementById('overlay');
   if (overlay && overlay.classList.contains('open')) return;
   // Ops refused as outdated never replay, so they must not freeze refresh forever; anything that

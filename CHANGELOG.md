@@ -326,3 +326,13 @@ points to the badge. Stub: opt-in staleGuard model of the SQL trigger, writesOnl
 select applies filters. New tests/failed-save-recovery.spec.js (8). Docs: ARCHITECTURE, DATA_MODEL,
 FEATURES, D-051, readiness items 1-2 addressed. No schema, SQL, RLS, auth or billing-arithmetic change;
 no production access, merge or deploy.
+
+### TASK-016 review rework (2026-12-09)
+Must-fix: isOwnOutboxOp()/outboxOpOwner() — renderOutboxReview shows only the signed-in account's ops
+and counts the rest ("N queued changes belong to another account"); copyOutboxOp and discardOutboxOp
+refuse foreign ops; reloadRecordFromServer never re-applies another account's ops (settings included).
+persistDelete enqueues `owner`. Should-fix: panel buttons read the op id from data-op instead of an
+interpolated onclick string; open details survive re-render; the legacy upload toast counts only that
+upload's refusals; refreshFromCloud is skipped while the legacy backup stands in for db
+(_legacyUploading). Tests: cross-account and delete-owner/details tests; legacy test asserts the count.
+Pre-existing foreign-delete replay recorded in the readiness packet, not changed here.

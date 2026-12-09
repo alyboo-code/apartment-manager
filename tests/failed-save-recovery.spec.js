@@ -193,7 +193,8 @@ test('legacy backup upload is judged as the old app: managed data refused and he
     payments:[{id:'bk-pay',billId:bill.id,amount:500,date:'2026-12-01',mode:'Cash'}],
     expenses:[{id:'bk-exp',date:'2026-12-02',description:'Backup expense',category:'Repairs',amount:250}],maintenance:[],mortgages:[],
     settings:{...rows.settings.config,phase1Baseline:undefined,electricity:17}};
-  const dialogs=await boot(app,page,{rows,backup});
+  const earlier={type:'upsert',table:'rooms',payload:{...rows.rooms.find(r=>r.id==='R07'),user_id:'user-1',management:null},hardError:'Outdated Apartment Manager version',outdated:true,opId:'earlier'};
+  const dialogs=await boot(app,page,{rows,backup,outbox:[earlier]});
   await expect.poll(async()=>page.evaluate(()=>localStorage.getItem('apt_local_db'))).toBeNull();
   expect(dialogs[0]).toContain('Unsynced changes from an earlier version');
   const backupWrites=(await app.writeLog()).filter(w=>['rooms','bills','payments','expenses','settings'].includes(w.table)&&w.op==='upsert');
@@ -205,9 +206,11 @@ test('legacy backup upload is judged as the old app: managed data refused and he
   expect((await serverRow(app,'settings')).config.phase1Baseline).toEqual(rows.settings.config.phase1Baseline);
   expect((await serverRow(app,'expenses','bk-exp')).amount).toBe(250);
   const q=await app.outbox();
-  expect(q.map(o=>o.table).sort()).toEqual(['bills','payments','rooms','settings']);
-  expect(q.every(o=>o.outdated&&o.gen===undefined&&OUTDATED.test(o.hardError))).toBe(true);
-  await expect(page.locator('#sync-status')).toContainText('4 changes NOT saved');
+  const fromBackup=q.filter(o=>o.opId!=='earlier');
+  expect(fromBackup.map(o=>o.table).sort()).toEqual(['bills','payments','rooms','settings']);
+  expect(fromBackup.every(o=>o.outdated&&o.gen===undefined&&OUTDATED.test(o.hardError))).toBe(true);
+  await expect(page.locator('#toast')).toContainText('4 older changes were NOT saved');          // this upload only
+  await expect(page.locator('#sync-status')).toContainText('5 changes NOT saved');
   // Reload/flush never launders them: still refused under the legacy identity, not retried.
   const n=(await app.writeLog()).length;
   await page.evaluate(async()=>{await flushOutbox();});
@@ -222,4 +225,42 @@ test('legacy backup for an unmanaged (pre-Phase 1) account still uploads in full
   expect(await app.outbox()).toEqual([]);
   expect((await serverRow(app,'rooms','room-1')).tenant).toBe('Ana Cruz (backup)');
   await expect(page.locator('#toast')).toContainText('Older offline changes synced');
+});
+
+test("another account's queued changes on this device are never shown, copied, discarded or re-applied",async({app,page})=>{
+  const rows=seedRows();
+  await boot(app,page,{rows,outbox:[{type:'upsert',table:'rooms',
+    payload:{...rows.rooms[0],id:'u2-room',user_id:'user-2',tenant:'Secret Tenant of user-2',management:{version:1,terms:[]}}}]});
+  await expect.poll(async()=>(await app.outbox()).filter(o=>o.outdated).length).toBe(1);
+  // Settings writes are refused (reads still work): one queued for user-2, one for the signed-in user.
+  await page.evaluate(async()=>{window.__TEST__.failures={settings:{kind:'reject',writesOnly:true,message:'permission denied'}};
+    const q=loadOutbox();q.push({type:'upsert',table:'settings',opId:'u2-settings',gen:1,hardError:'permission denied',
+      payload:{user_id:'user-2',config:{...db.settings,electricity:999,name:'OTHER ACCOUNT'}}});writeOutbox(q);
+    await persistUpsert('settings',{...db.settings,electricity:18});});
+  expect(await app.outbox()).toHaveLength(3);
+  await page.locator('#sync-status').click();
+  const panel=page.locator('#outbox-review');
+  await expect(panel).toContainText('2 queued changes belong to another account');
+  await expect(panel.locator('.ob-item')).toHaveCount(1);
+  await expect(panel).not.toContainText('Secret Tenant');await expect(panel).not.toContainText('OTHER ACCOUNT');
+  // Foreign ops cannot be copied or discarded even if called directly.
+  await page.evaluate(async()=>{await copyOutboxOp('u2-settings');await discardOutboxOp('u2-settings');});
+  expect(await page.evaluate(()=>window.__copied)).toEqual([]);
+  await card(page,'Settings').getByRole('button',{name:'Discard…'}).click();
+  await expect.poll(async()=>(await app.outbox()).length).toBe(2);
+  const settings=(await app.db()).settings;
+  expect(settings.electricity).toBe(17);expect(settings.name).toBe('Test Apartments');             // never user-2's config
+  expect((await app.outbox()).every(o=>(o.payload||{}).user_id==='user-2')).toBe(true);
+});
+
+test('queued deletes record their owner; an open details section survives a sync re-render',async({app,page})=>{
+  await boot(app,page,{rows:seedRows()});
+  await app.failTables(['expenses'],'reject','permission denied');
+  await page.evaluate(async()=>{await persistDelete('expenses','exp-1');});
+  const [op]=await app.outbox();expect(op).toMatchObject({type:'delete',owner:'user-1'});
+  await page.locator('#sync-status').click();
+  const item=card(page,'Delete: Expense · Plumbing');
+  await item.locator('summary').click();await expect(item.locator('details')).toHaveAttribute('open','');
+  await page.evaluate(async()=>{await flushOutbox();});
+  await expect(item.locator('details')).toHaveAttribute('open','');
 });

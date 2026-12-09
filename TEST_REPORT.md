@@ -636,3 +636,14 @@ Worked examples superseding the first R08 example (December 2026, 100 -> 150 = 5
   failures); the task-015 baseline shows the same under identical load (4 of 300 at repeat-each 3).
 - Check-DocsConsistency: no drift; Verify-Decisions: 16/16.
 - No arithmetic changed: Room 8 (₱1,980) and all billing-math tests unchanged and passing.
+
+### TASK-016 review rework (2026-12-09)
+- tests/failed-save-recovery.spec.js: 10/10. New: user-1's panel lists only its own settings op, says
+  "2 queued changes belong to another account", never shows "Secret Tenant"/"OTHER ACCOUNT"; direct
+  copy/discard calls on a user-2 op do nothing; discarding user-1's settings op leaves db.settings at
+  user-1's server config (electricity 17), not user-2's (999). Delete ops carry owner; an open details
+  section stays open across a flush. Legacy upload toast reports 4 (this upload), badge 5 (with an
+  earlier refused op).
+- Mutation checks (each restored): re-applying foreign ops, listing foreign ops and counting all refusals
+  each fail exactly the intended test.
+- Full suite: npx playwright test --workers=1: 110 passed 0 failed (1.4m).

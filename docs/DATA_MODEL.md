@@ -178,14 +178,16 @@ still applies to concurrent devices/rate editors. No live/production synchroniza
 
 ```js
 { type: 'upsert', table: 'rooms', payload: {…row, user_id}, opId, gen?, queuedAt?, hardError?: 'message', outdated?: true }
-{ type: 'delete', table: 'rooms', id: '…',                  opId, gen?, queuedAt?, hardError?: 'message', outdated?: true }
+{ type: 'delete', table: 'rooms', id: '…', owner?,          opId, gen?, queuedAt?, hardError?: 'message', outdated?: true }
 ```
 
 Presence of `hardError` means the server *rejected* the write — this is what turns `#sync-status`
 red. Its absence means offline-and-will-retry. See Hard Rule 6. `opId` is a local id (assigned on
 first load for ops queued by older versions) used to review or discard one op. `gen` is the client
 generation that queued it (absent = legacy identity). `outdated` marks a refusal by the stale-client
-guard: that op is never retried and stays until the owner discards it (TASK-016).
+guard: that op is never retried and stays until the owner discards it (TASK-016). The queue survives
+sign-out, so ops owned by another account (upsert `payload.user_id`, delete `owner`) are never shown,
+copied, discarded or re-applied by the review panel; it only counts them.
 
 ## Persistence paths
 

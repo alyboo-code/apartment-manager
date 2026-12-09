@@ -89,6 +89,7 @@ opens `openOutboxReview()` (TASK-016): one card per op naming the room, bill or 
 `discardOutboxOp()` confirms, removes that one local op (never a server delete), then
 `reloadRecordFromServer()` re-reads the record (user_id + id) and re-applies this device's other
 still-valid queued edits to it. A failed re-read leaves the local copy in place (Hard Rule 4).
+Another account's queued ops (`isOwnOutboxOp()`) are only counted, never shown or re-applied.
 
 ### Restore — `replaceCloudWithDb()`, `bulkReplaceCloud()`
 

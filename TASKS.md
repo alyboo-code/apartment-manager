@@ -39,6 +39,8 @@ docs/PHASE1_PRODUCTION_READINESS.md, TASKS.md, CHANGELOG.md, TEST_REPORT.md.
   is not lost.
 - The legacy apt_local_db upload uses the legacy identity: protected Phase 1 records are refused and
   held for review; unmanaged accounts still upload in full.
+- Another account's queued ops on the same device are never shown, copied, discarded or re-applied
+  (review rework, Hard Rule 5); new queued deletes record their owner.
 - Legacy workflow, Hard Rules 3-7 and existing tests unchanged; mobile-friendly stacked layout.
 
 #### Constraints and verification

@@ -168,6 +168,9 @@ automatic November carry-forward: December arrangement bills start with previous
 2. Addressed on branch task-016: the `apt_local_db` legacy backup upload is sent under the legacy
    client identity, so the guard refuses old data for protected records; refused rows are held for
    review instead of becoming trusted.
+   Known, pre-existing and out of TASK-016 scope: flushOutbox replays a queued delete with the
+   signed-in user's id, so another account's queued delete is silently dropped as a zero-row delete.
+   New deletes now record their owner, which a follow-up can use to hold them for that account.
 3. API calls with the service_role key and no marker are also rejected; maintenance must use SQL
    sessions or send the marker.
 4. Verify on staging that hosted Supabase passes the extended X-Client-Info value to PostgREST. Non-production PostgreSQL/PostgREST execution
