@@ -187,6 +187,15 @@ Observed during the window, not part of this release: a separate laundry project
 `laundry_`-prefixed tables, policies, functions and triggers to this shared Supabase project.
 They do not touch apartment tables; the apartment data hashes confirm it. The G2/G3 backups predate them.
 
+### November 2026 due-date correction, 2026-12-10: PASSED
+
+TASK-018 merged to `main` (`3fbf87b`) and live on GitHub Pages (page byte-identical to the commit).
+Owner-approved November rental due days applied to the owner account's 18 November bills through the
+app's Correct due date control: 12 dated, 6 Not confirmed. Database check before/after: every table
+except settings identical (bills, payments, rooms and the rest); settings identical once the corrections
+key is removed; the second account's settings unchanged. Values and outputs are private
+(`november-due-correction-2026-12-10/`).
+
 ## Rollback
 
 | After | Action (separate approval) |
