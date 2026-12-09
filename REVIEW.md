@@ -1934,3 +1934,70 @@ Independent verification:
 Gate: when approved this lands APPROVED → status: approved (held), not done. Red-zone under D-032 (schema,
 direct write path, write-status reporting, money records; Hard Rules 3, 5, 6, 7 surface). No merge,
 production access or deploy.
+
+## TASK-019 — fourth re-review (b3806c9)
+
+Reviewer: independent, fresh context. Scope: `git diff 61fa082 b3806c9` (index.html → `saveHandover()`
+not-ready branch `listShown` stop, `renderHandoverSummary()` not-ready message; tests/cash-handover.spec.js
+1 new test; CHANGELOG.md, TEST_REPORT.md), then a final pass over the whole `saveHandover()` state machine.
+
+Verdict: **APPROVED**
+
+Previous must-fix (unseen, item-less handover saved in the same tap after an unreadable history) — FIXED.
+Re-ran the third re-review's probe I unchanged: a new handover, offline save fails, another device saves
+the only open item, the period is changed while unreadable (no list; summary now reads "Totals appear when
+the latest handovers are loaded."), back online, one tap → "Not saved: the list was refreshed…", Save off,
+server holds only the original and the other device's handover. Probe H (correction through the same path)
+stops on the first tap and stores exactly one correction (`supersedes` set, corrected cash) after an edit.
+Probe J (lost reply, then re-tap) closes the form as saved with exactly one stored row for that id.
+
+Final state-machine pass (new probes, scratchpad only):
+- K: list visible, save and re-read both fail (list stays on screen), another device takes the ticked
+  item, back online, tap → stops with the refreshed list, Save off, nothing inserted.
+- L: same, but another device cancels the earlier handover, releasing its items into the period; they
+  reappear pre-ticked → ticked set differs → stops, nothing inserted.
+- Visible list with only unticked items taken elsewhere → the ticked set is unchanged and the tap saves
+  exactly the ticked items on screen (correct: that is what the owner sees).
+- (a) No reachable path stores a list the owner has not seen: the not-ready branch saves in the same tap
+  only when `#ho-pays` was on screen and the ticked set is unchanged after the refresh; the ready path keeps
+  the ticked-vs-entry check. (b) "Saved" is reported only on insert success or `sameHandover()` against
+  the stored row; a differing stored row turns Save off and points to Correct. (c) Save is off only after
+  "already saved/differs" or "already corrected/not found" (close and reopen recovers) or "list refreshed"
+  (any edit re-enables, and the message now says so). (d) A failed read shows an error in history, the form
+  refuses to open, and the form never inserts without a successful re-read. `refreshFromCloud()` skips while
+  the form is open, so payment amounts cannot change under the open list.
+
+Must-fix: none.
+
+Should-fix (non-blocking):
+- After a failed save plus failed re-read the old list stays visible while the summary reads "Totals appear
+  when the latest handovers are loaded." Safe, but slightly confusing; consider a "not checked" label on
+  the list too.
+- `waitForEdit()` registers two once-listeners; when only one fires, the other stays and can re-enable Save
+  during a later "Saving…" (e.g. an edit made mid-save). Worst case is a second insert with the same id,
+  which the primary key refuses and `settleStored()` reports truthfully — no wrong data, but remove the
+  sibling listener when either fires.
+- An edit typed during "Checking the latest handovers…" is not in the snapshot compared by `settleStored()`;
+  the toast reflects what was on screen at the tap. Same exposure as editing during "Saving…"; low risk.
+
+Owner conditions:
+1. No stale device can overwrite or lose a handover, server-enforced, no manual reloads — MET (insert-only
+   table, server allocation/correction checks unchanged; no outbox or settings path).
+2. Concurrent saves, corrections, duplicate allocation, unrelated settings changes across two devices —
+   MET: probes I, K, L and the suite show no double allocation and no unseen save; real-DB forced overlap
+   refused (docs/sql/nonprod/task-019-handover-test.out, 19/19 PASS).
+3. Separate accounts, isolation documented truthfully (sharing not built) — MET (unchanged: read filtered
+   by `user_id`, insert carries `user_id`, RLS second layer; D-055 states sharing is not built).
+4. Phone layout at common widths — MET (unchanged layout; suite width tests pass).
+5. Historical amounts preserved after payment/expense edits — MET (snapshotted amounts; changed items
+   flagged, snapshot never rewritten).
+Normal path (open, check, save) is unchanged: the new stop applies only when the history was unreadable.
+
+Independent verification:
+- npx playwright test --workers=1: 141 passed, 0 failed (1.5m).
+- Scratchpad probes H, I, J (rv5) re-run and K, L (rv6) added against b3806c9: all behave as above.
+- Real-DB evidence file re-checked: 19 PASS lines, ALL PASSED (not re-run; no database access used).
+
+Gate: APPROVED → status: approved (held for human merge), not done. Red-zone under D-032: new table and
+RLS in supabase-schema.sql, a direct write path, write-status reporting (Hard Rule 6) and money records
+(Hard Rules 3, 5, 6, 7 surface). No merge, production access or deploy performed.
