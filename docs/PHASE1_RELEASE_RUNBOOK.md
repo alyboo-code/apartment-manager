@@ -131,10 +131,26 @@ nothing is protected, so the current live app keeps working unchanged.
 
 1. `git checkout main && git merge --ff-only release/phase1 && git push origin main` (fast-forward
    verified: `main` is an ancestor of the candidate).
-2. Netlify redeploys `main`. Verify the live page source contains `apt-manager-phase1/1` and the
+2. GitHub Pages rebuilds `main`. Verify the live page source contains `apt-manager-phase1/1` and the
    unchanged Supabase script `integrity` hash; sign in; rooms, bills and payments load.
 3. On every phone and browser: close the app fully and reopen (the service worker loads the page
    network-first). Check the sync badge shows no red or pending changes.
+
+### G3–G5 result, 2026-12-09: PASSED
+
+Fresh pre-migration public/auth dumps taken (exit 0, checksums recorded); production fingerprints and
+per-account preverification identical to the G2-verified backup. G3: migration COMMIT, output
+identical to the rehearsal; rooms/bills hashes excluding the two new columns equal the pre-migration
+hashes; every other table, payment total, policies, grants, RLS flags and both accounts unchanged;
+two columns added, none populated; postverification per account identical to the rehearsal. G4:
+guard COMMIT; four triggers enabled (rooms, bills, payments, settings), function owned by
+`postgres`, not security definer; data fingerprint identical before and after. G5: `main`
+fast-forwarded `8dec264..0fd3813` and pushed. **Hosting is GitHub Pages** (legacy build from
+`main` root), not Netlify, so `_headers` is not applied there; this predates the release. Pages
+build `built` for `0fd3813`; live `index.html`, `sw.js` and `manifest.webmanifest` byte-identical to the
+commit; Supabase script `integrity` unchanged and CDN 200; headless load renders the sign-in screen
+with no script errors; anonymous API reads return zero rows on all seven tables. Private outputs in
+`release-2026-12-09/g3/`. Signed-in smoke check and G6 need the owner (app sign-in).
 
 ## G6 — Configuration, December 2026 (owner, in the app)
 
