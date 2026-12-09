@@ -1862,3 +1862,75 @@ Independent verification:
 Gate: on approval this is APPROVED → status: approved (held), not done. Red-zone under D-032 (schema
 migration, direct write path, write-status reporting, money records; Hard Rules 3, 5, 6, 7 surface). No
 production access, merge or deploy.
+
+## TASK-019 — third re-review (61fa082)
+
+Reviewer: independent, fresh context · 2026-12-09 · scope: `git diff ebba84a 61fa082` (index.html
+`sameHandover()`, `renderHandoverLines()`, `saveHandover()` messages; tests/support/supabase-stub.js;
+tests/cash-handover.spec.js; CHANGELOG.md; TEST_REPORT.md).
+
+Verdict: **REWORK**
+
+Fixed and verified:
+- Must-fix 1 of the previous round (jsonb key order) is fixed. A literal entry selected through the real
+  PostgreSQL container (am-phase1-pg) came back with keys reordered (payment lines `by,id,kind,amount`,
+  `prior` 1e-7 printed as 0.0000001); the extracted `sameHandover()` returns true for it against the
+  original object, false after a cash edit, false when line order differs, true for -0 vs 0. Amounts such
+  as 4000.5 and 0.30000000000000004 round-trip exactly. Browser probes: lost reply (D) and lost reply with
+  failed re-read (E, and a 4000.5 payment with a non-ASCII note) now confirm and close; an amount edited
+  after the lost reply (B) stays open with the new neutral wording and no "saved" toast.
+- Should-fix wording from the previous round: both messages are now neutral and true.
+
+Must-fix:
+1. Regression from the new "no list while not loaded" state: a handover the owner never saw is saved and
+   reported "Handover saved". `renderHandoverLines()` removes `#ho-pays`, so `saveHandover()`'s
+   not-ready path captures `before = ''`; but `renderHandoverSummary()` (via `buildHandoverEntry()` →
+   `handoverCandidates()`) still counts previously ticked `_hoDraft.pay` items, allocated against an
+   empty history. After the re-read, if the refreshed list has no ticked items, `tickedKeys()` is also
+   `''`, the stop is skipped, and the insert goes through in the same tap.
+   Reproduced (stub, scratchpad probe I): new handover, one open 700 cash payment ticked, cash 700 →
+   Save offline (insert and re-read fail) → meanwhile another device saves a handover holding that payment
+   → owner adjusts "Collected from" (list becomes "Could not load…"; summary still shows collected 700,
+   expected 700, Balanced) → back online, tap Save (the screen says "Tap Save to check again") → the form
+   closes with "Handover saved" and the server holds a new handover with no items and cash 700 (expected 0,
+   "Over 700"), a second record of the same cash. The stored record differs from what the summary showed
+   and was never reviewed (Hard Rule 6 / "save only what is on screen"). Fix: when the list was not on
+   screen at the tap, always stop after a successful re-read and show the refreshed list (e.g. `before =
+   null` when `#ho-pays` is absent), and blank or label the summary while the history is not loaded. Add
+   this scenario as a test.
+
+Should-fix:
+- While not loaded, the summary keeps showing totals for items that are not listed (computed against an
+  empty history). Covered by the must-fix if the summary is blanked or marked "not checked".
+- After "the list was refreshed" the owner must touch a field before Save turns on even if the list is
+  already what they want; the message could say so ("change anything or re-tick to save").
+
+Not issues (checked): corrections through the not-ready path, including a period change while not loaded
+(probe H): the original items reappear ticked, the tap stops, the next edited tap stores one correction
+with `supersedes` set and the corrected cash. The plain retry paths (A, C, F, G) stop or save correctly.
+Owner cannot get stuck: Save is off only after "already saved/differs", "already corrected/not found"
+(close and reopen recovers) or "list refreshed" (any edit re-enables). Hard Rule 4: failed reads show the
+error, never an empty history, and the form never inserts without a successful re-read. Hard Rule 5: read
+`eq('user_id', owner)` and insert `user_id: owner` unchanged. Only write remains one insert into
+cash_handovers. Stub change affects only cash_handovers `entry` order. The earlier probe "re-tap after clash
+refusal" now fails only on its outdated wording assertion; behaviour is unchanged and correct.
+
+Owner conditions:
+1. No stale device can overwrite or lose a handover, server-enforced, no manual reloads — MET (insert-only,
+   server checks unchanged).
+2. Concurrent saves, corrections, duplicate allocation, settings changes across two devices — NOT MET yet:
+   items are never double-allocated, but must-fix 1 lets an offline device record the same cash a second
+   time as an empty handover after another device saved it.
+3. Separate accounts, isolation documented truthfully (sharing not built) — MET (unchanged; D-055).
+4. Phone layout — MET: 360px probe shows no horizontal overflow; suite width tests pass.
+5. Historical amounts preserved after payment/expense edits — MET (snapshots; changed items flagged).
+
+Independent verification:
+- npx playwright test --workers=1: 140 passed, 0 failed (1.6m).
+- Real PostgreSQL: read-only `select '<entry>'::jsonb` on am-phase1-pg; node check of the extracted
+  `sameHandover()` as above.
+- Scratchpad probes A–J re-run against 61fa082 (I reproduces must-fix 1).
+
+Gate: when approved this lands APPROVED → status: approved (held), not done. Red-zone under D-032 (schema,
+direct write path, write-status reporting, money records; Hard Rules 3, 5, 6, 7 surface). No merge,
+production access or deploy.

@@ -5063,6 +5063,7 @@ function buildHandoverEntry() {
 function renderHandoverSummary() {
   const el = document.getElementById('ho-summary');
   if (!el || !_hoDraft) return;
+  if (!handoversReady()) { el.textContent = 'Totals appear when the latest handovers are loaded.'; return; }
   const h = buildHandoverEntry();
   if (!h) { el.textContent = 'Enter valid dates and amounts (0 or more).'; return; }
   const t = handoverTotals(h), row = (l, v, b) => `<div${b ? ' style="font-weight:700"' : ''}><span>${l}</span><span>${v}</span></div>`;
@@ -5102,7 +5103,7 @@ async function saveHandover() {
   if (!handoversReady()) {
     // The history could not be read (e.g. after a lost reply). Check the server; save nothing in this tap
     // unless the list on screen is unchanged by what other devices saved meanwhile.
-    const shown = buildHandoverEntry(), before = tickedKeys();
+    const shown = buildHandoverEntry(), before = tickedKeys(), listShown = !!form.querySelector('#ho-pays');
     button.disabled = true; status.textContent = 'Checking the latest handovers…';
     await loadHandovers();
     if (!live()) return;
@@ -5110,7 +5111,8 @@ async function saveHandover() {
     const row = storedRow();
     if (row) { settleStored(row, shown); return; }
     renderHandoverLines();
-    if (tickedKeys() !== before) { status.textContent = 'Not saved: the list was refreshed with the latest handovers and now shows only open items. Review it, then save.'; waitForEdit(); return; }
+    if (!listShown || tickedKeys() !== before) {   // the owner has not seen this list yet
+      status.textContent = 'Not saved: the list was refreshed with the latest handovers and shows only open items. Review it; Save turns back on when you change anything.'; waitForEdit(); return; }
     button.disabled = false;
   }
   const entry = buildHandoverEntry();
@@ -5144,7 +5146,7 @@ async function saveHandover() {
       // Another device saved some of these items first. Show the refreshed list; Save turns back on only
       // after the owner touches the form, so a repeated tap cannot save a different handover.
       renderHandoverLines();
-      status.textContent = `Not saved: ${error.message}. Another device saved them first; the list now shows only open items. Review it, then save.`;
+      status.textContent = `Not saved: ${error.message}. Another device saved them first; the list now shows only open items. Review it; Save turns back on when you change anything.`;
       waitForEdit(); return;
     }
     status.textContent = `Not saved: ${error.message}. Nothing changed; check your connection and retry.`;

@@ -211,6 +211,23 @@ test('changing the period while history cannot be read shows no list, then re-ch
   expect(await mine(page)).toHaveLength(1);
 });
 
+test('history unreadable and nothing left open: the re-check never saves a list the owner has not seen',async({app,page})=>{
+  await boot(app,page);
+  await openWeek(page);await page.locator('#ho-cash').fill('8500');
+  await app.failTables(['cash_handovers'],'network');
+  await page.locator('#ho-save').click();
+  await expect(page.locator('#ho-status')).toContainText('tap Save to check again');
+  await otherDeviceInsert(page,entry('phone-a',['p-cash1','p-cash2','p-gcash'],{exps:['e-sal','e-rep'],cash:8500}));
+  await page.locator('#ho-from').fill('2026-12-04');                          // list hidden while unreadable
+  await expect(page.locator('#ho-summary')).toContainText('Totals appear when the latest handovers are loaded');
+  await app.clearFailures();
+  await page.locator('#ho-save').click();
+  await expect(page.locator('#ho-status')).toContainText('the list was refreshed');
+  await expect(page.locator('#ho-pays .ho-line')).toHaveCount(0);
+  await expect(page.locator('#ho-save')).toBeDisabled();
+  expect((await mine(page)).map(r=>r.id)).toEqual(['phone-a']);
+});
+
 test('lost reply, then the amount is edited: never reported saved with an amount the server does not hold',async({app,page})=>{
   await boot(app,page);await openWeek(page);await page.locator('#ho-cash').fill('5500');
   await page.evaluate(()=>{window.__TEST__.dropReply='cash_handovers';window.__TEST__.failNextSelect='cash_handovers';});

@@ -432,3 +432,10 @@ changed:
   - index.html → `renderHandoverLines()` shows no list while the history cannot be read; neutral wording for
     "list refreshed" and "already saved but differs".
   - tests/support/supabase-stub.js stores cash_handovers.entry in jsonb key order; 1 new test (20).
+
+## TASK-019 — rework after third re-review of 61fa082 (branch: task-019-cash-handover)
+changed:
+  - index.html → `saveHandover()`: when the list was not on screen at the tap, the re-check always stops
+    and shows the refreshed list; messages say Save turns back on after any change.
+  - index.html → `renderHandoverSummary()` shows no totals while the history cannot be read.
+  - tests/cash-handover.spec.js → 1 new test (21).

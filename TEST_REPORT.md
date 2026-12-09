@@ -774,3 +774,10 @@ cash edit. The stub now reorders keys the same way, so the lost-reply tests exer
 new test: period changed while history cannot be read → no list drawn ("Could not load…"); next tap
 re-checks, stops with "the list was refreshed", shows only open items; nothing stored.
 mutation (each caught, then restored): no key sort → 1 fails; list drawn while not loaded → 1 fails.
+
+## TASK-019 rework after third re-review · 2026-12-10
+suite: Playwright full suite, serial — 141 passed (1.6m), 0 failed
+new test (reviewer's reproduction): offline save fails, another device saves every open item with the
+same cash, period changed while unreadable (no list, summary "Totals appear when…"), back online, tap
+Save → stops with "the list was refreshed", empty list, Save off; server holds only the other device's
+handover. mutation: dropping the hidden-list stop → the test fails ("Saving…"); restored.
