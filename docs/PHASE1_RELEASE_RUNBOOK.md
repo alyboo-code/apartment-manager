@@ -162,6 +162,31 @@ with no script errors; anonymous API reads return zero rows on all seven tables.
 3. Spot-check Room 8 for December: electricity by meter, water ₱0, Wi-Fi ₱0, rent "Not configured
    (held)", previous balance ₱0.
 
+### G6 result, 2026-12-10 (Asia/Manila): PASSED
+
+Owner-approved configuration applied through the live app's own save path, signed in as the owner
+account only. First arrangement save (a vacant room) returned "Saved to cloud" and re-read from the
+server: the hosted gateway passes the version marker. Guard probe: an identical-row write with the
+legacy header was refused (P0001 "Outdated Apartment Manager version"), row unchanged. All 21 rooms
+saved with no queued or rejected writes; starting balances confirmed from 2026-12 with 2026-11
+unreconciled. Fresh-load check: every room's arrangement equals the approved values; no bills or
+payments created (no December bills). Database check: bills, payments, expenses, maintenance,
+mortgages, policies on the apartment tables and both accounts unchanged; rooms and settings
+differ only by the arrangement field and the starting-balance key, and only in the owner account;
+the second account is unchanged and unmanaged; no bill carries an arrangement yet; no bill
+references another account's room. Room-level values and evidence are private
+(`release-2026-12-09/g6/`).
+
+Business rules kept outside Phase 1 (no development task): metered commercial water is not
+modelled (water set to 0 = no charge generated; add as a reviewed extra once rate and meters are
+confirmed); per-person rent uses the person count entered on each bill; a transient room without
+recurring rent uses a zero placeholder with rent held; a rent-bearing room without a due day keeps
+its rent held; the electricity payment day falls in the month after the reading.
+
+Observed during the window, not part of this release: a separate laundry project applied its own
+`laundry_`-prefixed tables, policies, functions and triggers to this shared Supabase project.
+They do not touch apartment tables; the apartment data hashes confirm it. The G2/G3 backups predate them.
+
 ## Rollback
 
 | After | Action (separate approval) |
