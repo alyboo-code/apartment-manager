@@ -6,7 +6,7 @@ Risk: High
 
 ### TASK-018 — Correct an existing bill's rental due date without recalculation
 
-status: review
+status: approved
 owner: builder
 source: explicit human request (2026-12-10); November reconciliation priority
 risk: High

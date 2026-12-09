@@ -1370,3 +1370,76 @@ Gate: approved (held), not done. TASK-017 changes flushOutbox replay and the apt
 write-status reporting (badge) and the legacy bulkReplaceCloud upload trigger (Hard Rules 3, 5, 6
 surface), so it is red-zone under D-032: main is not merged; the human reviews branch task-017 and
 merges. No production access, merge or deploy.
+
+## TASK-018 — independent review · 2026-12-10 · verdict: APPROVED
+
+Reviewer: fresh context (claude1), branch task-018-bill-due-correction at 9ba3c5c, base main.
+Read: TASK-018 contract, `git diff main...task-018-bill-due-correction`, CHANGELOG/TEST_REPORT entries,
+D-053, docs/sql/phase1-stale-client-guard.sql (settings branch), and index.html ranges for
+rentalDueCorrection, legacyDueDate, billDueDate, dueDateInfo, getOverdueBills, buildReminderMsg,
+buildBillHTML, renderBilling due line, payment picker, openDueCorrection, saveDueCorrection, saveBaseline,
+saveManagementDraft, baselineOf, arrangementOf, validCalendarDate, esc/escAttr and every settings writer.
+
+Acceptance criteria:
+- Storage and write path: PASS. saveDueCorrection writes only via saveManagementDraft('settings', …),
+  which rebuilds `{...db.settings, phase1Baseline}` after waiting and calls persistUpsert('settings') (the
+  per-row outbox path; refuses while this account has pending ops). No bill, payment or room write in the
+  diff; the spec asserts every write is `settings` with user_id user-1 and deep-equal bills/payments/rooms.
+- Display: PASS. Card badge, payment picker (via dueDateInfo), bill-sheet column (via dueDateInfo),
+  printed bill (buildBillHTML via legacyDueDate) and reminder all read the correction. Overdue days use the
+  corrected date; Not confirmed returns due null, daysLate 0, is filtered out of getOverdueBills and the
+  dashboard overdue card, and the reminder says "is still open". billDueDate is now only reached through
+  legacyDueDate, so uncorrected bills keep the 5th unchanged.
+- Arrangement / no baseline / invalid values / saveBaseline: PASS. rentalDueCorrection returns undefined
+  for arrangement bills, missing baseline, non-object/array maps, non-own keys (hasOwnProperty, so
+  prototype keys such as `constructor` are ignored) and values that are neither null nor a valid calendar
+  date (validCalendarDate rejects 2026-02-30 and numbers). Control rendered only when
+  `!arrangementOf(existing) && baselineOf()`; openDueCorrection/saveDueCorrection re-check both.
+  saveBaseline carries rentalDueCorrections over.
+- Amounts unchanged: PASS. No change to computeBill, totals, balances, carry-forward or payment code;
+  spec compares all financial fields and a recompute before/after.
+- Arrangement metadata not reused: PASS, recorded in D-053.
+
+Specific checks:
+- Timezone: corrected date parsed as `new Date(y, m-1, d)` (local midnight), same as legacy billDueDate,
+  so daysLate math is consistent. (Arrangement branch still uses UTC; pre-existing, untouched.)
+- XSS: bill id goes into `data-bill` through escAttr and is read with this.dataset.bill (no string
+  interpolation into JS); modal text uses esc; the date input value is a validated YYYY-MM-DD.
+- Stale clients: the guard's settings UPDATE branch rejects any generation-0 write where
+  `config->'phase1Baseline'` differs from the stored value, so an old app writing its old settings
+  snapshot (without, or with different, corrections) is refused, and DELETE of a row holding the baseline
+  is refused. Corrections cannot be clobbered by outdated versions once the guard is installed.
+
+Hard Rules: 3 unchanged (single settings row through persistUpsert). 4 untouched (no read path change).
+5 unchanged (settings row carries user_id; asserted). 6 unchanged (existing saveManagementDraft status
+reporting; "Saved to cloud." only on accepted). 7: no amount arithmetic changed; overdue-day calculation
+changes only by its input date, with a worked example in TEST_REPORT.
+
+Must-fix: none.
+
+Should-fix (non-blocking):
+- Current-version stale snapshot: every other settings writer (saveMortgageGoal, rate settings, backup
+  timestamp, bill-sheet notes/preferences) upserts the whole in-memory db.settings. A second device or tab
+  running the current version that loaded before a correction was saved will, on its next settings write,
+  send its older phase1Baseline and silently remove the correction (generation >= 1 passes the guard).
+  Pre-existing last-writer-wins on the settings row (D-053 tradeoff), but corrections are edited more often
+  than the baseline. Until merged-on-write, enter November corrections from one device and reload others.
+- saveManagementDraft builds phase1Baseline from the click-time baseline; a cloud refresh landing during
+  the serial-lane wait would be overwritten. Very small window; same as saveBaseline.
+- Corrections for bills later deleted remain as orphan keys (harmless; never read).
+- Payment picker text reads "(Due Not confirmed …)"; wording nit, not covered by a test.
+
+Independent verification:
+- Static server on 127.0.0.1:4173 already up (HTTP 200; serves this checkout, contains rentalDueCorrection).
+- npx playwright test tests/due-date-correction.spec.js --workers=1: 4 passed, 0 failed.
+- npx playwright test --workers=1: 120 passed, 0 failed (1.5m).
+- Mutation: getOverdueBills reverted to billDueDate(b.period) -> Not confirmed/overdue test failed
+  (1 failed, 3 passed); restored with git checkout index.html.
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1: 20/20 hold.
+- Scope: index.html, one new spec, D-053, DATA_MODEL, FEATURES, TASKS, CHANGELOG, TEST_REPORT only. No
+  schema, SQL, auth or unrelated change.
+
+Gate: approved (held), not done. TASK-018 changes the settings write path for phase1Baseline and the
+overdue-day calculation (Hard Rules 6-7 surface), so it is red-zone under D-032: main is not merged; the
+human reviews branch task-018-bill-due-correction and merges. November values are applied only after the
+owner approves the preview. No production access, merge or deploy.
