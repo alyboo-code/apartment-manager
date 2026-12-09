@@ -100,6 +100,21 @@ columns and zero populated counts may differ), rerun the migration (expect refus
 (expect four triggers), rerun the guard (expect refusal). Then `docker rm -f am-restore`. Keep the
 dumps until 30 days after release is verified.
 
+### G2 result, 2026-12-09: PASSED
+
+Password reset by the owner (G1); live app confirmed working. Operator-side checks (ChatGPT): no Edge
+Functions, custom public triggers, pg_cron, pg_net or foreign servers. Backups via the production
+Session pooler (password entered by the owner at a secure prompt, temporary file deleted after use):
+public, auth and schema-only dumps all exit 0, SHA-256 recorded and re-verified. Production
+fingerprints taken read-only. Local isolated restore: both restores exit 0; full-row hashes of all
+seven tables, payment total, policies, grants, RLS flags and both accounts identical to production;
+preverification for each account identical except the database/version/timestamp header.
+Rehearsal on the restored copy: migration COMMIT; postverification per account differs only by the
+two new nullable columns and zero populated counts; rooms/bills hashes excluding the new columns
+equal production; migration rerun refused; guard installed four triggers (bills, payments, rooms,
+settings) with data unchanged; guard rerun refused. Container removed. All outputs are private in
+`private-datapartment-managerelease-2026-12-09\` (retain until 30 days after release).
+
 ## G3 — Production migration (separate approval)
 
 Short window, all phones and tabs closed, no pending changes in the app's sync badge. Operator in
