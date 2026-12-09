@@ -4899,7 +4899,7 @@ function addDaysIso(iso, n) { const [y,m,d] = iso.split('-').map(Number); return
 function validHandover(h) {
   return !!h && typeof h.id === 'string' && h.version === 1 && validCalendarDate(h.date) && validCalendarDate(h.from) &&
     validCalendarDate(h.to) && h.from <= h.to && (h.supersedes === null || typeof h.supersedes === 'string') &&
-    Number.isFinite(h.createdAt) &&
+    Number.isFinite(h.createdAt) && h.createdAt >= 0 && h.createdAt <= 8.64e15 &&
     Array.isArray(h.payments) && h.payments.every(l => l && typeof l.id === 'string' && ['caretaker','owner'].includes(l.by) &&
       Object.prototype.hasOwnProperty.call(HO_KINDS, l.kind) && moneyValue(l.amount)) &&
     Array.isArray(h.expenses) && h.expenses.every(l => l && typeof l.id === 'string' && moneyValue(l.amount) && typeof l.category === 'string') &&
@@ -4958,7 +4958,7 @@ function renderHandovers() {
     Object.keys(months).sort().reverse().map(k => { const m = months[k];
       return `<tr><td>${esc(perLabel(k))}</td><td>${m.n}</td><td>${fmt(m.caretaker)}</td><td>${fmt(m.owner)}</td><td>${fmt(m.expenses)}</td><td>${fmt(m.expected)}</td><td>${fmt(m.actual)}</td><td>${hoDiffText(hoRound(m.actual - m.expected))}</td></tr>`; }).join('') +
     '</tbody></table></div>' : '<p style="padding:0 1rem;color:var(--g500)">No handovers recorded yet.</p>') +
-    legacy.map(([k, v]) => `<p style="padding:0 1rem;font-size:.8125rem;color:var(--g500)">Imported report ${esc(k)}: ${v && typeof v.totalReportedCashReceived === 'number' ? fmt(v.totalReportedCashReceived) + ' reported received' : 'see original record'} — kept as recorded, not linked to payments, not in the totals above.</p>`).join('');
+    legacy.map(([k, v]) => `<p style="padding:0 1rem;font-size:.8125rem;color:var(--g500)">Imported report ${esc(k)}: ${v && Number.isFinite(v.totalReportedCashReceived) ? fmt(v.totalReportedCashReceived) + ' reported received' : 'see original record'} — kept as recorded, not linked to payments, not in the totals above.</p>`).join('');
 }
 let _hoDraft = null;
 function openHandoverModal(correctId = null) {
@@ -4967,7 +4967,7 @@ function openHandoverModal(correctId = null) {
   if (correctId && !old) return;
   const today = manilaToday(), last = currentHandovers(all).filter(h => h.id !== correctId).sort((a, b) => b.to.localeCompare(a.to))[0];
   const from = old ? old.from : last && last.to < today ? addDaysIso(last.to, 1) : addDaysIso(today, -6);
-  _hoDraft = { correctId, pay: {}, exp: {} };
+  _hoDraft = { correctId, pay: {}, exp: {}, own: new Set(old ? [...old.payments.map(l => 'p:' + l.id), ...old.expenses.map(l => 'e:' + l.id)] : []) };
   if (old) { old.payments.forEach(l => { _hoDraft.pay[l.id] = { on:true, by:l.by, kind:l.kind }; }); old.expenses.forEach(l => { _hoDraft.exp[l.id] = true; }); }
   const num = (id, label, v) => `<div class="fgrp"><label for="${id}">${label}</label><input id="${id}" type="number" min="0" step="0.01" inputmode="decimal" value="${v}" oninput="renderHandoverSummary()"></div>`;
   openModal(`<div class="management-form" id="ho-form" data-owner="${escAttr(_session.user.id)}"><div class="modal-hdr"><span class="modal-title">${old ? 'Correct handover' : 'Cash handover'}</span><button class="modal-close" aria-label="Close" onclick="closeModal()">✕</button></div>
@@ -4986,14 +4986,17 @@ function handoverCandidates() {
   const from = document.getElementById('ho-from').value, to = document.getElementById('ho-to').value;
   const taken = handoverAllocated(handoverList(), _hoDraft.correctId), inRange = d => d >= from && d <= to;
   return { from, to,
-    pays: db.payments.filter(p => !taken.has('p:' + p.id) && (inRange(p.date) || _hoDraft.pay[p.id])).sort((a, b) => String(a.date).localeCompare(String(b.date))),
-    exps: db.expenses.filter(e => !taken.has('e:' + e.id) && (inRange(e.date) || _hoDraft.exp[e.id] !== undefined)).sort((a, b) => String(a.date).localeCompare(String(b.date))) };
+    // Out-of-period items stay listed only when they belong to the handover being corrected.
+    pays: db.payments.filter(p => !taken.has('p:' + p.id) && (inRange(p.date) || _hoDraft.own.has('p:' + p.id))).sort((a, b) => String(a.date).localeCompare(String(b.date))),
+    exps: db.expenses.filter(e => !taken.has('e:' + e.id) && (inRange(e.date) || _hoDraft.own.has('e:' + e.id))).sort((a, b) => String(a.date).localeCompare(String(b.date))) };
 }
 function renderHandoverLines() {
   if (!_hoDraft || !document.getElementById('ho-lines')) return;
   const { from, to, pays, exps } = handoverCandidates();
-  pays.forEach(p => { if (!_hoDraft.pay[p.id]) _hoDraft.pay[p.id] = { on:true, by:p.mode === 'Cash' ? 'caretaker' : 'owner', kind:'bill' }; });
-  exps.forEach(e => { if (_hoDraft.exp[e.id] === undefined) _hoDraft.exp[e.id] = true; });
+  // New handover: everything in the period is pre-ticked. Correction: only the original items are.
+  const fresh = !_hoDraft.correctId;
+  pays.forEach(p => { if (!_hoDraft.pay[p.id]) _hoDraft.pay[p.id] = { on:fresh, by:p.mode === 'Cash' ? 'caretaker' : 'owner', kind:'bill' }; });
+  exps.forEach(e => { if (_hoDraft.exp[e.id] === undefined) _hoDraft.exp[e.id] = fresh; });
   const bad = !validCalendarDate(from) || !validCalendarDate(to) || from > to;
   document.getElementById('ho-lines').innerHTML = bad ? '<p>Enter a valid collection period.</p>' :
     `<p><strong>Payments recorded ${esc(from)} – ${esc(to)}</strong> (${pays.length})</p><div class="ho-list" id="ho-pays">${pays.map(p => {
@@ -5052,16 +5055,22 @@ async function saveHandover() {
       if (!live()) return;
       if (pendingBillSheetSettings(owner).length) { status.textContent = 'Previous changes are still waiting to sync. Not saved yet; keep this window open and retry.'; button.disabled = false; return; }
     }
-    // Keep handovers saved from another device since this one loaded, then re-check allocation.
-    let list = handoverList();
+    // Re-read the server copy: keep handovers saved from another device, then re-check allocation.
+    // A failed read must not look like "no other handovers" (Hard Rule 4): save nothing.
     const { data, error } = await _sb.from('settings').select('config').eq('user_id', owner).maybeSingle();
     if (!live()) return;
-    if (!error && data && data.config) { const have = new Set(list.map(h => h.id)); list = [...list, ...handoverList(data.config).filter(h => !have.has(h.id))]; }
+    if (error) { status.textContent = 'Not saved: could not check the latest handovers (offline or server error). Nothing changed; retry when online.'; button.disabled = false; return; }
+    // Unrecognised stored entries are carried through unchanged; only valid ones count.
+    const raw = Array.isArray(db.settings.cashHandovers) ? db.settings.cashHandovers : [];
+    const have = new Set(raw.map(h => h && h.id));
+    const serverRaw = data && data.config && Array.isArray(data.config.cashHandovers) ? data.config.cashHandovers : [];
+    const merged = [...raw, ...serverRaw.filter(h => h && typeof h.id === 'string' && !have.has(h.id))];
+    const list = merged.filter(validHandover);
     if (entry.supersedes && !currentHandovers(list).some(h => h.id === entry.supersedes)) { status.textContent = 'This handover was already corrected elsewhere. Close and reopen it.'; button.disabled = false; return; }
     const taken = handoverAllocated(list, entry.supersedes);
     const clash = entry.payments.filter(l => taken.has('p:' + l.id)).length + entry.expenses.filter(l => taken.has('e:' + l.id)).length;
     if (clash) { status.textContent = `Not saved: ${clash} item(s) are already in another handover. Close and reopen to refresh.`; button.disabled = false; return; }
-    db.settings = { ...db.settings, cashHandovers: [...list, entry] };
+    db.settings = { ...db.settings, cashHandovers: [...merged, entry] };
     const saved = await persistUpsert('settings', db.settings);
     if (!_session || _session.user.id !== owner) return;
     renderHandovers();

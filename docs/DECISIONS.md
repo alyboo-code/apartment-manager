@@ -284,8 +284,11 @@ double revenue and change tenant balances; referencing existing records cannot. 
 per-account metadata written through the existing per-row path, so no schema change is needed.
 
 **Tradeoff:** Payments carry no rent/electricity split, so the split is optional per handover line.
-Settings is written as one row: the save re-reads the server copy and keeps handovers saved by another
-device, but an older open tab saving some other setting can still drop a newer handover until reloaded.
+Settings is written as one row. A handover save re-reads the server copy, keeps handovers saved
+by another device and refuses to save if that read fails (so no offline handover saves). Still, any
+settings save, including a handover save, sends this device's copy of the other settings keys, and a tab
+opened before another device's change can drop it; the stale-client guard protects only the starting
+balances. Reload other devices before the weekend handover. Unrecognised entries are carried unchanged.
 The imported 2026-12-07 report stays as recorded and outside the totals.
 
 Verify: index.html contains "function saveHandover"

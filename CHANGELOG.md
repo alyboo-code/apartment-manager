@@ -378,3 +378,15 @@ changed:
 why: weekly caretaker cash reconciliation (owner request 2026-12-10).
 deviations: none. No payment, bill or expense writes; settings only, through queueBillSheetSettingsWrite
 and persistUpsert.
+
+## TASK-019 — rework round 1 (branch: task-019-cash-handover)
+changed:
+  - index.html → `saveHandover()` — a failed server re-read saves nothing ("could not check the latest
+    handovers"); unrecognised stored entries are carried through unchanged; only valid ones count.
+  - index.html → `handoverCandidates()` — out-of-period items stay listed only if they belong to the
+    handover being corrected (narrowing the period drops them).
+  - index.html → `renderHandoverLines()` — a correction pre-ticks only the original items.
+  - index.html → `validHandover()` — createdAt limited to the valid date range; imported report total
+    shown only when finite.
+  - docs/DECISIONS.md D-054 tradeoff restated (no offline handover saves; whole-row settings risk).
+  - tests/cash-handover.spec.js — 3 rework tests.

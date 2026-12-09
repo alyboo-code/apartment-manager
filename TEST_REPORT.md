@@ -696,3 +696,14 @@ new tests:
     flagged while the stored snapshot stays 4000.
 mutation: disabling the allocation check fails 2 of 4 tests; restored.
 visual: 390px screenshots of the form, summary and history reviewed; page horizontal overflow 0.
+
+## TASK-019 rework round 1 · 2026-12-10
+suite: Playwright full suite, serial — 127 passed, 0 failed (124 + 3 new)
+new tests (each fails on the pre-fix commit 97d7dbd: 3 failed):
+  - settings read fails → status "could not check…", no settings write, empty outbox; retry online saves.
+  - period widened to include 2026-11-01 then narrowed → that payment no longer listed; expected 3000
+    (caretaker 5500 − expenses 2500), received 3000 → Balanced; correction leaves an excluded in-period
+    payment unticked and keeps original items listed when the period narrows.
+  - stored entry with createdAt 1e20, its valid correction, and an unknown version-2 entry: tab renders,
+    one row shown, all three carried through byte-identical on the next save; non-numeric imported total
+    shows "see original record", no NaN.
