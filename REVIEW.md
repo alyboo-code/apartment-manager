@@ -1547,3 +1547,66 @@ Independent verification:
 Gate: REWORK → TASK-019 returns to status: codex. When it is approved it lands `approved` (held), not
 `done`: it writes the settings row and adds money arithmetic (Hard Rules 3, 6, 7 surface), so it is
 red-zone under D-032 and main is merged only by the human. No production access, merge or deploy.
+
+## TASK-019 — independent re-review (rework round 1) · 2026-12-10 · verdict: APPROVED
+
+Reviewer: fresh context (claude1), branch task-019-cash-handover at f0e7720, base main.
+Read: TASK-019 contract, previous TASK-019 review (REWORK), `git diff fbd4a6f..task-019-cash-handover`,
+`git diff main...task-019-cash-handover`, CHANGELOG/TEST_REPORT rework entries, D-054, and index.html
+ranges for validHandover, handoverList, currentHandovers, handoverAllocated, handoverTotals,
+renderHandovers, openHandoverModal, handoverCandidates, renderHandoverLines, buildHandoverEntry,
+renderHandoverSummary, saveHandover, queueBillSheetSettingsWrite, pendingBillSheetSettings.
+
+Must-fix from the previous review:
+1. Failed server re-read: FIXED. saveHandover now returns on `error` with "Not saved: could not check the
+   latest handovers…" before touching db.settings or calling persistUpsert. Probe: another device's
+   handover holding p-gcash on the server, settings read fails → status shown, server row still holds
+   only that handover, outbox empty, no settings write. Null row (no settings row yet, no error): merges
+   nothing from the server and saves (probe). Success: local entries plus server-only entries with a
+   string id are merged; allocation and the "already corrected elsewhere" check run against
+   `merged.filter(validHandover)`, so valid server entries are still re-checked (probe: other-device
+   p-gcash refused as "already in another handover"; after unticking it the save keeps other-device and
+   an unknown version-2 server entry). Offline: the read fails, so nothing is queued.
+2. Period narrowing: FIXED. handoverCandidates keeps out-of-period items only when they are in
+   `_hoDraft.own` (the corrected handover's items). buildHandoverEntry takes lines from
+   handoverCandidates, so dropped lines cannot be saved. Probe: widen to 2026-10-01, narrow to 2026-12-05,
+   untick p-gcash and e-rep → expected 4000 + 1500 − 2000 = 3500, p-old not saved.
+3. Out-of-range createdAt: FIXED. validHandover bounds createdAt to 0…8.64e15 (the Date range), so
+   toISOString cannot throw; the 1e20 entry is excluded from display and the Payments tab renders (test).
+
+Should-fix from the previous review:
+- Corrections pre-tick only the original items (`on: fresh` / `fresh` for new lines): fixed, tested.
+- Unrecognised entries carried through: fixed. `merged` keeps every local raw entry and server-only
+  entries with a string id unchanged; tested byte-identical for createdAt 1e20 and version-2 entries.
+- D-054: restated (failed read refuses, no offline handover saves, whole-row settings risk, stale-client
+  guard covers only starting balances, reload other devices). Adequate.
+- Imported total: Number.isFinite; "see original record" instead of NaN (tested).
+- Offline pending marker: largely moot, since a handover cannot be saved without a successful read.
+
+Arithmetic: handoverTotals, hoRound, hoDiffText and the monthly totals are unchanged by the rework.
+Worked examples re-derived: 4000 + 1500 − 2000 − 500 − 1000 = 2000, received 1800 → Short 200;
+rework test 5500 − 2500 = 3000, received 3000 → Balanced; probe 5500 − 2000 = 3500.
+
+Hard Rules 3-7: the handover code has one write, persistUpsert('settings', db.settings), inside
+queueBillSheetSettingsWrite; the re-read filters on user_id from the session; no payment, bill, expense
+or room write (probe write log: settings only). Success toast only when persistUpsert returns true.
+
+Remaining should-fix (not blocking):
+- The history table is still a 10-column table that scrolls sideways inside .tbl-wrap at 390px.
+- Narrow window: if the read succeeds and the connection drops before the upsert, the whole row is
+  queued and flushOutbox later replays it without a re-check (pre-existing settings behaviour, now only a
+  read-to-write gap; the modal stays open with "Not saved to cloud").
+- A server-only entry without a string id is not carried by the merge (only reachable from a future or
+  corrupt writer). Items in an unrecognised entry do not count as allocated, so they can be offered again.
+
+Independent verification:
+- Static server on 127.0.0.1:4173 responded HTTP 200.
+- npx playwright test tests/cash-handover.spec.js --workers=1: 7 passed, 0 failed.
+- npx playwright test --workers=1: 127 passed, 0 failed (1.3m).
+- Temporary probe spec (4 tests: failed read with other-device entry, merge + re-check with unknown
+  entry, null row, widen-then-narrow): 4 passed; deleted afterwards, not committed.
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1: 22/22 hold.
+
+Gate: APPROVED → status: approved (held), not done. The task writes the settings row and adds money
+arithmetic (Hard Rules 3, 6, 7 surface), so it is red-zone under D-032; main is merged only by the human.
+No production access, merge or deploy.

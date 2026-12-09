@@ -6,7 +6,7 @@ Risk: High
 
 ### TASK-019 — Weekly caretaker cash handover (reference-only, correctable)
 
-status: review
+status: approved
 owner: builder
 source: explicit human request (2026-12-10)
 risk: High
