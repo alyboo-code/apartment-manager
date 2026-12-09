@@ -348,3 +348,20 @@ checkbox), keepLegacyBackup, uploadLegacyBackup (session must match the prompt's
 delete().select() returns deleted rows. New tests/account-isolation.spec.js (6); two earlier tests
 updated where this task supersedes their expectation. D-052, ARCHITECTURE, DATA_MODEL, readiness packet
 (freeze and next gates). No schema, SQL, auth or billing change; no production access, merge or deploy.
+
+## TASK-018 — review (branch: task-018-bill-due-correction)
+changed:
+  - index.html → `rentalDueCorrection()`, `legacyDueDate()` — read an owner correction for a legacy
+    bill from phase1Baseline.rentalDueCorrections (date, or null = Not confirmed); invalid values and
+    arrangement bills ignored; no correction keeps the legacy 5th.
+  - index.html → `dueDateInfo()`, `getOverdueBills()`, `buildReminderMsg()`, `buildBillHTML()` — use
+    the corrected date; Not confirmed is never late, never in overdue alerts, no "was due" wording.
+  - index.html → `renderBilling()` — "Correct due date" button beside a legacy bill's due line, shown
+    only when starting balances are confirmed.
+  - index.html → `openDueCorrection()`, `saveDueCorrection()` — modal; saves through the existing
+    `saveManagementDraft('settings', …)` path. No bill, payment or room write.
+  - index.html → `saveBaseline()` — keeps existing corrections.
+  - tests/due-date-correction.spec.js (4 tests); docs/DECISIONS.md D-053; docs/DATA_MODEL.md;
+    docs/FEATURES.md; TASKS.md.
+why: November 2026 bills show the wrong legacy deadline (owner request 2026-12-10).
+deviations: none. Arrangement metadata deliberately not reused (D-053).

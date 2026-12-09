@@ -25,7 +25,8 @@ meter entry uses snapshot rates and preserves included/free water0 rather than i
 Global rate recompute excludes opted-in saved bills. Prospective stay changes preserve the older
 financial stay classification on earlier term versions. No automatic financial recalculation on setup.
 
-settings.config.phase1Baseline version1: confirmedFrom YYYY-MM and unreconciledPeriods array.
+settings.config.phase1Baseline version1: confirmedFrom YYYY-MM and unreconciledPeriods array; optional
+rentalDueCorrections object, bill id to YYYY-MM-DD or null (Not confirmed), for legacy bills only (D-053).
 Only explicit confirmation saves it. New arrangements skip previous carry when missing or before
 confirmation, or explicitly unreconciled. No hardcoded account/date rules. Existing legacy bills
 and carryIn remain intact. Baseline uses existing Notes/preferences serial settings lane, merges

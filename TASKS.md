@@ -1,5 +1,49 @@
 # TASKS
 
+## November 2026 reconciliation: correct rental due dates on existing bills
+Execution: Solo
+Risk: High
+
+### TASK-018 — Correct an existing bill's rental due date without recalculation
+
+status: review
+owner: builder
+source: explicit human request (2026-12-10); November reconciliation priority
+risk: High
+checkpoint: Existing bills show a corrected or unconfirmed due date; no bill row is written
+
+#### Objective
+The legacy "5th of the following month" deadline is wrong for November 2026 bills. Let the owner
+correct the rental due date shown for one existing legacy bill (no arrangement), or mark it Not
+confirmed, without rewriting the bill or recalculating any amount.
+
+#### Files
+index.html (rentalDueCorrection, legacyDueDate, dueDateInfo, getOverdueBills, buildReminderMsg,
+buildBillHTML, renderBilling due line, openDueCorrection, saveDueCorrection, saveBaseline),
+tests/due-date-correction.spec.js, docs/DATA_MODEL.md, docs/FEATURES.md, docs/DECISIONS.md (D-053),
+TASKS.md, CHANGELOG.md, TEST_REPORT.md.
+
+#### Acceptance criteria
+- Corrections live in `phase1Baseline.rentalDueCorrections` in the signed-in account's settings
+  row as bill id → date or null (Not confirmed); saving one writes only that settings row through
+  the existing settings path. No bill, payment or room row is written.
+- A legacy bill with a correction shows that date (or "Not confirmed") on the billing card, payment
+  picker, bill sheet, printed bill and reminder; overdue days use the corrected date; a Not confirmed
+  bill is never reported late. Bills without a correction keep the legacy date unchanged.
+- Arrangement bills ignore corrections and offer no control; with no confirmed starting balances the
+  control is hidden. Invalid stored values are ignored. Saving starting balances keeps corrections.
+- Rent, electricity, water, Wi-Fi, totals, payments, balances, tenant snapshots and bill ids are
+  identical before and after; re-computing an existing bill is unchanged.
+- The bill's existing arrangement metadata is not reused: it needs Phase 1 terms November bills
+  never had, and a managed re-save would recalculate (recorded in D-053).
+
+#### Constraints and verification
+No schema change, no recalculation, no new architecture or unrelated changes. Old app versions cannot
+overwrite corrections (the stale-client guard already refuses changes to `phase1Baseline`).
+Regression tests, full suite, docs checks, fresh independent review; lands approved (red-zone: overdue
+calculation and the settings write path), held for human merge. November values are applied only
+after the owner approves the preview.
+
 ## Phase 1 release blockers: account isolation of queued writes
 Execution: Solo
 Risk: High

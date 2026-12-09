@@ -1519,7 +1519,30 @@ async function saveBaseline() {
   const from = document.getElementById('baseline-from').value;
   const periods = document.getElementById('baseline-unreconciled').value.split(',').map(s=>s.trim()).filter(Boolean);
   if (!validPeriod(from) || !periods.every(validPeriod)) { document.getElementById('management-save-status').textContent = 'Enter valid months as YYYY-MM.'; return; }
-  await saveManagementDraft('settings', {...db.settings, phase1Baseline:{version:1,confirmedFrom:from,unreconciledPeriods:[...new Set(periods)]}});
+  const kept = baselineOf() && baselineOf().rentalDueCorrections;
+  await saveManagementDraft('settings', {...db.settings, phase1Baseline:{version:1,confirmedFrom:from,unreconciledPeriods:[...new Set(periods)],
+    ...(kept ? {rentalDueCorrections:kept} : {})}});
+}
+// D-053: correct the rental due date shown for one existing legacy bill. Writes only the settings row.
+function openDueCorrection(billId) {
+  const bill = db.bills.find(b => b.id === billId);
+  if (!bill || arrangementOf(bill) || !baselineOf()) return;
+  const c = rentalDueCorrection(bill), who = billRoomLabel(bill);
+  openModal(`<div class="management-form"><div class="modal-hdr"><span class="modal-title">Room ${esc(who.number)} · ${esc(perLabel(bill.period))} · Rental due date</span><button class="modal-close" aria-label="Close" onclick="closeModal()">✕</button></div>
+    <p>Corrects the date shown for this existing bill only. Rent, electricity, payments and balances are not recalculated or changed.</p>
+    <p>Currently shown: <strong>${esc(dueDateInfo(bill).dateLabel)}</strong></p>
+    <div class="fgrp"><label for="due-correct-date">Rental due date</label><input id="due-correct-date" type="date" value="${c ? c : ''}"></div>
+    <div class="fcheck"><input id="due-correct-unknown" type="checkbox" ${c === null ? 'checked' : ''}><label for="due-correct-unknown">Not confirmed (leave the date unknown)</label></div>
+    <p id="management-save-status" role="status"></p><div class="modal-ftr"><button class="btn btn-sec" onclick="closeModal()">Cancel</button><button class="btn btn-p" id="management-save" data-bill="${escAttr(bill.id)}" onclick="saveDueCorrection(this.dataset.bill)">Save due date</button></div></div>`);
+}
+async function saveDueCorrection(billId) {
+  const bill = db.bills.find(b => b.id === billId), base = baselineOf(), status = document.getElementById('management-save-status');
+  if (!bill || arrangementOf(bill) || !base) return;
+  const unknown = document.getElementById('due-correct-unknown').checked, date = document.getElementById('due-correct-date').value;
+  if (!unknown && !validCalendarDate(date)) { status.textContent = 'Enter a date, or tick Not confirmed.'; return; }
+  const prev = base.rentalDueCorrections && typeof base.rentalDueCorrections === 'object' && !Array.isArray(base.rentalDueCorrections) ? base.rentalDueCorrections : {};
+  await saveManagementDraft('settings', {...db.settings, phase1Baseline:{...base, rentalDueCorrections:{...prev, [billId]: unknown ? null : date}}});
+  if (rentalDueCorrection(bill) === (unknown ? null : date)) { renderBilling(); renderBillSheet(); }
 }
 function openManagementModal(id) {
   const r = getRoom(id); if (!r) return;
@@ -1859,13 +1882,31 @@ function billDueDate(period) {
   const { y, m } = perParts(period);
   return new Date(y, m + 1, 5);
 }
+// D-053: owner-corrected rental due date of an existing legacy bill (no arrangement), stored per bill id
+// in phase1Baseline.rentalDueCorrections. undefined = no correction (legacy date), null = Not confirmed.
+// Only the displayed date changes; the bill row and its amounts are never rewritten.
+function rentalDueCorrection(bill) {
+  const base = baselineOf(), c = base && base.rentalDueCorrections;
+  if (!bill || arrangementOf(bill) || !c || typeof c !== 'object' || Array.isArray(c) ||
+      !Object.prototype.hasOwnProperty.call(c, bill.id)) return undefined;
+  const v = c[bill.id];
+  return v === null || validCalendarDate(v) ? v : undefined;
+}
+// Legacy bill due date: the correction if any, else the legacy 5th of the following month. null = Not confirmed.
+function legacyDueDate(bill) {
+  const c = rentalDueCorrection(bill);
+  if (c === null) return null;
+  if (c) { const [y, m, d] = c.split('-').map(Number); return new Date(y, m - 1, d); }
+  return billDueDate(bill.period);
+}
 
 // Returns formatted due-date info for a bill: date label, days late, and a colored badge
 function dueDateInfo(bill) {
   const a = arrangementOf(bill);
   if (a) return { due:a.rentalDue ? new Date(a.rentalDue+'T00:00:00Z') : null, daysLate:0, dateLabel:a.rentalDue || 'Not configured',
     badge:`<span>${esc(arrangementNotice(bill))}</span>` };
-  const due = billDueDate(bill.period);
+  const due = legacyDueDate(bill);
+  if (!due) return { due:null, daysLate:0, dateLabel:'Not confirmed', badge:'<span style="color:var(--g500)">📅 Rental due date: Not confirmed</span>' };
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const daysLate = Math.floor((today - due) / 86400000);
@@ -1891,11 +1932,11 @@ function getOverdueBills(minDays = 7) {
   return db.bills
     .filter(b => b.balance > 0 && !arrangementOf(b))
     .map(b => {
-      const due = billDueDate(b.period);
-      const daysLate = Math.floor((today - due) / 86400000);
+      const due = legacyDueDate(b);
+      const daysLate = due ? Math.floor((today - due) / 86400000) : 0;
       return { bill: b, room: getRoom(b.roomId), due, daysLate };
     })
-    .filter(x => x.room && roomStatus(x.room) === 'active' && x.daysLate >= minDays)
+    .filter(x => x.due && x.room && roomStatus(x.room) === 'active' && x.daysLate >= minDays)
     .sort((a, b) => b.daysLate - a.daysLate);
 }
 
@@ -1944,7 +1985,7 @@ function buildReminderMsg(bill) {
   if (arrangementOf(bill)) return `Hi ${(who.tenant||'').split(' ')[0]}, your ${perLabel(bill.period)} recorded bill balance for Room ${who.number} is ${fmt(bill.balance)}. ${arrangementNotice(bill)} Please confirm the payment details with us. Thank you!`;
   const dd = dueDateInfo(bill);
   const firstName = (who.tenant || '').split(' ')[0];
-  return `Hi ${firstName}, gentle reminder from ${db.settings.name}: your ${perLabel(bill.period)} bill of ${fmt(bill.balance)} for Room ${who.number} was due last ${dd.dateLabel}. Kindly settle at your earliest convenience. You may pay via Cash, GCash, Maya, or Bank Transfer. Thank you!`;
+  return `Hi ${firstName}, gentle reminder from ${db.settings.name}: your ${perLabel(bill.period)} bill of ${fmt(bill.balance)} for Room ${who.number} ${dd.due ? `was due last ${dd.dateLabel}` : 'is still open'}. Kindly settle at your earliest convenience. You may pay via Cash, GCash, Maya, or Bank Transfer. Thank you!`;
 }
 
 // ======================== DASHBOARD NOTICES ========================
@@ -2289,7 +2330,7 @@ function renderBilling() {
           ${managementOf(r) ? statusBadge(r) : roomStatus(r) !== 'active' ? '<span class="badge b-moved" style="margin-left:.5rem">Moved Out</span>' : ''}
           ${caretaker ? '<span class="badge b-caretaker" style="margin-left:.5rem">⚙ Caretaker</span>' : ''}
           ${existing ? `<span class="badge b-${existing.status}" style="margin-left:.5rem">${existing.status}</span>` : '<span class="badge b-gray" style="margin-left:.5rem">Not Generated</span>'}
-          ${existing ? `<div style="font-size:.8125rem;margin-top:.25rem">${dueDateInfo(existing).badge}</div>` : snap ? `<p>${esc(arrangementNotice(preview))}</p>` : ''}
+          ${existing ? `<div style="font-size:.8125rem;margin-top:.25rem">${dueDateInfo(existing).badge}${!arrangementOf(existing) && baselineOf() ? ` <button type="button" class="btn btn-out btn-sm" data-bill="${escAttr(existing.id)}" onclick="openDueCorrection(this.dataset.bill)">Correct due date</button>` : ''}</div>` : snap ? `<p>${esc(arrangementNotice(preview))}</p>` : ''}
         </div>
         <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
           ${existing ? `<button class="btn btn-out btn-sm" onclick="printBill('${existing.id}')">🖨 Print Bill</button>` : ''}
@@ -3758,8 +3799,8 @@ function buildBillHTML(bill) {
   const who = billRoomLabel(bill);
   const pays = db.payments.filter(p => p.billId === bill.id);
   const dueDate = arrangementOf(bill) ? esc(arrangementOf(bill).rentalDue || (rentHeldBill(bill) ? 'Not configured' : 'Not configured (no rent due)')) : (() => {
-    const { y, m } = perParts(bill.period);
-    return new Date(y, m + 1, 5).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' });
+    const due = legacyDueDate(bill);
+    return due ? due.toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' }) : 'Not confirmed';
   })();
 
   return `

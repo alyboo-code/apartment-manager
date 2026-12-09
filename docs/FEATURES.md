@@ -62,6 +62,7 @@ money. Legacy moved-out profiles default to History when opting in, preventing a
 | Printable bill sheet | `renderBillSheet()`, `#bs-printable` | shipped |
 | Bill sheet vacancy and column controls | `#bs-include-vacant`, `#bs-column-options`, `BILL_SHEET_COLUMNS` | implemented on task-008; held for independent review/release |
 | Tenant/room name snapshot on bill | `migrateBillSnapshots()` | shipped |
+| Correct an existing bill's rental due date (no recalculation) | `openDueCorrection()`, `saveDueCorrection()`, `rentalDueCorrection()` | task-018; held for human merge |
 | Quick entry | `saveQuickEntry()` | shipped |
 | Emailing bills to tenants | — | not built (sent manually) |
 

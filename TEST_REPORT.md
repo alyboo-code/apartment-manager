@@ -663,3 +663,19 @@ Worked examples superseding the first R08 example (December 2026, 100 -> 150 = 5
 - Mutation checks (each restored): syncing foreign ops (3 fail), dropping zero-row ownerless deletes
   (1), badge counting all ops (2), auto-upload of the backup (4), no session-owner check on upload (1).
 - Full suite npx playwright test --workers=1: 116 passed 0 failed (1.3m). Docs checks: no drift.
+
+## TASK-018 · 2026-12-10
+suite: Playwright full suite, serial (`npx playwright test --workers=1`)
+result: 120 passed, 0 failed (116 before + 4 new in tests/due-date-correction.spec.js)
+new tests:
+  - corrected date shown on card, print, reminder; survives reload; only `settings` written; bills
+    (all financial fields, snapshots, ids), payments and rooms deep-equal before/after; re-computing the
+    existing bill returns the identical object; uncorrected bills keep Dec 5.
+  - Not confirmed: label "Not confirmed", 0 days late, absent from overdue list, reminder without
+    "was due"; overdue days for a corrected bill computed from the corrected date.
+  - no button and no modal without a baseline; invalid stored values and arrangement bills ignored.
+  - empty input refused with no write; saving starting balances keeps corrections.
+mutation: making Not confirmed fall back to the legacy date fails the Not confirmed test (1 failed,
+3 passed); restored.
+worked example (amounts unchanged): fixture bill historic-1 rent 3750 + electricity 1700 + water 300
+= total 5750, balance 5750 before and after correcting its due date to 2026-11-05.

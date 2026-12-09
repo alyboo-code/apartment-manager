@@ -250,3 +250,22 @@ legacy identity and server guard still apply after they confirm.
 
 Verify: index.html contains "function uploadLegacyBackup"
 Verify: index.html contains "if (op.outdated || !isOwnOutboxOp(op)) continue;"
+
+## D-053 — Existing bills get a corrected due date without being rewritten
+
+**Decision (TASK-018):** An existing legacy bill's rental due date is corrected by storing bill id →
+date (or null for Not confirmed) in the account's phase1Baseline.rentalDueCorrections. The bill row is
+never written; display, reminders, printing and overdue days read the correction. Bills with an
+arrangement keep their own schedule and ignore corrections.
+
+**Why:** The legacy 5th-of-next-month deadline is wrong for November 2026, but those bills hold
+reconciled amounts. Reusing the bill arrangement field would need Phase 1 terms the bills never had,
+and a re-save of a managed room's arrangement bill recalculates it. Keeping the correction under the
+starting-balance record means the stale-client guard already refuses old app versions changing it,
+with no schema change.
+
+**Tradeoff:** The correction lives in settings rather than on the bill, so it is keyed by bill id and
+only the current app shows it. Saving starting balances must carry it over (it does).
+
+Verify: index.html contains "function rentalDueCorrection"
+Verify: index.html contains "function saveDueCorrection"
