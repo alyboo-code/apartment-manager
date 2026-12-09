@@ -72,15 +72,23 @@ once stayed invisible behind a cheerful "Saved offline".
 ### Offline queue — `apt_outbox`
 
 `loadOutbox()` / `writeOutbox()` / `enqueue()` read and write a JSON array in localStorage under
-`OUTBOX_KEY = 'apt_outbox'`. Each op is `{type: 'upsert'|'delete', table, payload|id, hardError?}`.
+`OUTBOX_KEY = 'apt_outbox'`. Each op is `{type: 'upsert'|'delete', table, payload|id, opId, gen?,
+queuedAt?, hardError?, outdated?}` (see docs/DATA_MODEL.md).
 
 `flushOutbox()` replays ops in order, keeps failures for next time, and is guarded by a `_flushing`
-re-entrancy flag. It is called opportunistically after every successful write, and by
-`syncLocalBackup()` at startup.
+re-entrancy flag. Each op replays under its own client generation (`tagForGen()`). Ops marked
+`outdated` (refused by the stale-client guard) are skipped, never retried. The final write merges by
+`opId` into the queue as it is then, so ops queued or discarded during a flush are respected. It is
+called opportunistically after every successful write, and by `syncLocalBackup()` at startup.
 
-`updateSyncStatus()` renders `#sync-status`: hidden when empty, amber "N changes pending sync" when
-queued, red "⚠ N changes NOT saved — needs attention" when any op carries a `hardError` (messages
-in the `title` tooltip).
+`updateSyncStatus()` renders `#sync-status` (a button): red "⚠ N changes NOT saved" when any op
+carries a `hardError`, amber "N changes pending sync" when only offline ops are queued, green
+"✓ All changes saved" for a few seconds after a flush drains the queue, otherwise hidden. Tapping it
+opens `openOutboxReview()` (TASK-016): one card per op naming the room, bill or payment
+(`describeOutboxOp()`), its reason, reviewable details and Copy. Only rejected ops offer Discard:
+`discardOutboxOp()` confirms, removes that one local op (never a server delete), then
+`reloadRecordFromServer()` re-reads the record (user_id + id) and re-applies this device's other
+still-valid queued edits to it. A failed re-read leaves the local copy in place (Hard Rule 4).
 
 ### Restore — `replaceCloudWithDb()`, `bulkReplaceCloud()`
 
@@ -93,7 +101,9 @@ Reached only from an explicit user-initiated Restore. It is the sanctioned excep
 ### Legacy migration — `syncLocalBackup()`
 
 One-time migration off the old whole-db-in-localStorage scheme. If `apt_local_db` exists, prompts to
-upload it via `bulkReplaceCloud()`, then removes `apt_local_db` and `apt_unsynced_at`. Runs before
+upload it via `bulkReplaceCloud({gen: 0})`, i.e. under the legacy client identity, so the server's
+stale-client guard judges old data as old (TASK-016); refused rows stay queued for review. Then it
+removes `apt_local_db` and `apt_unsynced_at`. Runs before
 the normal outbox flush. `saveWithFallback()` is a legacy alias kept so any un-migrated caller
 degrades to a cheap flush instead of throwing.
 

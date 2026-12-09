@@ -1,5 +1,52 @@
 # TASKS
 
+## Phase 1 failed-save recovery
+Execution: Solo
+Risk: High
+
+### TASK-016 — Failed-save recovery: review, copy and discard rejected local writes
+
+status: review
+owner: builder
+source: explicit human request (2026-12-09), TASK-015 review should-fix items 1 and 2
+risk: High
+checkpoint: A rejected local write can be reviewed and discarded safely; legacy backups are judged as legacy
+
+#### Objective
+Let the owner recover from writes the server refused (in particular outdated-version refusals from
+the stale-client guard) without clearing localStorage by hand, and close the legacy backup upload
+bypass. The version header stays compatibility protection, not authentication or authorization.
+
+#### Files
+index.html (outbox: loadOutbox, enqueue, clientInfoFor, tagForGen, isStaleClientRejection,
+classifyWriteError, reportWriteRejection, persistUpsert, persistDelete, flushOutbox, bulkReplaceCloud,
+updateSyncStatus, new review/discard/reload functions, syncLocalBackup, refreshFromCloud, sync badge
+markup and CSS, management pending-sync copy), tests/failed-save-recovery.spec.js,
+tests/support/supabase-stub.js (opt-in stale-guard model, writesOnly failures, filtered single select;
+test-only), docs/ARCHITECTURE.md, docs/DATA_MODEL.md, docs/FEATURES.md, docs/DECISIONS.md (D-051),
+docs/PHASE1_PRODUCTION_READINESS.md, TASKS.md, CHANGELOG.md, TEST_REPORT.md.
+
+#### Acceptance criteria
+- Failed (red, NOT saved), pending (amber) and saved (green, brief) states are distinct; the badge
+  opens a review listing each op with the affected room, bill or payment in plain language.
+- Only rejected ops can be discarded, one at a time, after confirmation; review and Copy are
+  available first. Discard never issues a server write or delete and leaves other queued ops intact.
+- After discard the record is re-read from the server (user_id + id) and other still-valid queued
+  edits to it are re-applied; a failed re-read never removes the local record.
+- An outdated-version refusal is marked and never auto-retried; it does not freeze cloud refresh.
+  Other server rejections keep retrying as before.
+- Queued ops replay under their own generation; flush merges by opId so concurrent enqueue/discard
+  is not lost.
+- The legacy apt_local_db upload uses the legacy identity: protected Phase 1 records are refused and
+  held for review; unmanaged accounts still upload in full.
+- Legacy workflow, Hard Rules 3-7 and existing tests unchanged; mobile-friendly stacked layout.
+
+#### Constraints and verification
+No production migration, configuration, merge or deploy; main unchanged. Regression tests for rejected
+writes, offline recovery, multiple queued ops, financial records and legacy backup uploads, with
+mutation checks. Full Playwright suite, docs checks, fresh independent review; lands approved
+(red-zone: outbox, write status, persistence; held for human merge).
+
 ## Phase 1 stale-client protection and Room 8 verification
 Execution: Solo
 Risk: High

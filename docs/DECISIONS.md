@@ -213,3 +213,23 @@ of the header value must be verified on staging before configuration.
 
 Verify: index.html contains "apt-manager-phase1/"
 Verify: docs/sql/phase1-stale-client-guard.sql contains "CREATE FUNCTION public.apt_phase1_stale_client_guard"
+
+## D-051 — Rejected local writes are reviewed and discarded one at a time; old data stays old
+
+**Decision (TASK-016):** A write the server refused stays queued and visible, naming the affected room,
+bill or payment, until the owner discards that one op after confirmation. Discard only removes the
+local queued copy, re-reads the record from the server and re-applies the device's other still-valid
+queued edits. A refusal by the stale-client guard is marked outdated and is never retried. Queued ops
+and the one-time legacy backup upload write under the client generation that produced the data.
+
+**Why:** Clearing the whole offline queue by hand loses unrelated edits, and retrying a version refusal
+forever only repeats the same failure. Uploading an old backup through the new app must not turn old
+data into trusted data.
+
+**Tradeoff:** The version marker is compatibility protection, not authentication or authorization;
+RLS and the signed-in session still decide who may write. Discarded data is gone from the device, so
+the panel offers review and Copy first. Restore from a backup file stays an explicit owner action
+judged as the current app.
+
+Verify: index.html contains "function discardOutboxOp"
+Verify: index.html contains "bulkReplaceCloud({ gen: 0, quiet: true })"

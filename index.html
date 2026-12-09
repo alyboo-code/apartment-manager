@@ -117,6 +117,22 @@ input[readonly] { background: var(--g50); color: var(--g500); cursor: not-allowe
 .management-form :focus-visible { outline: 2px solid var(--pd); outline-offset: 2px; }
 @media (max-width: 480px) { .management-form .frow { grid-template-columns: minmax(0, 1fr); } }
 .fcheck { display: flex; align-items: center; gap: .5rem; }
+/* TASK-016: unsaved-change review (failed vs pending), mobile-first stacked cards. */
+button.sync-badge { cursor: pointer; font: inherit; font-size: .8125rem; font-weight: 700; min-height: 2rem; }
+.sync-badge.ok { background: #dcfce7; color: #166534; border-color: #86efac; }
+.sync-badge.err { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+.ob-sec { font-size: .9375rem; font-weight: 700; margin: 1rem 0 .5rem; }
+.ob-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; }
+.ob-item { border: 1px solid var(--g200); border-left-width: 4px; border-radius: 8px; padding: .75rem; overflow-wrap: anywhere; }
+.ob-item.failed { border-left-color: #dc2626; background: #fef2f2; }
+.ob-item.pending { border-left-color: #f59e0b; background: #fffbeb; }
+.ob-what { font-weight: 600; }
+.ob-why { font-size: .875rem; margin-top: .25rem; line-height: 1.45; }
+.ob-item details { margin-top: .5rem; font-size: .8125rem; }
+.ob-item pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14rem; overflow: auto; background: #fff; border: 1px solid var(--g200); border-radius: 6px; padding: .5rem; margin-top: .25rem; }
+.ob-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .625rem; }
+.ob-actions .btn { min-height: 2.75rem; flex: 1 1 8rem; }
+.ob-ok { color: #166534; font-weight: 600; }
 .fcheck input { width: auto; cursor: pointer; }
 .fcheck label { margin: 0; cursor: pointer; }
 
@@ -361,7 +377,7 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   <div>
     <h1>🏠 Apartment Manager</h1>
     <small id="hdr-period"></small>
-    <span id="sync-status" class="sync-badge" style="display:none"></span>
+    <button type="button" id="sync-status" class="sync-badge" style="display:none" onclick="openOutboxReview()"></button>
   </div>
   <div style="display:flex;gap:.5rem">
     <button class="btn btn-sec btn-sm" onclick="showBackupModal()">💾 Backup</button>
@@ -865,10 +881,33 @@ async function loadDB() {
 const OUTBOX_KEY = 'apt_outbox';
 const _conflictCol = t => (t === 'settings' ? 'user_id' : 'id');
 
-function loadOutbox() { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch { return []; } }
+// Every op carries a local opId so one op can be reviewed or discarded without touching any
+// other queued op. Ops queued by older versions get an opId the first time they are loaded.
+function loadOutbox() {
+  let q;
+  try { q = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch { return []; }
+  if (!Array.isArray(q)) return [];
+  if (q.some(op => op && !op.opId)) { q = q.map(op => (op && !op.opId ? { ...op, opId: uid() } : op)); writeOutbox(q); }
+  return q;
+}
 function writeOutbox(q) { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(q)); } catch (e) {} }
-// Ops record the client generation that queued them; see flushOutbox().
-function enqueue(op) { const q = loadOutbox(); q.push({ ...op, gen: APT_CLIENT_GENERATION }); writeOutbox(q); updateSyncStatus(); }
+// Ops record the client generation that queued them (none = pre-TASK-015 identity); see flushOutbox().
+function enqueue(op, gen = APT_CLIENT_GENERATION) {
+  const q = loadOutbox();
+  q.push({ ...op, opId: uid(), queuedAt: Date.now(), ...(gen >= 1 ? { gen } : {}) });
+  writeOutbox(q); updateSyncStatus();
+}
+// The X-Client-Info a queued op replays with: its OWN generation, never the running app's.
+// This is compatibility protection against stale writers, not authentication: RLS and the
+// signed-in session decide who may write; the marker only says which app version is writing.
+function clientInfoFor(gen) {
+  return gen >= 1 ? `supabase-js-web/${SUPABASE_JS_VERSION} apt-manager-phase1/${gen}` : LEGACY_CLIENT_INFO;
+}
+const tagForGen = (b, gen) => (gen === APT_CLIENT_GENERATION ? b : b.setHeader('X-Client-Info', clientInfoFor(gen)));
+// docs/sql/phase1-stale-client-guard.sql refuses writes from an outdated app version.
+function isStaleClientRejection(e) {
+  return !!e && e.code === 'P0001' && /Outdated Apartment Manager version/i.test(e.message || '');
+}
 
 function rowPayload(table, row) {
   const user_id = _session.user.id;
@@ -884,22 +923,26 @@ function classifyWriteError(e) {
   if (e instanceof TypeError) return { offline: true }; // fetch/network failure
   // Online + a structured PostgREST/Postgres error object = a real rejection.
   const message = (e && (e.message || e.details)) || 'unknown error';
-  return { offline: false, message: message + (e && e.hint ? ' — ' + e.hint : '') };
+  // An outdated-version refusal will be refused identically forever: never auto-retried.
+  return { offline: false, outdated: isStaleClientRejection(e), message: message + (e && e.hint ? ' — ' + e.hint : '') };
 }
 
 // Loudly report a write the server refused (and won't accept on retry).
-function reportWriteRejection(table, message) {
+function reportWriteRejection(table, message, quiet) {
   console.error('REJECTED write to ' + table + ':', message);
-  toast('⚠ NOT saved (' + table + '): ' + message, 't-err');
+  if (!quiet) toast('⚠ NOT saved (' + table + '): ' + message, 't-err');
   updateSyncStatus();
 }
 
 // Upsert a single row now. On failure: queue + gentle notice if offline; queue
 // + loud warning if the server rejected it (so it can never look like success).
-async function persistUpsert(table, row) {
+// opts.gen: write under another client generation (0 = legacy identity), used only for data
+// that originated in an older app version; opts.quiet: the caller reports one summary instead.
+async function persistUpsert(table, row, opts = {}) {
   const payload = rowPayload(table, row);
+  const gen = opts.gen === undefined ? APT_CLIENT_GENERATION : opts.gen;
   try {
-    const { error } = await _sb.from(table).upsert(payload, { onConflict: _conflictCol(table) });
+    const { error } = await tagForGen(_sb.from(table).upsert(payload, { onConflict: _conflictCol(table) }), gen);
     if (error) throw error;
     flushOutbox();
     updateSyncStatus();
@@ -908,11 +951,11 @@ async function persistUpsert(table, row) {
     const cls = classifyWriteError(e);
     if (cls.offline) {
       console.warn('Upsert ' + table + ' deferred (offline) — queued:', e);
-      enqueue({ type: 'upsert', table, payload });
-      toast('Saved offline — will sync when back online', 't-err');
+      enqueue({ type: 'upsert', table, payload }, gen);
+      if (!opts.quiet) toast('Saved offline — will sync when back online', 't-err');
     } else {
-      enqueue({ type: 'upsert', table, payload, hardError: cls.message });
-      reportWriteRejection(table, cls.message);
+      enqueue({ type: 'upsert', table, payload, hardError: cls.message, ...(cls.outdated ? { outdated: true } : {}) }, gen);
+      reportWriteRejection(table, cls.message, opts.quiet);
     }
     return false;
   }
@@ -931,56 +974,69 @@ async function persistDelete(table, id) {
       console.warn('Delete ' + table + ' deferred (offline) — queued:', e);
       enqueue({ type: 'delete', table, id });
     } else {
-      enqueue({ type: 'delete', table, id, hardError: cls.message });
+      enqueue({ type: 'delete', table, id, hardError: cls.message, ...(cls.outdated ? { outdated: true } : {}) });
       reportWriteRejection(table, cls.message);
     }
   }
 }
 
 // Replay queued operations in order; keep any that still fail for next time.
+// Ops the server refused as an outdated app version are NOT retried: the same op would be refused
+// identically forever. They stay queued, shown in red, until the owner reviews and discards them.
 let _flushing = false;
 async function flushOutbox() {
   if (_flushing) return true;
   const q = loadOutbox();
   if (!q.length) return true;
   _flushing = true;
-  const remaining = [];
-  for (const op of q) {
-    try {
-      // An op queued by an older app version keeps that version's identity, so the server's
-      // stale-client guard still judges it; upgrading never launders an old queued write.
-      const legacy = !(op.gen >= 1);
-      const tag = b => legacy ? b.setHeader('X-Client-Info', LEGACY_CLIENT_INFO) : b;
-      if (op.type === 'upsert') {
-        const { error } = await tag(_sb.from(op.table).upsert(op.payload, { onConflict: _conflictCol(op.table) }));
-        if (error) throw error;
-      } else if (op.type === 'delete') {
-        const { error } = await tag(_sb.from(op.table).delete().eq('id', op.id).eq('user_id', _session.user.id));
-        if (error) throw error;
+  const done = new Set(), updated = new Map();
+  let remaining = q;
+  try {
+    for (const op of q) {
+      if (op.outdated) continue;
+      try {
+        // An op queued by an older app version keeps that version's identity, so the server's
+        // stale-client guard still judges it; upgrading never launders an old queued write.
+        if (op.type === 'upsert') {
+          const { error } = await tagForGen(_sb.from(op.table).upsert(op.payload, { onConflict: _conflictCol(op.table) }), op.gen);
+          if (error) throw error;
+        } else if (op.type === 'delete') {
+          const { error } = await tagForGen(_sb.from(op.table).delete().eq('id', op.id).eq('user_id', _session.user.id), op.gen);
+          if (error) throw error;
+        }
+        done.add(op.opId);
+      } catch (e) {
+        const cls = classifyWriteError(e);
+        const next = { ...op };
+        if (cls.offline) delete next.hardError;
+        else { next.hardError = cls.message; if (cls.outdated) next.outdated = true; }
+        updated.set(op.opId, next);
       }
-    } catch (e) {
-      const cls = classifyWriteError(e);
-      if (cls.offline) delete op.hardError; else op.hardError = cls.message;
-      remaining.push(op);
     }
+  } finally {
+    // Merge into the queue as it is NOW: ops queued or discarded while this flush ran are kept
+    // or stay discarded, instead of being overwritten by the snapshot taken at the start.
+    remaining = loadOutbox().filter(op => !done.has(op.opId)).map(op => updated.get(op.opId) || op);
+    writeOutbox(remaining);
+    _flushing = false;
   }
-  writeOutbox(remaining);
-  _flushing = false;
+  if (done.size && !remaining.length) _allSavedAt = Date.now();
   updateSyncStatus();
   return remaining.length === 0;
 }
 
 // Push the whole in-memory db to the cloud as individual upserts.
 // Used by Restore and the one-time legacy-backup migration.
-async function bulkReplaceCloud() {
+// opts is passed through to persistUpsert (the legacy-backup upload writes as gen 0).
+async function bulkReplaceCloud(opts) {
   const groups = [
     ['rooms', db.rooms], ['bills', db.bills], ['payments', db.payments],
     ['expenses', db.expenses], ['maintenance', db.maintenance], ['mortgages', db.mortgages || []],
   ];
   for (const [table, rows] of groups) {
-    for (const row of rows) await persistUpsert(table, row);
+    for (const row of rows || []) await persistUpsert(table, row, opts);
   }
-  await persistUpsert('settings', db.settings);
+  await persistUpsert('settings', db.settings, opts);
 }
 
 // Replace ALL cloud rows with the current in-memory db: first delete any
@@ -1025,31 +1081,148 @@ function prettyAge(timestamp) {
   return `${days}d`;
 }
 
+let _allSavedAt = 0, _allSavedTimer = null;
+// Three distinct states: failed (red, NOT saved), pending (amber, waiting to sync) and saved
+// (green, shown briefly after queued changes reach the server). The badge opens the review panel.
 function updateSyncStatus() {
   const el = document.getElementById('sync-status');
   if (!el) return;
   const q = loadOutbox();
-  const hard = q.filter(op => op.hardError);
-  // Reset any previous inline error styling
+  const hard = q.filter(op => op.hardError), pending = q.length - hard.length;
   el.style.background = ''; el.style.color = ''; el.style.borderColor = '';
   el.style.cursor = ''; el.title = '';
-
+  const plural = n => `${n} change${n > 1 ? 's' : ''}`;
   if (hard.length) {
     // A real rejection the server won't accept on retry — show it in red.
-    el.textContent = `⚠ ${hard.length} change${hard.length > 1 ? 's' : ''} NOT saved — needs attention`;
-    el.className = 'sync-badge warn';
-    el.style.background = '#fee2e2';
-    el.style.color = '#991b1b';
-    el.style.borderColor = '#fecaca';
-    el.style.cursor = 'help';
+    el.textContent = `⚠ ${plural(hard.length)} NOT saved${pending ? ` · ${pending} pending` : ''} — tap to review`;
+    el.className = 'sync-badge err';
     el.title = hard.map(h => h.hardError).filter(Boolean).join('\n');
     el.style.display = 'inline-flex';
-    return;
+  } else if (q.length) {
+    el.textContent = `${plural(q.length)} pending sync — tap to review`;
+    el.className = 'sync-badge warn';
+    el.style.display = 'inline-flex';
+  } else if (Date.now() - _allSavedAt < 5000) {
+    el.textContent = '✓ All changes saved';
+    el.className = 'sync-badge ok';
+    el.style.display = 'inline-flex';
+    clearTimeout(_allSavedTimer);
+    _allSavedTimer = setTimeout(updateSyncStatus, 5000 - (Date.now() - _allSavedAt) + 50);
+  } else { el.style.display = 'none'; }
+  if (document.getElementById('outbox-review')) renderOutboxReview();
+}
+
+// ---- Unsaved-change review (TASK-016) ----
+const OUTBOX_TABLE_LABEL = { rooms: 'Room', bills: 'Bill', payments: 'Payment', expenses: 'Expense',
+  maintenance: 'Maintenance', mortgages: 'Mortgage payment', settings: 'Settings' };
+function outboxRecord(op) {
+  if (op.type === 'upsert') return op.table === 'settings' ? (op.payload && op.payload.config) : op.payload;
+  return (db && Array.isArray(db[op.table]) ? db[op.table].find(r => r.id === op.id) : null) || null;
+}
+function roomNumberOf(roomId, snapshot) {
+  const r = typeof getRoom === 'function' && db ? getRoom(roomId) : null;
+  return snapshot || (r ? r.number : '?');
+}
+// Plain-language "which record" line for one queued op.
+function describeOutboxOp(op) {
+  const rec = outboxRecord(op) || {};
+  const kind = OUTBOX_TABLE_LABEL[op.table] || op.table;
+  let what;
+  const per = p => (/^\d{4}-\d{2}$/.test(p || '') ? perLabel(p) : (p || ''));
+  if (op.table === 'rooms') what = `Room ${rec.number || '?'}${rec.tenant ? ' · ' + rec.tenant : ''}`;
+  else if (op.table === 'bills') what = `Bill · Room ${roomNumberOf(rec.roomId, rec.roomNumber)} · ${per(rec.period)}${rec.totalDue != null ? ' · total ' + fmt(rec.totalDue) : ''}`;
+  else if (op.table === 'payments') {
+    const b = (db && db.bills || []).find(x => x.id === rec.billId);
+    what = `Payment · ${rec.amount != null ? fmt(rec.amount) : '?'}${rec.date ? ' on ' + rec.date : ''}${b ? ` · Room ${roomNumberOf(b.roomId, b.roomNumber)} · ${per(b.period)}` : ''}`;
+  } else if (op.table === 'settings') what = 'Settings (rates and starting balances)';
+  else what = `${kind}${rec.description ? ' · ' + rec.description : ''}${rec.amount != null ? ' · ' + fmt(rec.amount) : ''}${rec.date ? ' · ' + rec.date : ''}`;
+  if (!outboxRecord(op) && op.type === 'delete') what = `${kind} (record ${op.id})`;
+  return { kind, what: (op.type === 'delete' ? 'Delete: ' : '') + what };
+}
+function outboxDetailText(op) {
+  const rec = outboxRecord(op);
+  const clean = rec && typeof rec === 'object' ? Object.fromEntries(Object.entries(rec).filter(([k]) => k !== 'user_id')) : rec;
+  const d = describeOutboxOp(op);
+  return `${d.what}\nAction: ${op.type === 'delete' ? 'delete' : 'save'} (${op.table})` +
+    (op.queuedAt ? `\nQueued: ${new Date(op.queuedAt).toLocaleString()}` : '') +
+    (op.hardError ? `\nNot saved because: ${op.hardError}` : '') +
+    `\n\n${JSON.stringify(clean, null, 2)}`;
+}
+function openOutboxReview() {
+  openModal(`<div id="outbox-review" class="management-form"></div>`);
+  renderOutboxReview();
+}
+function renderOutboxReview() {
+  const box = document.getElementById('outbox-review');
+  if (!box) return;
+  const q = loadOutbox();
+  const failed = q.filter(op => op.hardError), pending = q.filter(op => !op.hardError);
+  const item = op => {
+    const d = describeOutboxOp(op), id = escAttr(op.opId);
+    const why = op.outdated
+      ? 'Refused: this change came from an outdated app version. It will not be retried. Copy anything you need, then discard it and re-enter it here if it is still needed.'
+      : op.hardError ? 'Refused by the server: ' + esc(op.hardError) + ' It is retried automatically; discard it if it is no longer wanted.'
+      : 'Waiting for a connection. It will save automatically.';
+    return `<li class="ob-item ${op.hardError ? 'failed' : 'pending'}" data-op="${id}">
+      <div class="ob-what">${esc(d.what)}</div>
+      <div class="ob-why">${op.hardError ? '<strong>NOT saved.</strong> ' : '<strong>Pending.</strong> '}${why}</div>
+      <details><summary>Review unsaved details</summary><pre>${esc(outboxDetailText(op))}</pre></details>
+      <div class="ob-actions"><button class="btn btn-sec" onclick="copyOutboxOp('${id}')">Copy details</button>
+      ${op.hardError ? `<button class="btn btn-err" onclick="discardOutboxOp('${id}')">Discard…</button>` : ''}</div></li>`;
+  };
+  box.innerHTML = `<div class="modal-hdr"><span class="modal-title">Unsaved changes</span><button class="modal-close" aria-label="Close" onclick="closeModal()">✕</button></div>
+    ${!q.length ? '<p class="ob-ok">✓ All changes are saved to the cloud.</p>' : ''}
+    ${failed.length ? `<h3 class="ob-sec">NOT saved (${failed.length})</h3><ul class="ob-list">${failed.map(item).join('')}</ul>` : ''}
+    ${pending.length ? `<h3 class="ob-sec">Pending sync (${pending.length})</h3><ul class="ob-list">${pending.map(item).join('')}</ul>` : ''}
+    ${q.length ? '<p class="ob-why">Everything not listed here is saved. Discarding removes only that change from this device; nothing already saved is deleted.</p>' : ''}
+    <div class="modal-ftr"><button class="btn btn-sec" onclick="closeModal()">Close</button></div>`;
+}
+async function copyOutboxOp(opId) {
+  const op = loadOutbox().find(o => o.opId === opId);
+  if (!op) return;
+  const text = outboxDetailText(op);
+  try { await navigator.clipboard.writeText(text); toast('Copied unsaved details'); }
+  catch (e) {
+    const pre = document.querySelector(`[data-op="${CSS.escape(opId)}"] pre`);
+    if (pre) { pre.closest('details').open = true; const r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+    toast('Copy is blocked here — the details are selected; copy them manually', 't-err');
   }
-  if (!q.length) { el.style.display = 'none'; return; }
-  el.textContent = `${q.length} change${q.length > 1 ? 's' : ''} pending sync`;
-  el.className = 'sync-badge warn';
-  el.style.display = 'inline-flex';
+}
+// Discard ONE rejected op after confirmation. Only the local queued copy is removed: no server
+// delete is ever issued, so saved records are untouched. The record is then re-read from the
+// server and this device's other still-valid queued edits to it are re-applied on top.
+async function discardOutboxOp(opId) {
+  if (_flushing) { toast('Sync in progress — try again in a moment', 't-err'); return; }
+  const op = loadOutbox().find(o => o.opId === opId);
+  if (!op || !op.hardError) return;
+  if (!confirm(`Discard this unsaved change?\n\n${describeOutboxOp(op).what}\n\nIt was NOT saved to the cloud. Only this change is removed from this device; nothing already saved is deleted. Copy the details first if you need them.`)) return;
+  writeOutbox(loadOutbox().filter(o => o.opId !== opId));
+  updateSyncStatus();
+  const ok = await reloadRecordFromServer(op.table, op.type === 'delete' ? op.id : op.payload && op.payload.id);
+  if (typeof renderAll === 'function') renderAll();
+  toast(ok ? 'Discarded — showing the latest saved copy' : '⚠ Discarded, but the latest saved copy could not be loaded. Reload the app to refresh.', ok ? '' : 't-err');
+  if (document.getElementById('overlay').classList.contains('open')) openOutboxReview();
+}
+// Replace one in-memory record with the server copy, then re-apply queued edits for it that can
+// still save. A failed read is never treated as "the record is gone" (Hard Rule 4).
+async function reloadRecordFromServer(table, id) {
+  let qb = _sb.from(table).select('*').eq('user_id', _session.user.id);
+  if (table !== 'settings') qb = qb.eq('id', id);
+  const { data, error } = await qb.maybeSingle();
+  if (error) return false;
+  let local = table === 'settings' ? (data ? data.config : newDB().settings) : data;
+  for (const op of loadOutbox()) {
+    if (op.table !== table || op.outdated) continue;
+    if (table === 'settings') { if (op.type === 'upsert') local = op.payload.config; continue; }
+    if (op.type === 'upsert' && op.payload && op.payload.id === id) local = { ...op.payload };
+    if (op.type === 'delete' && op.id === id) local = null;
+  }
+  if (table === 'settings') { db.settings = local; return true; }
+  const list = db[table] || (db[table] = []);
+  const i = list.findIndex(r => r.id === id);
+  if (!local) { if (i >= 0) list.splice(i, 1); }
+  else if (i >= 0) list[i] = local; else list.push(local);
+  return true;
 }
 
 // Try to push any queued offline changes to the cloud. Also performs a
@@ -1060,11 +1233,16 @@ async function syncLocalBackup() {
     try {
       const data = JSON.parse(legacy);
       if (confirm('Unsynced changes from an earlier version were found. Upload them to the cloud now?')) {
+        // This backup was written by a pre-TASK-015 app, so it is uploaded under the LEGACY client
+        // identity (gen 0): the server's stale-client guard judges it exactly as it would judge the
+        // old app. Uploading through this version never makes old data trusted. Refused rows stay
+        // queued (red) for the owner to review, copy or discard; they are never retried blindly.
         const prev = db;
         db = data;
-        await bulkReplaceCloud();
-        db = prev;
-        toast('Older offline changes synced to cloud');
+        try { await bulkReplaceCloud({ gen: 0, quiet: true }); } finally { db = prev; }
+        const refused = loadOutbox().filter(op => !(op.gen >= 1) && op.hardError).length;
+        toast(refused ? `⚠ ${refused} older change${refused > 1 ? 's were' : ' was'} NOT saved — tap the red badge to review`
+                      : 'Older offline changes synced to cloud', refused ? 't-err' : '');
       }
     } catch (e) { console.error('Legacy backup migration failed:', e); }
     localStorage.removeItem('apt_local_db');
@@ -1330,7 +1508,7 @@ async function saveManagementDraft(table, draft) {
   if (!owner || button.disabled) return;
   // Do not bypass earlier queued rows: stale snapshots must drain first, in this account only.
   const pending = loadOutbox();
-  if (pending.length) { status.textContent='Not saved. Resolve pending sync before retrying this arrangement.'; return; }
+  if (pending.length) { status.textContent='Not saved. Resolve pending sync (tap the sync badge to review) before retrying this arrangement.'; return; }
   button.disabled=true; status.textContent='Saving…';
   let accepted;
   if (table==='settings') {
@@ -5274,7 +5452,9 @@ async function refreshFromCloud() {
   if (_refreshing || !_session) return;
   const overlay = document.getElementById('overlay');
   if (overlay && overlay.classList.contains('open')) return;
-  if (loadOutbox().length) { await flushOutbox(); return; }
+  // Ops refused as outdated never replay, so they must not freeze refresh forever; anything that
+  // can still save is flushed first so a stale refresh cannot clobber it.
+  if (loadOutbox().some(op => !op.outdated)) { await flushOutbox(); return; }
   if (Date.now() - _lastRefresh < 8000) return;
   _refreshing = true;
   try {

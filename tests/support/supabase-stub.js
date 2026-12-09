@@ -67,6 +67,36 @@
     return f;
   }
 
+  // Opt-in model of docs/sql/phase1-stale-client-guard.sql (__TEST__.staleGuard = true): a write
+  // whose effective X-Client-Info lacks apt-manager-phase1/<n>=1+ is refused with P0001 when it
+  // touches a managed room, an arrangement bill, a payment on one, or changes the baseline.
+  // The real trigger is tested against PostgreSQL in docs/sql/nonprod; this mirrors its rules.
+  function staleGuardError(q) {
+    if (!__TEST__.staleGuard || q._op === 'select') return null;
+    const info = (q._headers && q._headers['X-Client-Info']) ||
+      (((__TEST__.createClientOptions || {}).global || {}).headers || {})['X-Client-Info'] || '';
+    const m = /apt-manager-phase1\/([0-9]+)/.exec(info);
+    if (m && +m[1] >= 1) return null;
+    const rows = t => (Array.isArray(__TEST__.rows[t]) ? __TEST__.rows[t] : []);
+    const idf = q._filters.find(f => f.col === 'id');
+    const id = q._payload && q._payload.id !== undefined ? q._payload.id : idf && idf.val;
+    const old = rows(q._table).find(r => r.id === id);
+    const managedRoom = rid => rows('rooms').some(r => r.id === rid && r.management);
+    const protectedBill = bid => rows('bills').some(b => b.id === bid && (b.arrangement || managedRoom(b.roomId)));
+    const p = q._op === 'delete' ? null : q._payload;
+    let hit = false;
+    if (q._table === 'rooms') hit = !!((old && old.management) || (p && p.management));
+    else if (q._table === 'bills') hit = !!((old && (old.arrangement || managedRoom(old.roomId))) || (p && (p.arrangement || managedRoom(p.roomId))));
+    else if (q._table === 'payments') hit = !!((old && protectedBill(old.billId)) || (p && protectedBill(p.billId)));
+    else if (q._table === 'settings') {
+      const cur = __TEST__.rows.settings, before = cur && cur.config && cur.config.phase1Baseline;
+      const after = p && p.config && p.config.phase1Baseline;
+      hit = cur ? JSON.stringify(before) !== JSON.stringify(after) : !!after;
+    }
+    return hit ? { message: 'Outdated Apartment Manager version: reload the app to update. Nothing was saved.',
+      details: null, hint: 'Phase 1 arrangements can only be changed from the current app version.', code: 'P0001' } : null;
+  }
+
   // ---- Query builder -------------------------------------------------------
   class Query {
     constructor(table) {
@@ -108,7 +138,11 @@
         });
       }
 
-      if (fail) {
+      const guard = staleGuardError(this);
+      if (guard && !fail) return Promise.resolve({ error: guard });
+
+      // writesOnly: the read path still works while writes fail (e.g. a flaky upload).
+      if (fail && !(fail.writesOnly && this._op === 'select')) {
         // THE CRITICAL BEHAVIOUR: reads resolve with an error rather than
         // throwing, exactly as the real client does.
         if (this._op === 'select') {
@@ -129,9 +163,9 @@
       if (this._op === 'select') {
         let rows = __TEST__.rows[table];
         if (this._single) {
-          let row = Array.isArray(rows) ? (rows[0] || null) : (rows || null);
-          if (row && this._filters.some(f => row[f.col] !== f.val)) row = null;
-          return Promise.resolve({ data: row, error: null });
+          const list = Array.isArray(rows) ? rows : (rows ? [rows] : []);
+          const row = list.find(r => r && this._filters.every(f => r[f.col] === f.val)) || null;
+          return Promise.resolve({ data: row ? { ...row } : null, error: null });
         }
         rows = Array.isArray(rows) ? rows : (rows ? [rows] : []);
         // Apply eq filters so user_id scoping is genuinely exercised, not assumed.

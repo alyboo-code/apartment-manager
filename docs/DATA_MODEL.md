@@ -177,12 +177,15 @@ still applies to concurrent devices/rate editors. No live/production synchroniza
 ### Outbox op shape
 
 ```js
-{ type: 'upsert', table: 'rooms', payload: {…row, user_id}, hardError?: 'message' }
-{ type: 'delete', table: 'rooms', id: '…',                  hardError?: 'message' }
+{ type: 'upsert', table: 'rooms', payload: {…row, user_id}, opId, gen?, queuedAt?, hardError?: 'message', outdated?: true }
+{ type: 'delete', table: 'rooms', id: '…',                  opId, gen?, queuedAt?, hardError?: 'message', outdated?: true }
 ```
 
-Presence of `hardError` means the server *rejected* the write and retrying will not help — this is
-what turns `#sync-status` red. Its absence means offline-and-will-retry. See Hard Rule 6.
+Presence of `hardError` means the server *rejected* the write — this is what turns `#sync-status`
+red. Its absence means offline-and-will-retry. See Hard Rule 6. `opId` is a local id (assigned on
+first load for ops queued by older versions) used to review or discard one op. `gen` is the client
+generation that queued it (absent = legacy identity). `outdated` marks a refusal by the stale-client
+guard: that op is never retried and stays until the owner discards it (TASK-016).
 
 ## Persistence paths
 
@@ -193,7 +196,8 @@ what turns `#sync-status` red. Its absence means offline-and-will-retry. See Har
 | Delete one row | mutator → `persistDelete(table, id)` → `.delete().eq('id').eq('user_id')` |
 | Write while offline | → `enqueue()` → `apt_outbox` → `flushOutbox()` on reconnect |
 | Restore from backup | `replaceCloudWithDb()` → delete-not-in-keep-set, then `bulkReplaceCloud()` |
-| Legacy migration | `syncLocalBackup()` → `bulkReplaceCloud()` → remove `apt_local_db` |
+| Legacy migration | `syncLocalBackup()` → `bulkReplaceCloud({gen: 0})` (legacy identity) → remove `apt_local_db` |
+| Discard one rejected op | `discardOutboxOp()` → local queue only, then `reloadRecordFromServer()` (no server write) |
 
 There is no other sanctioned write path. Adding one is a Hard Rule 3 violation.
 

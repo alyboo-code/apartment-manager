@@ -121,6 +121,7 @@ money. Legacy moved-out profiles default to History when opting in, preventing a
 | Offline write queue | `apt_outbox`, `flushOutbox()` | shipped |
 | Offline-vs-rejected distinction | `classifyWriteError()` | shipped |
 | Sync status badge | `updateSyncStatus()`, `#sync-status` | shipped |
+| Unsaved-change review and discard | `openOutboxReview()`, `discardOutboxOp()` | branch task-016 (held) |
 | Backup / restore | `replaceCloudWithDb()`, `bulkReplaceCloud()` | shipped |
 | Legacy `apt_local_db` migration | `syncLocalBackup()` | shipped |
 | **Failed-read handling** | `loadDB()` | **partial — see Known issues.** A failed read renders as an empty database rather than an error |

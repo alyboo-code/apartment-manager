@@ -612,3 +612,27 @@ Worked examples superseding the first R08 example (December 2026, 100 -> 150 = 5
   rate 22, reading day 25): same assertions passed 1/1; temporary spec deleted, values not committed.
 - December 2026: baseline confirmedFrom 2026-12 / unreconciled 2026-11; November bills identical after
   save + recomputeBillsFrom; December prev balance 0; a 2026-11 arrangement start is refused.
+
+### TASK-016 — Failed-save recovery (2026-12-09)
+- New tests/failed-save-recovery.spec.js: 8/8. Covers an outdated queued room edit refused once and
+  never retried (legacy header kept; unmanaged legacy expense and current-version edit saved; refresh
+  not frozen); review/copy/confirm-dismiss/discard of one room op (no server delete, user_id + id
+  re-read, local copy equals server); three queued ops where discarding one keeps the others and
+  re-applies a pending edit to the same room, which then saves while the outdated bill op is still not
+  retried; financial records (refused bill re-price, payment on an arrangement bill, bill delete:
+  labelled "Bill · Room R08 · November 2026 · total ₱9,999.00", "Payment · ₱4,000.00 on 2026-12-26 ·
+  Room R08 · November 2026", "Delete: Bill · … ₱5,750.00"; after discards the saved bill is unchanged
+  and the never-saved payment is absent); offline recovery (pending → ✓ All changes saved; discard
+  while the re-read fails keeps the local record); a non-version rejection still retries and can be
+  discarded; legacy apt_local_db upload sent entirely with the legacy header, managed room/bill/payment
+  and baseline-dropping settings refused and held (gen absent, outdated), unmanaged expense saved;
+  unmanaged pre-Phase 1 backup uploads in full.
+- Mutation checks (each restored): not skipping outdated ops fails 3 tests; uploading the backup as the
+  current generation fails the legacy-backup test; not re-applying pending edits fails the
+  multi-op test; treating a failed re-read as empty fails the offline test; refresh blocked by any
+  queued op fails the first test.
+- Full suite: npx playwright test --workers=1: 108 passed 0 failed (1.3m).
+- Parallel runs show intermittent ECONNREFUSED from the local Python static server (no assertion
+  failures); the task-015 baseline shows the same under identical load (4 of 300 at repeat-each 3).
+- Check-DocsConsistency: no drift; Verify-Decisions: 16/16.
+- No arithmetic changed: Room 8 (₱1,980) and all billing-math tests unchanged and passing.

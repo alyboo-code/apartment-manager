@@ -310,3 +310,19 @@ New docs/sql/phase1-stale-client-guard.sql (function + four BEFORE triggers, une
 Test stub records createClient options and per-request setHeader. New tests/stale-client-and-room8.spec.js
 (3). Non-production guard matrix script and output. D-050, DATA_MODEL outbox gen, readiness packet
 stale-client section and confirmed December 2026 prospective month. Git author set locally for this repo.
+
+### TASK-016 — Failed-save recovery (2026-12-09)
+Branch task-016 from task-015 2021290. index.html: outbox ops get a local opId (assigned on first load
+for older ops) and queuedAt; enqueue takes the generation (none = legacy identity); clientInfoFor/
+tagForGen replay every op under its own generation (also future-proofs a generation bump);
+isStaleClientRejection + classifyWriteError mark guard refusals outdated; persistUpsert accepts
+{gen, quiet}; flushOutbox skips outdated ops and merges by opId into the current queue (fixes ops
+queued or discarded mid-flush being overwritten); updateSyncStatus has red/amber/green states and the
+badge is a button opening openOutboxReview (describeOutboxOp, outboxDetailText, copyOutboxOp,
+discardOutboxOp, reloadRecordFromServer). syncLocalBackup uploads apt_local_db via
+bulkReplaceCloud({gen: 0, quiet: true}) with a summary toast and restores db in finally.
+refreshFromCloud no longer freezes on never-retried outdated ops. Management pending-sync message
+points to the badge. Stub: opt-in staleGuard model of the SQL trigger, writesOnly failures, single
+select applies filters. New tests/failed-save-recovery.spec.js (8). Docs: ARCHITECTURE, DATA_MODEL,
+FEATURES, D-051, readiness items 1-2 addressed. No schema, SQL, RLS, auth or billing-arithmetic change;
+no production access, merge or deploy.
