@@ -204,7 +204,10 @@
           if (list.some(r => r.id === row.id)) return Promise.resolve({ error: { message: 'duplicate key value violates unique constraint', details: null, hint: null, code: '23505' } });
           const err = table === 'cash_handovers' ? handoverInsertError(list, row) : null;
           if (err) return Promise.resolve({ error: err });
-          list.push(JSON.parse(JSON.stringify({ created_at: new Date().toISOString(), ...row })));
+          // Store jsonb the way PostgreSQL returns it: object keys shorter first, then bytewise.
+          const jsonb = v => Array.isArray(v) ? v.map(jsonb) : v && typeof v === 'object'
+            ? Object.fromEntries(Object.keys(v).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0)).map(k => [k, jsonb(v[k])])) : v;
+          list.push(JSON.parse(JSON.stringify({ created_at: new Date().toISOString(), ...row, ...(table === 'cash_handovers' ? { entry: jsonb(row.entry) } : {}) })));
         }
         // Simulates a reply lost on the way back: the server stored the row, the client sees a network error.
         if (__TEST__.dropReply === table) { __TEST__.dropReply = null; return Promise.resolve({ error: { message: 'Failed to fetch', details: null, hint: null, code: '' } }); }

@@ -424,3 +424,11 @@ changed:
   - index.html → `handoverCancelled()`: cancelled handovers show "Cancelled" and are left out of monthly totals;
     refusal messages matched exactly.
   - tests/cash-handover.spec.js → 3 new tests (19); docs/sql/nonprod/task-019-handover-test.out committed; D-055.
+
+## TASK-019 — rework after second re-review of ebba84a (branch: task-019-cash-handover)
+changed:
+  - index.html → `sameHandover()` sorts object keys before comparing (jsonb returns keys in its own order,
+    so a lost-reply confirmation never matched on the real database).
+  - index.html → `renderHandoverLines()` shows no list while the history cannot be read; neutral wording for
+    "list refreshed" and "already saved but differs".
+  - tests/support/supabase-stub.js stores cash_handovers.entry in jsonb key order; 1 new test (20).

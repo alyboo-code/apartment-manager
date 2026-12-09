@@ -1787,3 +1787,78 @@ Independent verification:
 Gate: on approval this is APPROVED → status: approved (held), not done. It is red-zone under D-032
 (schema migration, direct write path, money records; Hard Rules 3, 5, 6, 7 surface). No production
 access, merge or deploy.
+
+## TASK-019 — second re-review (ebba84a)
+
+Reviewer: independent, fresh context. Scope: `git diff 44aeb2b ebba84a` (index.html `sameHandover()`,
+`handoverCancelled()`, `saveHandover()` rewrite, `renderHandovers()` months filter and Cancelled label;
+tests/cash-handover.spec.js; docs).
+
+**Verdict: REWORK** (one small must-fix; everything else from the last review is fixed).
+
+Prior items, re-checked:
+- Must-fix 1 (offline first attempt, and refusal + failed re-read, then a repeated tap) — FIXED. The
+  earlier probe spec now shows: the retry tap re-reads, re-draws, sees the ticked set changed, stores
+  nothing and waits for an edit; the server holds only the other device's handover in both paths.
+- Must-fix 2 (confirmed-after-reconnecting with an edited amount) — FIXED in the stub: the edited form is
+  not reported saved, Save stays off, the stored row keeps the original amount. But see new must-fix 1.
+- Should-fix: cancelled handovers labelled "Cancelled" and left out of the monthly table — FIXED.
+  Refusal matching narrowed to the exact trigger texts — FIXED. Raw real-PostgreSQL output committed
+  (task-019-handover-test.out, 19/19, no secrets) — FIXED.
+
+Must-fix:
+1. `sameHandover()` never matches a stored handover that has any payment, on real PostgreSQL. The
+   `entry` column is jsonb, which returns object keys shortest-first, then bytewise: a payment line the
+   client builds as {id, by, kind, amount} comes back as {by, id, kind, amount} (confirmed with a plain
+   SELECT of a jsonb literal on the disposable non-production PostgreSQL 17 container). `sameHandover()`
+   compares `JSON.stringify` of the payments/expenses arrays, so key order makes them differ. Reproduced
+   by making the stub return jsonb key order (probe spec outside the repo): after a lost reply with
+   nothing edited, both the immediate re-read path and the "tap Save to check again" path show "This
+   handover was already saved before your last change. Close this form and use Correct to change it." with
+   Save off. Nothing wrong is stored, but in production every lost reply on a normal handover gets an
+   untrue message that sends the owner to make a correction they do not need, and the "confirmed after
+   reconnecting" outcome D-055 and the tests describe is unreachable. Fix: compare line fields explicitly
+   (payments by id/by/kind/amount, expenses by id/amount/category) or a key-sorted serialisation, and make
+   the stub return cash_handovers entries in jsonb key order so the suite catches this.
+
+Should-fix:
+- While the history is not loaded (after a failed re-read), changing "Collected from"/"until" re-draws the
+  list with an empty allocation set: items already in a saved handover reappear, pre-ticked, and the
+  summary shows an inflated expected total (probe: one open 700 item plus two already-handed-over items →
+  expected 6,200 instead of 700). The next tap safely stores nothing, but the message says "another
+  device saved some of these items" when it was this account's own earlier handover. Either keep the
+  period fields' re-draw off until the history loads ("Handover history not loaded; tap Save to check"),
+  or word the stop neutrally ("The list changed after checking the latest handovers").
+- A payment amount edited between the lost reply and the retry also produces the "before your last
+  change" message (the snapshot amount differs). Rare and safe; the wording could just say the saved
+  version differs from the form.
+
+Not issues (checked): corrections through the not-ready path (own items kept via `_hoDraft.own`,
+correction stored once with the corrected amount); another device's correction of the same handover
+(its items become taken → stop, then the server refuses "already corrected"); released items appearing
+after the re-check (stop, safe). Save can be off only after "already saved"/"already corrected/not found"
+(close and reopen recovers) or after "another device saved" (any edit re-enables). Hard Rule 4: a failed
+read shows the error with Retry; the form never saves without a successful re-read. Hard Rule 5: read
+filter `eq('user_id', owner)` and insert `user_id: owner` unchanged. Only write: one insert into
+cash_handovers; no settings/payment/expense writes. The normal path is unchanged (no new dialogs or steps).
+
+Owner conditions:
+1. No stale device can overwrite or lose a handover, server-enforced, no manual reloads — MET (insert-only,
+   real-PostgreSQL denial checks; the client never stores an unseen list).
+2. Concurrent saves, corrections, duplicate allocation, settings changes across two devices — MET for data
+   (server checks plus the client re-check). Messaging after a lost reply is wrong in production (must-fix 1).
+3. Two accounts — MET as documented: per account, sharing not built (D-055); RLS, user_id filter and
+   cross-account refusal verified on real PostgreSQL.
+4. Phone layout — MET: only the "Cancelled" text changed; the 320–430px tests pass.
+5. Historical amounts preserved after payment/expense edits — MET (snapshots stored; changed items flagged).
+
+Independent verification:
+- npx playwright test --workers=1: 139 passed, 0 failed (1.4m).
+- Earlier probe spec (3 scenarios) against ebba84a: all safe now. New probes: jsonb key order (must-fix 1,
+  reproduced in both lost-reply paths); period widened while not loaded (should-fix 1); correction via the
+  not-ready path (correct).
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1: 25/25 hold.
+
+Gate: on approval this is APPROVED → status: approved (held), not done. Red-zone under D-032 (schema
+migration, direct write path, write-status reporting, money records; Hard Rules 3, 5, 6, 7 surface). No
+production access, merge or deploy.

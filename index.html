@@ -5024,6 +5024,8 @@ function handoverCandidates() {
 }
 function renderHandoverLines() {
   if (!_hoDraft || !document.getElementById('ho-lines')) return;
+  // Without the history, allocated items cannot be told apart: show nothing rather than a wrong list.
+  if (!handoversReady()) { document.getElementById('ho-lines').innerHTML = '<p>Could not load the latest handovers. Tap Save to check again.</p>'; renderHandoverSummary(); return; }
   const { from, to, pays, exps } = handoverCandidates();
   // New handover: everything in the period is pre-ticked. Correction: only the original items are.
   const fresh = !_hoDraft.correctId;
@@ -5070,9 +5072,11 @@ function renderHandoverSummary() {
     row('Expected handover', fmt(t.expected), true) + row('Received (cash + transfer)', fmt(t.actual)) +
     row('Difference', hoDiffText(t.discrepancy), true) + row('Paid to you directly (not in expected)', fmt(t.owner));
 }
-// The same handover (ignoring when it was built): used to confirm a save whose reply was lost.
+// The same handover (ignoring when it was built): used to confirm a save whose reply was lost. Keys are
+// sorted first because the database (jsonb) returns object keys in its own order.
 function sameHandover(a, b) {
-  const pick = h => h && JSON.stringify(['supersedes','date','from','to','payments','expenses','prior','cash','transfer','note'].map(k => h[k] === undefined ? null : h[k]));
+  const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.keys(v).sort().map(k => [k, canon(v[k])]) : v === undefined ? null : v;
+  const pick = h => JSON.stringify(canon(['supersedes','date','from','to','payments','expenses','prior','cash','transfer','note'].map(k => h[k])));
   return !!a && !!b && pick(a) === pick(b);
 }
 function handoverCancelled(h) { return !!h.supersedes && !h.payments.length && !h.expenses.length && !h.cash && !h.transfer; }
@@ -5092,7 +5096,7 @@ async function saveHandover() {
     if (!live()) return;
     if (sameHandover(stored, shown)) { closeModal(); toast('Handover saved (confirmed after reconnecting)'); return; }
     button.disabled = true;
-    status.textContent = 'This handover was already saved before your last change. Close this form and use Correct to change it.';
+    status.textContent = 'This handover was already saved, but it differs from what the form shows now. Close this form and use Correct to change it.';
   };
   const storedRow = () => handoversReady() ? _hoState.rows.find(r => r && r.id === _hoDraft.id) : null;
   if (!handoversReady()) {
@@ -5106,7 +5110,7 @@ async function saveHandover() {
     const row = storedRow();
     if (row) { settleStored(row, shown); return; }
     renderHandoverLines();
-    if (tickedKeys() !== before) { status.textContent = 'Not saved: another device saved some of these items. The list now shows only open items; review it, then save.'; waitForEdit(); return; }
+    if (tickedKeys() !== before) { status.textContent = 'Not saved: the list was refreshed with the latest handovers and now shows only open items. Review it, then save.'; waitForEdit(); return; }
     button.disabled = false;
   }
   const entry = buildHandoverEntry();

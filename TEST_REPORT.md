@@ -765,3 +765,12 @@ new tests (the reviewer's three reproductions, now asserted):
   - cancel: history shows "Cancelled"; monthly table has no row for it.
 mutation (each caught, then restored): no list-change stop → 2 fail; always confirm a stored id → 1
 fails; cancelled counted in months → 1 fails.
+
+## TASK-019 rework after second re-review · 2026-12-10
+suite: Playwright full suite, serial — 140 passed (1.4m), 0 failed
+real database: a handover entry round-tripped through PostgreSQL 17 jsonb comes back with payment keys
+by,id,kind,amount; `sameHandover()` (extracted from index.html) returns true for it and false after a
+cash edit. The stub now reorders keys the same way, so the lost-reply tests exercise this.
+new test: period changed while history cannot be read → no list drawn ("Could not load…"); next tap
+re-checks, stops with "the list was refreshed", shows only open items; nothing stored.
+mutation (each caught, then restored): no key sort → 1 fails; list drawn while not loaded → 1 fails.

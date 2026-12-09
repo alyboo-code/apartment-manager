@@ -177,7 +177,7 @@ test('offline save, then another device saves the same items: the retry tap stop
   await expect(page.locator('#ho-status')).toContainText('tap Save to check again');
   await app.clearFailures();await phoneA(page);
   await page.locator('#ho-save').click();
-  await expect(page.locator('#ho-status')).toContainText('another device saved some of these items');
+  await expect(page.locator('#ho-status')).toContainText('the list was refreshed with the latest handovers');
   await expect(page.locator('[data-pay="p-cash1"]')).toHaveCount(0);
   await expect(page.locator('#ho-save')).toBeDisabled();
   expect((await mine(page)).map(r=>r.id)).toEqual(['phone-a']);
@@ -189,17 +189,35 @@ test('refusal whose re-read fails: no unfiltered list is saved',async({app,page}
   await page.locator('#ho-save').click();
   await expect(page.locator('#ho-status')).toContainText('Could not load the latest handovers');
   await page.locator('#ho-note').fill('x');await page.locator('#ho-save').click();
-  await expect(page.locator('#ho-status')).toContainText('another device saved some of these items');
+  await expect(page.locator('#ho-status')).toContainText('the list was refreshed with the latest handovers');
   await expect(page.locator('#ho-save')).toBeDisabled();
   expect((await mine(page)).map(r=>r.id)).toEqual(['phone-a']);
 });
+test('changing the period while history cannot be read shows no list, then re-checks before saving',async({app,page})=>{
+  await boot(app,page);
+  await openWeek(page);await page.locator('[data-pay="p-gcash"] input[type=checkbox]').uncheck();await page.locator('#ho-cash').fill('700');await save(page);
+  await openWeek(page);await page.locator('#ho-cash').fill('3000');
+  await app.failTables(['cash_handovers'],'network');
+  await page.locator('#ho-save').click();                                   // offline: save and re-read fail
+  await expect(page.locator('#ho-status')).toContainText('tap Save to check again');
+  await app.clearFailures();
+  await page.locator('#ho-from').fill('2026-12-01');
+  await expect(page.locator('#ho-lines')).toContainText('Could not load the latest handovers');
+  await expect(page.locator('#ho-pays')).toHaveCount(0);
+  await page.locator('#ho-save').click();
+  await expect(page.locator('#ho-status')).toContainText('the list was refreshed');
+  await expect(page.locator('[data-pay="p-cash1"]')).toHaveCount(0);       // already in the first handover
+  await expect(page.locator('[data-pay="p-gcash"]')).toHaveCount(1);
+  expect(await mine(page)).toHaveLength(1);
+});
+
 test('lost reply, then the amount is edited: never reported saved with an amount the server does not hold',async({app,page})=>{
   await boot(app,page);await openWeek(page);await page.locator('#ho-cash').fill('5500');
   await page.evaluate(()=>{window.__TEST__.dropReply='cash_handovers';window.__TEST__.failNextSelect='cash_handovers';});
   await page.locator('#ho-save').click();
   await expect(page.locator('#ho-status')).toContainText('tap Save to check again');
   await page.locator('#ho-cash').fill('5000');await page.locator('#ho-save').click();
-  await expect(page.locator('#ho-status')).toContainText('already saved before your last change');
+  await expect(page.locator('#ho-status')).toContainText('differs from what the form shows now');
   await expect(page.locator('#overlay')).toHaveClass(/open/);
   await expect(page.locator('#ho-save')).toBeDisabled();
   const rowsNow=await mine(page);expect(rowsNow).toHaveLength(1);expect(rowsNow[0].entry.cash).toBe(5500);
