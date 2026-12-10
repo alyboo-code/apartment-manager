@@ -2001,3 +2001,74 @@ Independent verification:
 Gate: APPROVED → status: approved (held for human merge), not done. Red-zone under D-032: new table and
 RLS in supabase-schema.sql, a direct write path, write-status reporting (Hard Rule 6) and money records
 (Hard Rules 3, 5, 6, 7 surface). No merge, production access or deploy performed.
+
+## TASK-020 — review (b5bc476)
+
+Reviewer: independent, fresh context (did not build this). Scope: `git diff 9782b5b..b5bc476` (index.html →
+`validHandover()`, `handoverFromRow()`, `handoverTotals()`, `renderHandovers()`, `openHandoverModal()`,
+`renderHandoverExtras()`, `hoExtra*()`, `hoRoomBill()`, `buildHandoverEntry()`, `renderHandoverSummary()`,
+`sameHandover()`, `handoverCancelled()`, `saveHandover()`, `handoverBreakdown()`, `openHandoverDetails()`,
+`renderDashReceipts()`, `renderDashboard()` labels, CSS; tests; docs D-056, DATA_MODEL, FEATURES; TASKS,
+CHANGELOG, TEST_REPORT), against the owner's six requirements and the TASK-020 acceptance criteria.
+
+Verdict: **APPROVED**
+
+Checked:
+- Arithmetic. `handoverTotals()`: expected = caretaker payments + collections lines − expenses − deductions
+  − prior; received = cash + transfer; rent/electricity include collections of that kind; `unallocated` =
+  lines missing room or cycle. Worked example re-derived: 7,500 + 800 − 250 − 1,000 = 7,050; received 7,072
+  → Over 22. Owner-direct payments stay outside expected, as in TASK-019.
+- Dashboard card (`renderDashReceipts()`): current, non-cancelled handovers dated in the selected month;
+  value = cash + transfer + paid-to-you-directly; `prior` shown on its own line and never added; separate
+  from `#dash-stats` (Tenant Collections and Net Income computed from bills/payments/expenses exactly as
+  before; only labels changed). No path adds a handover or a collections line to revenue.
+- Imported report once: legacy settings line hidden only when a current handover carries
+  source `reportedCashHandovers:<key>`; that row's payments enter `handoverAllocated()` (client) and the
+  unchanged D-055 trigger (server), so they are never offered or accepted again.
+- Version rule: lines present ⇒ version 2 required; plain weekly handovers stay version 1. TASK-019 clients
+  (`h.version === 1` only) skip v2 rows rather than misreading them; v1 rows written now carry empty
+  `collections`/`deductions` keys and optional `source`, which TASK-019 `validHandover()` and
+  `sameHandover()` ignore. New clients read old v1 rows via the `handoverFromRow()` defaults.
+- `saveHandover()` safety paths unchanged and still sound with the new lines: ticked-items equality still
+  compares only payment/expense checkboxes (lines come from `_hoDraft`, not from ticks); the not-ready
+  re-check and `listShown` stop are untouched; lost reply → `sameHandover()` now includes collections and
+  deductions with key-order-safe canon and undefined→[] mapping, so a stored v2 row confirms only when the
+  lines match. `handoverCancelled()` requires no lines. Correction prefill keeps `source`, lines and the
+  original out-of-period payments (`_hoDraft.own`).
+- Hard Rule 4: card shows "Loading handovers…" or the error with Retry whenever `handoversReady()` is false;
+  never ₱0 (asserted by test). Hard Rule 5: read `.eq('user_id', owner)`, insert carries `user_id`,
+  `handoverList()` checks owner; no new query. Hard Rule 3/6: no new write path; still one insert, no
+  outbox; no bill, payment, reading or expense write anywhere in the diff.
+- XSS: room numbers (`esc`/`escAttr`), deduction labels, collection rooms/cycles, expense descriptions,
+  dates, notes and error messages are escaped; kind labels are static. `source` is never rendered.
+- Scope: nothing unrelated. Stat relabels serve requirement 6; the `Caretaker handover` mode default only
+  affects who is pre-selected for candidate payments.
+
+Independent verification:
+- `npx playwright test tests/handover-reconciliation.spec.js tests/cash-handover.spec.js --reporter=line`:
+  33 passed, 0 failed.
+- tools/Verify-Decisions.ps1: 27/27 hold; tools/Check-DocsConsistency.ps1: no drift.
+- Production data step not observed (private, not in Git); no database access used.
+
+Must-fix: none.
+
+Should-fix (non-blocking):
+- Release order. TASKS.md lists the insert before fast-forwarding main. Until a device runs the TASK-020
+  build (service-worker cache included), it skips the v2 imported row: it still shows the legacy line and
+  pre-ticks the imported payments in a new handover, which the server then refuses ("Already in another
+  handover") until they are unticked. Safe, but confusing: deploy first, confirm the new build on the
+  owner's phone, then insert.
+- `hoRoomBill()` uses `db.rooms.find(x => x.number === room)`; when several room records share a number
+  (past tenant profiles, imports without skip-duplicates) it can pick one without the bill and hide the
+  "already has a bill" warning. Match bills by `billRoomLabel(b).number === room && b.period === cycle`.
+- Browsers without `<input type=month>` (desktop Safari/Firefox) fall back to text; a mistyped cycle makes
+  the entry invalid but the message only mentions dates, amounts and deduction descriptions. Mention the
+  reading cycle format (YYYY-MM).
+- A cancelled imported handover (correction with nothing left) still carries `source`, so the legacy
+  line stays hidden; acceptable, but consider showing it again when the import row is cancelled.
+- Before the insert, confirm the settings key is exactly `2026-12-07` so the source string hides the
+  legacy line.
+
+Gate: APPROVED → status: approved (held for the owner-authorized release), not done. Red-zone under D-032:
+money and payment arithmetic (Hard Rule 7), the cash_handovers write path and its lost-reply reporting
+(Hard Rules 3, 6), and a one-time production data insert. No merge, production access or deploy performed.
