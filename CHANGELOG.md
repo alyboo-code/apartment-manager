@@ -439,3 +439,30 @@ changed:
     and shows the refreshed list; messages say Save turns back on after any change.
   - index.html → `renderHandoverSummary()` shows no totals while the history cannot be read.
   - tests/cash-handover.spec.js → 1 new test (21).
+
+## TASK-020 — review (branch: task-020-handover-reconciliation)
+changed:
+  - index.html → `validHandover()`, `handoverFromRow()` — entry version 2 with `collections`
+    (kind, room, reading cycle or not yet allocated, amount) and `deductions` (label, amount), optional
+    `source`; version 1 entries read with empty lines; version 2 required when lines exist.
+  - index.html → `handoverTotals()` — expected = caretaker payments + collections − expenses −
+    deductions − handed over earlier; rent and electricity include collections; `unallocated` total.
+  - index.html → `renderHandovers()` — "Expenses & deductions" column, handed over earlier shown, Details
+    button, imported reports with a handover row no longer listed as a separate legacy line; values
+    wrapped so phone cards stay within 320px.
+  - index.html → `openHandoverModal()`, `renderHandoverExtras()`, `hoExtra*()` — extra lines section
+    (collapsed for ordinary weekly handovers, open when the handover has lines) with a bill-exists warning;
+    `buildHandoverEntry()`, `renderHandoverSummary()`, `sameHandover()`, `handoverCancelled()`,
+    `saveHandover()` include the lines; "Caretaker handover" payments default to the caretaker.
+  - index.html → `handoverBreakdown()`, `openHandoverDetails()` — read-only drill-down from snapshots.
+  - index.html → `renderDashReceipts()`, `#dash-receipts`, `renderDashboard()` — "Cash received by you"
+    card; stat labels "Tenant Collections" and "Net Income (collections − expenses)".
+  - tests/handover-reconciliation.spec.js — 12 tests; tests/cash-handover.spec.js — column label.
+  - docs/DECISIONS.md D-056, docs/DATA_MODEL.md, docs/FEATURES.md, TASKS.md.
+mapping to acceptance criteria: see TASKS.md TASK-020; each criterion has a test in
+  tests/handover-reconciliation.spec.js (receipts card, separation, import once, no re-allocation,
+  allocation by correction without record writes, drill-down, version rule, read failure, phone widths).
+data step (production, private): one cash_handovers row for the imported report, built from the
+  account's existing payments with sums asserted; no payment, bill, reading or expense written.
+blockers: none
+deviations: none

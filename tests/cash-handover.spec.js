@@ -351,6 +351,6 @@ for (const width of [320,360,375,390,412,430]) {
     expect(r.page).toBeLessThanOrEqual(0);
     expect(Math.max(...r.wraps)).toBeLessThanOrEqual(0);
     expect(r.display).toBe('block');
-    expect(r.labels).toEqual(['Date','Period','Collected by caretaker','Paid to you directly','Expenses','Expected','Received','Difference']);
+    expect(r.labels).toEqual(['Date','Period','Collected by caretaker','Paid to you directly','Expenses & deductions','Expected','Received','Difference']);
   });
 }

@@ -122,6 +122,29 @@ input[readonly] { background: var(--g50); color: var(--g500); cursor: not-allowe
 .ho-line .ho-amt { font-weight: 600; white-space: nowrap; }
 .ho-sum { background: var(--g50); border-radius: var(--r); padding: .75rem; font-size: .875rem; margin-bottom: .75rem; }
 .ho-sum div { display: flex; justify-content: space-between; gap: .5rem; }
+.ho-xline { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .375rem; align-items: center; padding: .5rem; border: 1px solid var(--g200); border-radius: var(--r); font-size: .8125rem; }
+.ho-xline > * { min-width: 0; font-size: .8125rem; }
+.ho-xline[data-col] > button { grid-column: 3; grid-row: 1; }
+.ho-xline[data-col] > input[type=month] { grid-column: 1; }
+.ho-xline[data-col] > input[type=number] { grid-column: 2; }
+.ho-xline[data-ded] { grid-template-columns: minmax(0, 1fr) 6.5rem auto; }
+@media (max-width: 420px) {
+  .ho-xline, .ho-xline[data-ded] { grid-template-columns: minmax(0, 1fr) auto; }
+  .ho-xline > :not(button):not(.ho-warn), .ho-xline[data-col] > input[type=month], .ho-xline[data-col] > input[type=number] { grid-column: 1; }
+  .ho-xline > button, .ho-xline[data-col] > button { grid-column: 2; grid-row: 1; }
+}
+.ho-xline .ho-warn, .ho-warn { grid-column: 1 / -1; color: var(--err); font-size: .8125rem; }
+#ho-extra { margin-bottom: .75rem; }
+#ho-cols, #ho-deds { max-height: none; overflow: visible; }
+#ho-extra summary { cursor: pointer; font-weight: 600; font-size: .875rem; margin-bottom: .5rem; }
+.ho-bd { font-size: .875rem; margin-bottom: .625rem; }
+.ho-bd div, .ho-bd.ho-bd-h, .rcpt-line { display: flex; justify-content: space-between; gap: .75rem; }
+.ho-bd > div:not(.ho-bd-h) { padding-left: .75rem; color: var(--g500); }
+.ho-bd-h { font-weight: 700; }
+.ho-bd span:last-child { white-space: nowrap; }
+.rcpt-body { display: grid; gap: .25rem; font-size: .875rem; overflow-wrap: anywhere; }
+.rcpt-val { font-size: 1.75rem; font-weight: 700; color: var(--ok); }
+.rcpt-line { align-items: center; border-top: 1px solid var(--g200); padding-top: .25rem; }
 .fcheck { display: flex; align-items: center; gap: .5rem; }
 /* TASK-016: unsaved-change review (failed vs pending), mobile-first stacked cards. */
 button.sync-badge { cursor: pointer; font: inherit; font-size: .8125rem; font-weight: 700; min-height: 2rem; }
@@ -420,6 +443,7 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
     </div>
   </div>
   <div id="dash-notices"></div>
+  <div class="card" id="dash-receipts"></div>
   <div class="stats-grid" id="dash-stats"></div>
   <div id="dash-overdue"></div>
   <div class="card">
@@ -2090,6 +2114,7 @@ function renderDashboard() {
   document.getElementById('dash-lbl').textContent = perLabel(p);
   renderNotices();
   renderOverdueAlerts();
+  renderDashReceipts();
 
   const bills = db.bills.filter(b => b.period === p);
   const totalDue = bills.reduce((s, b) => s + b.totalDue, 0);
@@ -2105,10 +2130,10 @@ function renderDashboard() {
 
   document.getElementById('dash-stats').innerHTML = `
     <div class="stat stat-blue"><div class="stat-val">${fmt(totalDue)}</div><div class="stat-label">Total Billed</div></div>
-    <div class="stat stat-green"><div class="stat-val">${fmt(totalCollected)}</div><div class="stat-label">Total Collected</div></div>
+    <div class="stat stat-green"><div class="stat-val">${fmt(totalCollected)}</div><div class="stat-label">Tenant Collections</div></div>
     <div class="stat stat-red"><div class="stat-val">${fmt(totalBal)}</div><div class="stat-label">Outstanding Balance</div></div>
     <div class="stat stat-orange"><div class="stat-val">${fmt(totalExp)}</div><div class="stat-label">Total Expenses</div></div>
-    <div class="stat ${net >= 0 ? 'stat-green' : 'stat-red'}"><div class="stat-val">${fmt(net)}</div><div class="stat-label">Net Income</div></div>
+    <div class="stat ${net >= 0 ? 'stat-green' : 'stat-red'}"><div class="stat-val">${fmt(net)}</div><div class="stat-label">Net Income (collections − expenses)</div></div>
     <div class="stat stat-blue"><div class="stat-val">${bills.length}/${db.rooms.filter(r => billEligible(r) && !billingHeld(r, p)).length}</div><div class="stat-label">Bills Generated</div></div>
   `;
 
@@ -4896,20 +4921,30 @@ function confirmImport() {
 // owner-only, and checked by the database (one save at a time per account, no item in two current
 // handovers, one correction per version). A correction is a new row; the corrected one is kept.
 const HO_KINDS = { bill:'Rent & electricity', rent:'Rent', electricity:'Electricity' };
+// Collections the caretaker reported with no payment record (e.g. electricity from a reading cycle that
+// has no bill). They count toward the handover only: no bill, payment or meter reading is created.
+const HO_COL_KINDS = { electricity:'Electricity', rent:'Rent' };
+const HO_CYCLE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const hoRound = n => Math.round(n * 100) / 100;
 function addDaysIso(iso, n) { const [y,m,d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m-1, d+n)).toISOString().slice(0,10); }
 function validHandover(h) {
-  return !!h && typeof h.id === 'string' && h.version === 1 && validCalendarDate(h.date) && validCalendarDate(h.from) &&
+  return !!h && typeof h.id === 'string' && (h.version === 1 || h.version === 2) && validCalendarDate(h.date) && validCalendarDate(h.from) &&
     validCalendarDate(h.to) && h.from <= h.to && (h.supersedes === null || typeof h.supersedes === 'string') &&
     Number.isFinite(h.createdAt) && h.createdAt >= 0 && h.createdAt <= 8.64e15 &&
     Array.isArray(h.payments) && h.payments.every(l => l && typeof l.id === 'string' && ['caretaker','owner'].includes(l.by) &&
       Object.prototype.hasOwnProperty.call(HO_KINDS, l.kind) && moneyValue(l.amount)) &&
     Array.isArray(h.expenses) && h.expenses.every(l => l && typeof l.id === 'string' && moneyValue(l.amount) && typeof l.category === 'string') &&
+    Array.isArray(h.collections) && h.collections.every(l => l && Object.prototype.hasOwnProperty.call(HO_COL_KINDS, l.kind) &&
+      typeof l.room === 'string' && (l.cycle === '' || HO_CYCLE.test(l.cycle)) && moneyValue(l.amount) && l.amount > 0) &&
+    Array.isArray(h.deductions) && h.deductions.every(l => l && typeof l.label === 'string' && l.label.trim() !== '' && moneyValue(l.amount) && l.amount > 0) &&
+    (h.source === undefined || typeof h.source === 'string') &&
+    // Version 2 carries collections or deductions; older app versions skip it instead of misreading it.
+    (h.version === 2 || (!h.collections.length && !h.deductions.length)) &&
     ['prior','cash','transfer'].every(k => moneyValue(h[k])) && typeof h.note === 'string';
 }
 // Loaded per account, outside db: no settings save, Restore or stale device can overwrite or drop one.
 let _hoState = { owner: null, status: 'idle', rows: [] };
-function handoverFromRow(r) { return r && r.entry && typeof r.entry === 'object' && !Array.isArray(r.entry) ? { ...r.entry, id: r.id, supersedes: r.supersedes === undefined ? null : r.supersedes } : null; }
+function handoverFromRow(r) { return r && r.entry && typeof r.entry === 'object' && !Array.isArray(r.entry) ? { collections: [], deductions: [], ...r.entry, id: r.id, supersedes: r.supersedes === undefined ? null : r.supersedes } : null; }
 function handoverList() {
   const owner = _session && _session.user.id;
   return owner && _hoState.owner === owner && _hoState.status === 'ready' ? _hoState.rows.map(handoverFromRow).filter(validHandover) : [];
@@ -4940,16 +4975,21 @@ function handoverAllocated(list, exceptId) {
   });
   return ids;
 }
+// Expected = collected by the caretaker (recorded payments + reported collections without a payment
+// record) - expenses - other deductions - amounts handed over earlier. Received = cash + transfer.
 function handoverTotals(h) {
   const sum = (lines, f) => hoRound(lines.filter(f).reduce((n, l) => n + l.amount, 0));
-  const caretaker = sum(h.payments, l => l.by === 'caretaker');
-  const expenses = sum(h.expenses, () => true);
-  const expected = hoRound(caretaker - expenses - h.prior), actual = hoRound(h.cash + h.transfer);
-  return { caretaker, owner: sum(h.payments, l => l.by === 'owner'),
-    rent: sum(h.payments, l => l.by === 'caretaker' && l.kind === 'rent'),
-    electricity: sum(h.payments, l => l.by === 'caretaker' && l.kind === 'electricity'),
+  const cols = h.collections || [], deds = h.deductions || [];
+  const linked = sum(h.payments, l => l.by === 'caretaker'), historical = sum(cols, () => true);
+  const caretaker = hoRound(linked + historical);
+  const expenses = sum(h.expenses, () => true), deductions = sum(deds, () => true);
+  const expected = hoRound(caretaker - expenses - deductions - h.prior), actual = hoRound(h.cash + h.transfer);
+  return { caretaker, linked, historical, owner: sum(h.payments, l => l.by === 'owner'),
+    rent: hoRound(sum(h.payments, l => l.by === 'caretaker' && l.kind === 'rent') + sum(cols, l => l.kind === 'rent')),
+    electricity: hoRound(sum(h.payments, l => l.by === 'caretaker' && l.kind === 'electricity') + sum(cols, l => l.kind === 'electricity')),
     bill: sum(h.payments, l => l.by === 'caretaker' && l.kind === 'bill'),
-    salary: sum(h.expenses, l => l.category === 'Caretaker Salary'), expenses, expected, actual,
+    unallocated: sum(cols, l => !l.room || !l.cycle),
+    salary: sum(h.expenses, l => l.category === 'Caretaker Salary'), expenses, deductions, expected, actual,
     discrepancy: hoRound(actual - expected) };
 }
 // A payment or expense edited or deleted after the handover is flagged; the snapshot is never rewritten.
@@ -4967,29 +5007,33 @@ function renderHandovers() {
     el.innerHTML = _hoState.status === 'error'
       ? `<p style="padding:0 1rem;color:var(--err)">Could not load handovers: ${esc(_hoState.message)}. Nothing is lost. <button type="button" class="btn btn-out btn-sm" onclick="loadHandovers()">Retry</button></p>`
       : '<p style="padding:0 1rem;color:var(--g500)">Loading handovers…</p>';
+    renderDashReceipts();
     return;
   }
   const all = handoverList(), cur = currentHandovers(all).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   const earlier = h => { const out = []; let x = h; while (x && x.supersedes && out.length < 50) { x = all.find(y => y.id === x.supersedes); if (x) out.push(x); } return out; };
   const months = {};
   cur.filter(h => !handoverCancelled(h)).forEach(h => { const t = handoverTotals(h), k = h.date.slice(0,7), m = months[k] || (months[k] = { n:0, caretaker:0, owner:0, expenses:0, expected:0, actual:0 });
-    m.n++; ['caretaker','owner','expenses','expected','actual'].forEach(f => { m[f] = hoRound(m[f] + t[f]); }); });
+    m.n++; t.expenses = hoRound(t.expenses + t.deductions); ['caretaker','owner','expenses','expected','actual'].forEach(f => { m[f] = hoRound(m[f] + t[f]); }); });
+  // An imported report that is now a handover row is shown (and totalled) as that handover only.
+  const imported = new Set(cur.map(h => h.source).filter(Boolean));
   const legacy = db.settings.reportedCashHandovers && typeof db.settings.reportedCashHandovers === 'object' && !Array.isArray(db.settings.reportedCashHandovers)
-    ? Object.entries(db.settings.reportedCashHandovers) : [];
-  el.innerHTML = (cur.length ? `<div class="tbl-wrap"><table id="tbl-handovers"><thead><tr><th>Date</th><th>Period</th><th>Collected by caretaker</th><th>Paid to you directly</th><th>Expenses</th><th>Expected</th><th>Received</th><th>Difference</th><th>Notes</th><th></th></tr></thead><tbody>` +
+    ? Object.entries(db.settings.reportedCashHandovers).filter(([k]) => !imported.has('reportedCashHandovers:' + k)) : [];
+  el.innerHTML = (cur.length ? `<div class="tbl-wrap"><table id="tbl-handovers"><thead><tr><th>Date</th><th>Period</th><th>Collected by caretaker</th><th>Paid to you directly</th><th>Expenses &amp; deductions</th><th>Expected</th><th>Received</th><th>Difference</th><th>Notes</th><th></th></tr></thead><tbody>` +
     cur.map(h => { const t = handoverTotals(h), prev = earlier(h);
       return `<tr data-ho="${escAttr(h.id)}"><td>${esc(h.date)}</td><td>${esc(h.from)} – ${esc(h.to)}</td><td>${fmt(t.caretaker)}</td><td>${fmt(t.owner)}</td>
-        <td>${fmt(t.expenses)}${t.salary ? `<br><small>incl. salary ${fmt(t.salary)}</small>` : ''}</td><td>${fmt(t.expected)}</td>
-        <td>${fmt(t.actual)}<br><small>cash ${fmt(h.cash)} · transfer ${fmt(h.transfer)}</small></td><td>${handoverCancelled(h) ? 'Cancelled' : hoDiffText(t.discrepancy)}</td>
+        <td><span>${fmt(hoRound(t.expenses + t.deductions))}${t.salary ? `<br><small>incl. salary ${fmt(t.salary)}</small>` : ''}${t.deductions ? `<br><small>incl. other deductions ${fmt(t.deductions)}</small>` : ''}${h.prior ? `<br><small>handed over earlier ${fmt(h.prior)}</small>` : ''}</span></td><td>${fmt(t.expected)}</td>
+        <td><span>${fmt(t.actual)}<br><small>cash ${fmt(h.cash)} · transfer ${fmt(h.transfer)}</small></span></td><td>${handoverCancelled(h) ? 'Cancelled' : hoDiffText(t.discrepancy)}</td>
         <td>${esc(h.note)}${handoverChanged(h) ? '<br><small style="color:var(--err)">⚠ A payment or expense changed after this handover</small>' : ''}${prev.length ? `<details><summary><small>Corrected · ${prev.length} earlier version${prev.length > 1 ? 's' : ''}</small></summary>${prev.map(v => { const vt = handoverTotals(v);
             return `<small>Saved ${esc(new Date(v.createdAt).toISOString().slice(0,10))}: expected ${fmt(vt.expected)}, received ${fmt(vt.actual)}, ${hoDiffText(vt.discrepancy)}</small><br>`; }).join('')}</details>` : ''}</td>
-        <td><button type="button" class="btn btn-out btn-sm" data-ho="${escAttr(h.id)}" onclick="openHandoverModal(this.dataset.ho)">Correct</button></td></tr>`; }).join('') +
-    `</tbody></table></div><div class="tbl-wrap"><table id="tbl-handover-months"><thead><tr><th>Month</th><th>Handovers</th><th>Collected by caretaker</th><th>Paid to you directly</th><th>Expenses</th><th>Expected</th><th>Received</th><th>Difference</th></tr></thead><tbody>` +
+        <td><button type="button" class="btn btn-out btn-sm" data-ho="${escAttr(h.id)}" onclick="openHandoverDetails(this.dataset.ho)">Details</button> <button type="button" class="btn btn-out btn-sm" data-ho="${escAttr(h.id)}" onclick="openHandoverModal(this.dataset.ho)">Correct</button></td></tr>`; }).join('') +
+    `</tbody></table></div><div class="tbl-wrap"><table id="tbl-handover-months"><thead><tr><th>Month</th><th>Handovers</th><th>Collected by caretaker</th><th>Paid to you directly</th><th>Expenses &amp; deductions</th><th>Expected</th><th>Received</th><th>Difference</th></tr></thead><tbody>` +
     Object.keys(months).sort().reverse().map(k => { const m = months[k];
       return `<tr><td>${esc(perLabel(k))}</td><td>${m.n}</td><td>${fmt(m.caretaker)}</td><td>${fmt(m.owner)}</td><td>${fmt(m.expenses)}</td><td>${fmt(m.expected)}</td><td>${fmt(m.actual)}</td><td>${hoDiffText(hoRound(m.actual - m.expected))}</td></tr>`; }).join('') +
     '</tbody></table></div>' : '<p style="padding:0 1rem;color:var(--g500)">No handovers recorded yet.</p>') +
     legacy.map(([k, v]) => `<p style="padding:0 1rem;font-size:.8125rem;color:var(--g500)">Imported report ${esc(k)}: ${v && Number.isFinite(v.totalReportedCashReceived) ? fmt(v.totalReportedCashReceived) + ' reported received' : 'see original record'} — kept as recorded, not linked to payments, not in the totals above.</p>`).join('');
   decorateTables(el);   // phone card labels immediately, not only after the observer fires
+  renderDashReceipts();
 }
 let _hoDraft = null;
 function openHandoverModal(correctId = null) {
@@ -4999,7 +5043,9 @@ function openHandoverModal(correctId = null) {
   if (correctId && !old) return;
   const today = manilaToday(), last = currentHandovers(all).filter(h => h.id !== correctId).sort((a, b) => b.to.localeCompare(a.to))[0];
   const from = old ? old.from : last && last.to < today ? addDaysIso(last.to, 1) : addDaysIso(today, -6);
-  _hoDraft = { id: uid(), correctId, pay: {}, exp: {}, own: new Set(old ? [...old.payments.map(l => 'p:' + l.id), ...old.expenses.map(l => 'e:' + l.id)] : []) };
+  _hoDraft = { id: uid(), correctId, pay: {}, exp: {}, own: new Set(old ? [...old.payments.map(l => 'p:' + l.id), ...old.expenses.map(l => 'e:' + l.id)] : []),
+    col: old ? old.collections.map(l => ({ kind: l.kind, room: l.room, cycle: l.cycle, amount: String(l.amount) })) : [],
+    ded: old ? old.deductions.map(l => ({ label: l.label, amount: String(l.amount) })) : [], source: old && old.source };
   if (old) { old.payments.forEach(l => { _hoDraft.pay[l.id] = { on:true, by:l.by, kind:l.kind }; }); old.expenses.forEach(l => { _hoDraft.exp[l.id] = true; }); }
   const num = (id, label, v) => `<div class="fgrp"><label for="${id}">${label}</label><input id="${id}" type="number" min="0" step="0.01" inputmode="decimal" value="${v}" oninput="renderHandoverSummary()"></div>`;
   openModal(`<div class="management-form" id="ho-form" data-owner="${escAttr(_session.user.id)}"><div class="modal-hdr"><span class="modal-title">${old ? 'Correct handover' : 'Cash handover'}</span><button class="modal-close" aria-label="Close" onclick="closeModal()">✕</button></div>
@@ -5007,12 +5053,57 @@ function openHandoverModal(correctId = null) {
     <div class="frow"><div class="fgrp"><label for="ho-date">Handover date</label><input id="ho-date" type="date" value="${old ? old.date : today}" oninput="renderHandoverSummary()"></div><div class="fgrp"><label for="ho-from">Collected from</label><input id="ho-from" type="date" value="${from}" onchange="renderHandoverLines()"></div></div>
     <div class="fgrp"><label for="ho-to">Collected until</label><input id="ho-to" type="date" value="${old ? old.to : today}" onchange="renderHandoverLines()"></div>
     <div id="ho-lines"></div>
+    <details id="ho-extra"${_hoDraft.col.length || _hoDraft.ded.length ? ' open' : ''}><summary>Collections without a payment record, and other deductions</summary><div id="ho-extra-lines"></div></details>
     ${num('ho-prior','Already handed over earlier in this period (₱)', old ? old.prior : 0)}
     <div class="frow">${num('ho-cash','Cash received now (₱)', old ? old.cash : '')}${num('ho-transfer','Electronic transfer received (₱)', old ? old.transfer : '')}</div>
     <div class="fgrp"><label for="ho-note">Notes (optional)</label><input id="ho-note" value="${old ? escAttr(old.note) : ''}" placeholder="e.g. maintenance issues, missing receipts"></div>
     <div class="ho-sum" id="ho-summary"></div>
     <p id="ho-status" role="status"></p><div class="modal-ftr"><button class="btn btn-sec" onclick="closeModal()">Cancel</button><button class="btn btn-p" id="ho-save" onclick="saveHandover()">Save handover</button></div></div>`);
+  renderHandoverExtras();
   renderHandoverLines();
+}
+// Reported collections with no payment record, split by room and reading cycle; never a bill or payment.
+function hoRoomBill(room, cycle) {
+  const r = room && cycle ? db.rooms.find(x => x.number === room) : null;
+  return r ? getBill(r.id, cycle) : null;
+}
+function renderHandoverExtras() {
+  const el = document.getElementById('ho-extra-lines');
+  if (!el || !_hoDraft) return;
+  const rooms = [...new Set(db.rooms.map(r => r.number).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  _hoDraft.col.forEach(l => { if (l.room && !rooms.includes(l.room)) rooms.push(l.room); });
+  el.innerHTML = `<p style="font-size:.8125rem;color:var(--g500)">For money the caretaker collected that has no payment record, e.g. electricity from an earlier reading cycle. It counts in this handover only; no bill, payment or meter reading is created or changed.</p>
+    <div class="ho-list" id="ho-cols">${_hoDraft.col.map((l, i) => { const b = hoRoomBill(l.room, l.cycle);
+      return `<div class="ho-xline" data-col="${i}">
+        <select aria-label="Collection type" onchange="hoExtra('col',this,'kind',this.value)">${Object.entries(HO_COL_KINDS).map(([k, v]) => `<option value="${k}" ${l.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+        <select aria-label="Room" onchange="hoExtra('col',this,'room',this.value,true)"><option value="">Room not yet allocated</option>${rooms.map(n => `<option value="${escAttr(n)}" ${l.room === n ? 'selected' : ''}>Room ${esc(n)}</option>`).join('')}</select>
+        <input type="month" aria-label="Reading cycle" value="${escAttr(l.cycle)}" onchange="hoExtra('col',this,'cycle',this.value,true)">
+        <input type="number" min="0" step="0.01" inputmode="decimal" aria-label="Amount" placeholder="Amount" value="${escAttr(l.amount)}" oninput="hoExtra('col',this,'amount',this.value)">
+        <button type="button" class="btn btn-sec btn-sm" aria-label="Remove line" onclick="hoExtraRemove('col',this)">✕</button>
+        ${b ? `<small class="ho-warn">Room ${esc(l.room)} already has a bill for ${esc(perLabel(l.cycle))}. If this money paid that bill, record it as a payment instead so it is not counted twice.</small>` : ''}</div>`; }).join('')}</div>
+    <button type="button" class="btn btn-out btn-sm" onclick="hoExtraAdd('col')">+ Add collection</button>
+    <div class="ho-list" id="ho-deds" style="margin-top:.75rem">${_hoDraft.ded.map((l, i) => `<div class="ho-xline" data-ded="${i}">
+        <input aria-label="Deduction" placeholder="e.g. salary paid from collections" value="${escAttr(l.label)}" oninput="hoExtra('ded',this,'label',this.value)">
+        <input type="number" min="0" step="0.01" inputmode="decimal" aria-label="Amount" placeholder="Amount" value="${escAttr(l.amount)}" oninput="hoExtra('ded',this,'amount',this.value)">
+        <button type="button" class="btn btn-sec btn-sm" aria-label="Remove line" onclick="hoExtraRemove('ded',this)">✕</button></div>`).join('')}</div>
+    <button type="button" class="btn btn-out btn-sm" onclick="hoExtraAdd('ded')">+ Add other deduction</button>`;
+}
+function hoExtraIndex(kind, el) { const line = el.closest(kind === 'col' ? '[data-col]' : '[data-ded]'); return line ? +line.dataset[kind] : -1; }
+function hoExtra(kind, el, field, value, redraw) {
+  const i = hoExtraIndex(kind, el), list = kind === 'col' ? _hoDraft.col : _hoDraft.ded;
+  if (!list[i]) return;
+  list[i][field] = value;
+  if (redraw) renderHandoverExtras();
+  renderHandoverSummary();
+}
+function hoExtraAdd(kind) {
+  if (kind === 'col') _hoDraft.col.push({ kind: 'electricity', room: '', cycle: '', amount: '' }); else _hoDraft.ded.push({ label: '', amount: '' });
+  renderHandoverExtras(); renderHandoverSummary();
+}
+function hoExtraRemove(kind, el) {
+  const i = hoExtraIndex(kind, el);
+  (kind === 'col' ? _hoDraft.col : _hoDraft.ded).splice(i, 1);
+  renderHandoverExtras(); renderHandoverSummary();
 }
 function handoverCandidates() {
   const from = document.getElementById('ho-from').value, to = document.getElementById('ho-to').value;
@@ -5029,7 +5120,7 @@ function renderHandoverLines() {
   const { from, to, pays, exps } = handoverCandidates();
   // New handover: everything in the period is pre-ticked. Correction: only the original items are.
   const fresh = !_hoDraft.correctId;
-  pays.forEach(p => { if (!_hoDraft.pay[p.id]) _hoDraft.pay[p.id] = { on:fresh, by:p.mode === 'Cash' ? 'caretaker' : 'owner', kind:'bill' }; });
+  pays.forEach(p => { if (!_hoDraft.pay[p.id]) _hoDraft.pay[p.id] = { on:fresh, by:p.mode === 'Cash' || p.mode === 'Caretaker handover' ? 'caretaker' : 'owner', kind:'bill' }; });
   exps.forEach(e => { if (_hoDraft.exp[e.id] === undefined) _hoDraft.exp[e.id] = fresh; });
   const bad = !validCalendarDate(from) || !validCalendarDate(to) || from > to;
   document.getElementById('ho-lines').innerHTML = bad ? '<p>Enter a valid collection period.</p>' :
@@ -5054,10 +5145,16 @@ function hoNum(id) { const v = document.getElementById(id).value; return v === '
 function buildHandoverEntry() {
   const { from, to, pays, exps } = handoverCandidates();
   const date = document.getElementById('ho-date').value;
-  const h = { id: _hoDraft.id, version: 1, createdAt: Date.now(), supersedes: _hoDraft.correctId || null, date, from, to,
+  // Blank extra lines (no amount) are ignored; an amount needs a valid line.
+  const filled = l => String(l.amount).trim() !== '' && Number(l.amount) !== 0;
+  const collections = _hoDraft.col.filter(filled).map(l => ({ kind: l.kind, room: l.room, cycle: l.cycle || '', amount: Number(l.amount) }));
+  const deductions = _hoDraft.ded.filter(filled).map(l => ({ label: l.label.trim(), amount: Number(l.amount) }));
+  const h = { id: _hoDraft.id, version: collections.length || deductions.length ? 2 : 1, createdAt: Date.now(), supersedes: _hoDraft.correctId || null, date, from, to,
     payments: pays.filter(p => _hoDraft.pay[p.id] && _hoDraft.pay[p.id].on).map(p => ({ id:p.id, by:_hoDraft.pay[p.id].by, kind:_hoDraft.pay[p.id].kind, amount:+p.amount })),
     expenses: exps.filter(e => _hoDraft.exp[e.id]).map(e => ({ id:e.id, amount:+e.amount, category:String(e.category || '') })),
+    collections, deductions,
     prior: hoNum('ho-prior'), cash: hoNum('ho-cash'), transfer: hoNum('ho-transfer'), note: document.getElementById('ho-note').value.trim() };
+  if (_hoDraft.source) h.source = _hoDraft.source;
   return validHandover(h) ? h : null;
 }
 function renderHandoverSummary() {
@@ -5065,11 +5162,14 @@ function renderHandoverSummary() {
   if (!el || !_hoDraft) return;
   if (!handoversReady()) { el.textContent = 'Totals appear when the latest handovers are loaded.'; return; }
   const h = buildHandoverEntry();
-  if (!h) { el.textContent = 'Enter valid dates and amounts (0 or more).'; return; }
+  if (!h) { el.textContent = 'Enter valid dates and amounts (0 or more). Each deduction with an amount needs a description.'; return; }
   const t = handoverTotals(h), row = (l, v, b) => `<div${b ? ' style="font-weight:700"' : ''}><span>${l}</span><span>${v}</span></div>`;
   el.innerHTML = row('Collected by caretaker', fmt(t.caretaker)) +
     (t.rent || t.electricity ? row('&nbsp;· rent / electricity / unsplit', `${fmt(t.rent)} / ${fmt(t.electricity)} / ${fmt(t.bill)}`) : '') +
-    row('Less expenses' + (t.salary ? ` (incl. salary ${fmt(t.salary)})` : ''), fmt(t.expenses)) + row('Less handed over earlier', fmt(h.prior)) +
+    (t.historical ? row('&nbsp;· without a payment record', fmt(t.historical)) : '') +
+    (t.unallocated ? row('&nbsp;· not yet allocated to a room and reading cycle', fmt(t.unallocated)) : '') +
+    row('Less expenses' + (t.salary ? ` (incl. salary ${fmt(t.salary)})` : ''), fmt(t.expenses)) +
+    (t.deductions ? row('Less other deductions', fmt(t.deductions)) : '') + row('Less handed over earlier', fmt(h.prior)) +
     row('Expected handover', fmt(t.expected), true) + row('Received (cash + transfer)', fmt(t.actual)) +
     row('Difference', hoDiffText(t.discrepancy), true) + row('Paid to you directly (not in expected)', fmt(t.owner));
 }
@@ -5077,10 +5177,10 @@ function renderHandoverSummary() {
 // sorted first because the database (jsonb) returns object keys in its own order.
 function sameHandover(a, b) {
   const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.keys(v).sort().map(k => [k, canon(v[k])]) : v === undefined ? null : v;
-  const pick = h => JSON.stringify(canon(['supersedes','date','from','to','payments','expenses','prior','cash','transfer','note'].map(k => h[k])));
+  const pick = h => JSON.stringify(canon(['supersedes','date','from','to','payments','expenses','collections','deductions','prior','cash','transfer','note'].map(k => h[k] === undefined && (k === 'collections' || k === 'deductions') ? [] : h[k])));
   return !!a && !!b && pick(a) === pick(b);
 }
-function handoverCancelled(h) { return !!h.supersedes && !h.payments.length && !h.expenses.length && !h.cash && !h.transfer; }
+function handoverCancelled(h) { return !!h.supersedes && !h.payments.length && !h.expenses.length && !(h.collections || []).length && !(h.deductions || []).length && !h.cash && !h.transfer; }
 async function saveHandover() {
   const form = document.getElementById('ho-form'), button = document.getElementById('ho-save'), status = document.getElementById('ho-status');
   const owner = _session && _session.user.id;
@@ -5116,8 +5216,8 @@ async function saveHandover() {
     button.disabled = false;
   }
   const entry = buildHandoverEntry();
-  if (!entry) { status.textContent = 'Enter valid dates and amounts (0 or more).'; return; }
-  if (!entry.payments.length && !entry.expenses.length && !entry.cash && !entry.transfer && !(entry.supersedes && entry.note)) {
+  if (!entry) { status.textContent = 'Enter valid dates and amounts (0 or more). Each deduction with an amount needs a description.'; return; }
+  if (!entry.payments.length && !entry.expenses.length && !entry.collections.length && !entry.cash && !entry.transfer && !(entry.supersedes && entry.note)) {
     status.textContent = entry.supersedes ? 'Nothing to save: include a payment, enter the amount received, or write in Notes why this handover is cancelled.'
       : 'Nothing to save: include a payment or enter the amount received.'; return; }
   // Save exactly the items ticked on screen, never a different set.
@@ -5155,6 +5255,69 @@ async function saveHandover() {
   _hoState = { ..._hoState, rows: [..._hoState.rows, { id: entry.id, user_id: owner, supersedes: entry.supersedes, entry, created_at: new Date().toISOString() }] };
   renderHandovers(); loadHandovers();
   if (live()) { closeModal(); toast(entry.supersedes ? (handoverCancelled(entry) ? 'Handover cancelled; earlier version kept' : 'Handover corrected; earlier version kept') : 'Handover saved'); }
+}
+
+// Read-only breakdown of one saved handover, from its stored snapshots (never recomputed from records).
+function handoverBreakdown(h) {
+  const t = handoverTotals(h);
+  const payLabel = l => { const p = db.payments.find(x => x.id === l.id), b = p && db.bills.find(x => x.id === p.billId), who = b ? billRoomLabel(b) : null;
+    return `Room ${who ? esc(who.number) : '?'} · ${b ? esc(perLabel(b.period)) + ' bill' : 'payment record changed or removed'}`; };
+  const colLabel = l => !l.room || !l.cycle ? `${l.room ? 'Room ' + esc(l.room) : 'Room'} not yet allocated${l.cycle ? ' · ' + esc(perLabel(l.cycle)) + ' reading' : ' to a reading cycle'} (no payment record)`
+    : `Room ${esc(l.room)} · ${esc(perLabel(l.cycle))} reading (no payment record)`;
+  const group = (title, items, total) => items.length ? `<div class="ho-bd"><div class="ho-bd-h"><span>${title}</span><span>${fmt(total)}</span></div>${items.map(([lbl, amt]) => `<div><span>${lbl}</span><span>${fmt(amt)}</span></div>`).join('')}</div>` : '';
+  const care = h.payments.filter(l => l.by === 'caretaker'), cols = h.collections || [];
+  const expLabel = l => { const e = db.expenses.find(x => x.id === l.id); return esc(l.category) + (e && e.description ? ' · ' + esc(e.description) : ''); };
+  return `<p><strong>${esc(h.date)}</strong> · collected ${esc(h.from)} – ${esc(h.to)}${h.source ? ' · imported report' : ''}</p>` +
+    group('Rent', [...care.filter(l => l.kind === 'rent').map(l => [payLabel(l), l.amount]), ...cols.filter(l => l.kind === 'rent').map(l => [colLabel(l), l.amount])], t.rent) +
+    group('Electricity', [...care.filter(l => l.kind === 'electricity').map(l => [payLabel(l), l.amount]), ...cols.filter(l => l.kind === 'electricity').map(l => [colLabel(l), l.amount])], t.electricity) +
+    group('Rent &amp; electricity (not split)', care.filter(l => l.kind === 'bill').map(l => [payLabel(l), l.amount]), t.bill) +
+    `<div class="ho-bd ho-bd-h"><span>Collected by caretaker</span><span>${fmt(t.caretaker)}</span></div>` +
+    group('Less expenses paid from collections', h.expenses.map(l => [expLabel(l), l.amount]), t.expenses) +
+    group('Less other deductions', (h.deductions || []).map(l => [esc(l.label), l.amount]), t.deductions) +
+    group('Less handed over earlier (previous transfers)', h.prior ? [['Received before this handover', h.prior]] : [], h.prior) +
+    `<div class="ho-sum"><div style="font-weight:700"><span>Expected handover</span><span>${fmt(t.expected)}</span></div>
+      <div><span>Received (cash ${fmt(h.cash)} + transfer ${fmt(h.transfer)})</span><span>${fmt(t.actual)}</span></div>
+      <div style="font-weight:700"><span>Difference</span><span>${handoverCancelled(h) ? 'Cancelled' : hoDiffText(t.discrepancy)}</span></div></div>` +
+    group('Paid to you directly (not in expected)', h.payments.filter(l => l.by === 'owner').map(l => [payLabel(l), l.amount]), t.owner) +
+    (t.unallocated ? `<p class="ho-warn">${fmt(t.unallocated)} is not yet allocated to a room and reading cycle. Use Correct to split it; the earlier version is kept.</p>` : '') +
+    (handoverChanged(h) ? '<p class="ho-warn">⚠ A payment or expense changed after this handover. Amounts above are as handed over.</p>' : '') +
+    (h.note ? `<p style="font-size:.8125rem">${esc(h.note)}</p>` : '');
+}
+function openHandoverDetails(id) {
+  const h = currentHandovers().find(x => x.id === id);
+  if (!h) return;
+  openModal(`<div class="modal-hdr"><span class="modal-title">Handover details</span><button class="modal-close" aria-label="Close" onclick="closeModal()">✕</button></div>
+    <div id="ho-details">${handoverBreakdown(h)}</div>
+    <div class="modal-ftr"><button class="btn btn-sec" onclick="closeModal()">Close</button><button class="btn btn-out" data-ho="${escAttr(h.id)}" onclick="openHandoverModal(this.dataset.ho)">Correct</button></div>`);
+}
+// Dashboard: cash the owner actually received. Kept apart from tenant collections and profit: a handover
+// passes on money already counted as tenant payments, so it is never added to revenue.
+function renderDashReceipts() {
+  const el = document.getElementById('dash-receipts');
+  if (!el) return;
+  const owner = _session && _session.user.id;
+  if (!owner) { el.innerHTML = ''; return; }
+  const p = getPer('dash-m', 'dash-y');
+  if (_hoState.owner !== owner || _hoState.status === 'idle') loadHandovers();
+  const head = `<div class="card-header"><span class="card-title">Cash received by you · ${esc(perLabel(p))}</span><button type="button" class="btn btn-out btn-sm" onclick="showTab('payments', navBtn('payments'))">All handovers</button></div>`;
+  if (!handoversReady()) {
+    el.innerHTML = head + (_hoState.status === 'error'
+      ? `<p class="rcpt-body" style="color:var(--err)">Could not load handovers: ${esc(_hoState.message)}. Nothing is lost. <button type="button" class="btn btn-out btn-sm" onclick="loadHandovers()">Retry</button></p>`
+      : '<p class="rcpt-body" style="color:var(--g500)">Loading handovers…</p>');
+    return;
+  }
+  const cur = currentHandovers().filter(h => !handoverCancelled(h));
+  const month = cur.filter(h => h.date.slice(0, 7) === p).sort((a, b) => b.date.localeCompare(a.date));
+  const add = (list, f) => hoRound(list.reduce((n, h) => n + f(h, handoverTotals(h)), 0));
+  const handed = add(month, (h, t) => t.actual), direct = add(month, (h, t) => t.owner), prior = add(month, h => h.prior);
+  const diff = add(month, (h, t) => t.discrepancy), allTime = add(cur, (h, t) => t.actual + t.owner);
+  el.innerHTML = head + `<div class="rcpt-body">
+    <div class="rcpt-val">${fmt(hoRound(handed + direct))}</div>
+    <div>Handed over by caretaker ${fmt(handed)} (cash ${fmt(add(month, h => h.cash))} · transfer ${fmt(add(month, h => h.transfer))})${direct ? ` · paid to you directly ${fmt(direct)}` : ''}</div>
+    ${month.length ? `<div>${month.length} handover${month.length > 1 ? 's' : ''} · ${hoDiffText(diff)} against expected</div>` : '<div style="color:var(--g500)">No handovers dated this month.</div>'}
+    ${prior ? `<div style="color:var(--g500)">Previous transfers reported in these handovers: ${fmt(prior)} (received earlier, not included above)</div>` : ''}
+    ${month.map(h => `<div class="rcpt-line"><span>${esc(h.date)} · ${fmt(handoverTotals(h).actual)}</span><button type="button" class="btn btn-out btn-sm" data-ho="${escAttr(h.id)}" onclick="openHandoverDetails(this.dataset.ho)">Details</button></div>`).join('')}
+    <div style="color:var(--g500);font-size:.8125rem">All handovers to date: ${fmt(allTime)}. This is cash passed on from tenant collections, not extra revenue; tenant collections and net income below are counted separately.</div></div>`;
 }
 
 // ======================== BILL SHEET ========================

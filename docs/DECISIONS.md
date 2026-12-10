@@ -322,3 +322,28 @@ handover exists; afterwards it needs a data export first.
 Verify: index.html contains "function loadHandovers"
 Verify: index.html contains "from('cash_handovers')"
 Verify: docs/sql/task-019-cash-handovers.sql contains "pg_advisory_xact_lock"
+
+## D-056 — Owner cash receipts are handovers; historical collections stay out of bills and payments
+
+**Decision (TASK-020):** The Dashboard card "Cash received by you" totals the current handovers dated in
+the selected month: cash plus transfer handed over, plus payments marked paid to the owner directly.
+It is shown apart from tenant collections (payments on that month's bills) and net income, and never
+added to either: a handover passes on money already counted as tenant payments. Previous transfers
+reported inside a handover are shown, not added, because their dates are not recorded. An imported
+report becomes one handover row (entry source reportedCashHandovers:<date>) that links the account's
+existing payments, so the D-055 trigger keeps them out of later handovers and the read-only legacy line
+is hidden. Money the caretaker reported with no payment record is an entry collections line (kind, room,
+reading cycle or not yet allocated, amount); reported deductions with no expense record are deductions
+lines. Allocating them is an ordinary correction. Entries with these lines are version 2.
+
+**Why:** The owner needs to see what actually reached them, and to reconcile a handwritten report whose
+electricity spans reading cycles that have no bill. Creating bills, payments or readings for those cycles
+would rewrite tenant balances and meter history from unverified figures; keeping them inside the
+handover reconciles the cash without touching tenant records.
+
+**Tradeoff:** Collections lines are not tenant payments, so they never reduce a tenant balance. When a
+room already has a bill for the chosen cycle the form warns that the money should be recorded as a
+payment instead. App versions before TASK-020 skip version 2 entries instead of misreading them; the
+server still refuses allocating their payments again.
+Verify: index.html contains "function renderDashReceipts"
+Verify: index.html contains "reportedCashHandovers:"

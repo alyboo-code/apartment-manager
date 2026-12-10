@@ -1,5 +1,56 @@
 # TASKS
 
+## Historical handover reconciliation
+Execution: Solo
+Risk: High
+
+### TASK-020 — Historical handover reconciliation and owner cash receipts
+
+status: review
+owner: builder
+source: explicit human request (2026-12-10)
+risk: High
+checkpoint: Imported handover reconciled without new payments, bills or readings
+
+#### Objective
+Show the cash the owner actually received on the Dashboard, bring the imported 2026-12-07 handover
+into handover history and totals (never as revenue), keep its payments out of later handovers, and let
+the owner split reported historical electricity collections by room and reading cycle.
+
+#### Files
+index.html (handover helpers, renderHandovers, openHandoverModal and extra lines, handoverBreakdown,
+openHandoverDetails, renderDashReceipts, renderDashboard labels, CSS), tests/handover-reconciliation.spec.js,
+tests/cash-handover.spec.js (column label), docs/DECISIONS.md (D-056), docs/DATA_MODEL.md,
+docs/FEATURES.md, TASKS.md, CHANGELOG.md, TEST_REPORT.md. One-time data step (private, not in Git):
+one cash_handovers row for the imported report, built from the account's existing payments.
+
+#### Acceptance criteria
+- Dashboard shows "Cash received by you" for the selected month (handed over cash + transfer, plus
+  payments marked paid to the owner directly), with the difference against expected, previous
+  transfers reported in those handovers (not added), each handover with Details, and an all-time total.
+  It shows an error with Retry, never ₱0, when handovers cannot be read.
+- Tenant collections and net income are unchanged and labelled separately; a handover never adds revenue.
+- The imported report is a handover row (source reportedCashHandovers:2026-12-07) linking the account's
+  existing payments; it appears once in history and monthly totals; the read-only legacy line is hidden.
+- Payments in a current handover (including the imported one) are never offered again; the server
+  refuses them (D-055). The next handover starts the day after the imported one.
+- A handover may carry collections without a payment record (kind, room, reading cycle YYYY-MM or not
+  yet allocated, amount) and other deductions (description, amount). Expected = caretaker payments +
+  those collections − expenses − other deductions − handed over earlier. Allocating them is a
+  correction (insert-only, earlier version kept); no bill, payment, meter reading or expense is written.
+  A line whose room already has a bill for that cycle shows a warning against counting it twice.
+- Details shows rent, electricity (per room and bill or reading cycle, plus not-yet-allocated),
+  expenses, other deductions, previous transfers, expected, received and the difference.
+- Entries with extra lines are version 2 (older app versions skip them instead of misreading them);
+  ordinary weekly handovers stay version 1.
+- Phone widths 320–430px: no sideways scrolling on the Dashboard card, Details or the extra lines.
+
+#### Constraints and verification
+No schema change, no new payments, bills, readings or expenses, no unrelated features. Regression
+suite, docs checks, rendered checks at phone and desktop width, fresh-context independent review.
+Production: backup first, one insert for the imported handover with sums asserted against the existing
+payments, then fast-forward main and verify read-only.
+
 ## Weekly cash handover
 Execution: Solo
 Risk: High

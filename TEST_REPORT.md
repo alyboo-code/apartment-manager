@@ -781,3 +781,28 @@ new test (reviewer's reproduction): offline save fails, another device saves eve
 same cash, period changed while unreadable (no list, summary "Totals appear when…"), back online, tap
 Save → stops with "the list was refreshed", empty list, Save off; server holds only the other device's
 handover. mutation: dropping the hidden-list stop → the test fails ("Saving…"); restored.
+
+## TASK-020 · 2026-12-10
+suite: npx playwright test (full suite, local static server)
+result: 152 passed, 1 failed on the full run; the failure (phase1.spec.js billing preview, a timing
+  assertion under load) passes 3/3 alone on this branch and on the base commit. Earlier full runs hit
+  connection refusals from Python's static server on Windows; switched to a Node static server.
+new: tests/handover-reconciliation.spec.js — 12 passed; tests/cash-handover.spec.js — 21 passed.
+
+Worked example (synthetic, in the spec header and asserted):
+- recorded caretaker payments rent 4,000 + 3,000 and electricity 500 = 7,500
+- collection without a payment record, electricity, not yet allocated: 800 → collected by caretaker 8,300
+- other deductions 200 + 50 = 250; handed over earlier 1,000
+- expected 8,300 − 250 − 1,000 = 7,050; received cash 7,072 → Over 22
+- Dashboard December: Cash received by you 7,072; previous transfers 1,000 shown, not added; November
+  Tenant Collections 7,670 (payments on November bills) unchanged by the handover.
+- Allocation by correction: 550 (room 101, October cycle) + 250 (room 102, November cycle, warned:
+  a bill exists) = 800; expected and difference unchanged; one insert; bills, readings, payments,
+  expenses, rooms and settings byte-identical.
+
+Production figures (owner account, asserted in the private import step, not repeated here): rent
+payments, electricity payments, not yet allocated electricity, deductions, previous transfers and
+cash received reproduce the owner's reported difference exactly.
+docs: Check-DocsConsistency no drift; Verify-Decisions 27/27.
+rendered: Dashboard card, Details and extra lines checked at 320/390 and 1280px (screenshots kept
+  outside the repo); no sideways scrolling at 320–430px (asserted).

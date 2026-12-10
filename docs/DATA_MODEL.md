@@ -148,9 +148,13 @@ can overwrite the settings row); this feature does not introduce conflict resolu
 
 ### `cash_handovers` (TASK-019, D-055; outside `db`)
 Created by docs/sql/task-019-cash-handovers.sql, not supabase-schema.sql. `id` text, `user_id` uuid,
-`supersedes` text (id of the handover this corrects, or null), `entry` jsonb {id, version 1, createdAt,
+`supersedes` text (id of the handover this corrects, or null), `entry` jsonb {id, version 1|2, createdAt,
 supersedes, date, from, to, payments [{id, by caretaker|owner, kind bill|rent|electricity, amount}],
-expenses [{id, amount, category}], prior, cash, transfer, note}, `created_at`. Insert-only for API roles
+expenses [{id, amount, category}], prior, cash, transfer, note}, `created_at`. Version 2 (TASK-020, D-056)
+adds collections [{kind electricity|rent, room (room number or ''), cycle (YYYY-MM or ''), amount}] for
+reported collections with no payment record, deductions [{label, amount}] for reported deductions with no
+expense record, and optional source (e.g. reportedCashHandovers:2026-12-07 for an imported report).
+Version 1 entries are read with empty collections and deductions. Insert-only for API roles
 (SELECT, INSERT), owner-only RLS; a BEFORE INSERT trigger refuses duplicate allocation and repeat
 corrections. Held in memory as `_hoState`, read by `loadHandovers()`, never written by Restore or the outbox.
 
