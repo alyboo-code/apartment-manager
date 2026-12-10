@@ -10,6 +10,11 @@ TASK-002 first. Each is Risk High / Solo and lands `approved` (held for human me
 
 ## Last shipped
 
+**TASK-019 — Weekly caretaker cash handover — released 2026-12-10** (main 1507737). Insert-only
+`cash_handovers` table (D-055) applied to production first: data fingerprint of all seven tables, payment
+total and auth users unchanged; anon access refused; live index.html matches the commit. Owner-held
+pre-migration backup is in the private release folder. Three non-blocking should-fixes in REVIEW.md.
+
 **TASK-001 — `loadDB()` read-failure fix — merged to `main`** (commit 3aa21db). A failed read can no
 longer masquerade as an empty database; `refreshFromCloud()` no longer wipes on-screen data on a
 failed background refresh. Closed BQ-001 / the first Current-Objective path.
