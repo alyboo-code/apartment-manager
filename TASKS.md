@@ -6,7 +6,7 @@ Risk: High
 
 ### TASK-020 — Historical handover reconciliation and owner cash receipts
 
-status: review
+status: done
 owner: builder
 source: explicit human request (2026-12-10)
 risk: High
