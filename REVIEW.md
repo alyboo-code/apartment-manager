@@ -2139,3 +2139,12 @@ Gate: `done` (reversible UI). Only CSS, rendering markup for the note cell, a de
 and a scroll-box helper changed; no Hard Rule 3-7 surface (reads, writes, outbox, user_id scoping, write
 status, bill/payment arithmetic), no auth, schema or `_headers`. A bad result is reverted by a revert commit.
 Not merged or deployed by the reviewer.
+
+Recheck of f5b9411 (same reviewer, `git diff 26dfa0f f5b9411`): CONFIRMED, all four should-fixes applied.
+(1) Debug code gone from the notes test; it now re-renders and asserts the note stays expanded. (2) Note
+text gets role/tabindex/aria-expanded/title only when compact and min-width 641px. Rendered: present in
+compact 1366px, absent in Comfortable 1366px and at 390px, and restored with expanded state after resizing
+390px back to 1366px (matchMedia listener re-renders the active sheet). The 390px card looks the same as
+before. (3) Comment on `fitBillSheetScroll()` present. (4) FEATURES.md touch-desktop row height line present.
+`tests/bill-sheet-density.spec.js tests/bill-sheet.spec.js`: 34 passed. Verdict stays APPROVED; gate `done`
+(reversible UI, no Hard Rule 3-7 surface).
