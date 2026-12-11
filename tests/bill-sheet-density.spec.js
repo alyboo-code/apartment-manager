@@ -92,6 +92,7 @@ test('compact is the desktop default with 21 rooms: 28-32px rows, sticky header 
   const headers = await page.locator('#bs-table thead th').allTextContents();
   await page.uncheck('#bs-compact');
   expect(Math.max(...await rowHeights(page))).toBeGreaterThan(32);
+  await expect(body(page).nth(2).locator('.bs-note-text')).not.toHaveAttribute('role', 'button');
   expect(await page.locator('#bs-table thead th').allTextContents()).toEqual(headers);
   expect(await page.locator('#bs-table tfoot td[data-bs-column="totalDue"]').textContent()).toBe(total);
   await page.screenshot({ path: testInfo.outputPath('comfortable-1366x768.png'), fullPage: true });
@@ -113,9 +114,9 @@ test('compact notes truncate to one line, expand on click or keyboard, and edit 
   await expect(text).toHaveAttribute('aria-expanded', 'true');
   expect((await row.boundingBox()).height).toBeGreaterThan(40);
   await page.screenshot({ path: testInfo.outputPath('note-expanded.png'), fullPage: true });
-  await page.evaluate(() => { window.__log=[]; const o=window.toggleBillSheetNote; window.toggleBillSheetNote=e=>{window.__log.push(e.getAttribute('aria-expanded')); o(e)}; ['keydown','click'].forEach(t=>document.addEventListener(t,ev=>window.__log.push(t+':'+ev.target.className),true)); });
+  await page.evaluate(() => renderBillSheet());   // a background re-render keeps it open
+  await expect(text).toHaveAttribute('aria-expanded', 'true');
   await text.press('Enter');
-  console.log('DBG', await page.evaluate(() => window.__log));
   await expect(text).toHaveAttribute('aria-expanded', 'false');
 
   const edit = row.locator('.bs-note-edit');
@@ -135,6 +136,8 @@ test('mobile cards are unchanged: no compact toggle, full note text and the word
   await expect(row.locator('.bs-note-icon')).toBeHidden();
   expect((await row.locator('.bs-note-edit').boundingBox()).height).toBeGreaterThanOrEqual(44);
   expect(await row.locator('.bs-note-text').evaluate(el => getComputedStyle(el).whiteSpace)).toBe('pre-wrap');
+  await expect(row.locator('.bs-note-text')).not.toHaveAttribute('role', 'button');   // nothing to expand on cards
+  await expect(row.locator('.bs-note-text')).not.toHaveAttribute('tabindex', '0');
   expect(await page.locator('#bs-table thead').evaluate(el => getComputedStyle(el).position)).toBe('absolute');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('mobile-390.png'), fullPage: true });

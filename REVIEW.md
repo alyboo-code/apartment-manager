@@ -2072,3 +2072,70 @@ Should-fix (non-blocking):
 Gate: APPROVED → status: approved (held for the owner-authorized release), not done. Red-zone under D-032:
 money and payment arithmetic (Hard Rule 7), the cash_handovers write path and its lost-reply reporting
 (Hard Rules 3, 6), and a one-time production data insert. No merge, production access or deploy performed.
+
+## Bill sheet compact density — review of 26dfa0f
+
+Reviewer: claude1, independent fresh context (did not build). Lightweight UI-only path, branch
+`billsheet-compact-density` against main 2300323.
+
+Verdict: **APPROVED**
+
+Checked against the owner's request:
+- Compact default on desktop: `#bs-compact` checked by default; `renderBillSheet()` reads `apt_bs_density`
+  only to opt out (`'comfortable'`). 21 rooms at 1366x768: rows measured 31px (last row 32px), body text
+  13px. Vertical padding reduced only under `.bs-compact` inside `@media screen and (min-width: 641px)`.
+- Compact note icons: `+` / `✎` icon buttons, accessible names Add note / Edit note via a visually hidden
+  label (icon `aria-hidden`), `title` tooltip, 24px on fine pointers, 44px under `(pointer: coarse)`.
+- Truncation and click-to-expand: one-line ellipsis, full text in `title`; click, Enter and Space toggle
+  (Space verified not to scroll the page); `aria-expanded` kept in sync; expanded state survives
+  `renderBillSheet()` (`billSheetExpandedNotes`); focus ring visible (screenshot).
+- Sticky header and totals pinned to the window (no ancestor clips; header bar is not sticky, so top: 0 is
+  correct); wider-than-window sheet switches to its own scroll box (`fitBillSheetScroll()`); zebra rows on
+  `tbody tr:nth-child(even)`, subtle g50 against white; cell text colours unchanged.
+- All columns preserved: all column checkboxes on at 1920px render every column; totals text identical
+  between Compact and Comfortable.
+- Phone: every new layout rule is inside the min-width 641px screen query; `.bs-note-cell` is
+  `display: contents` and the icon hidden elsewhere. Cell geometry of the first four cards at 390px is
+  byte-identical to main (measured both builds); screenshots match visually; toggle hidden; no sideways scroll.
+- Print: sticky/zebra/compact rules are screen-only; print still hides `.bs-note-edit`; note text keeps its
+  base pre-wrap styling. `.bs-hscroll` has no print effect (print forces `.tbl-wrap` overflow visible).
+- Financial arithmetic, persistence, settings sync, user scoping: diff touches none of `value()`,
+  `totalValue()`, bill/payment code, `persistUpsert()`/`persistDelete()`, `saveBillSheetPreferences()`,
+  queries or `_headers`. New state is a device-local localStorage key and an in-memory Set only.
+- XSS: note text goes through `esc()` in content and `escAttr()` in `title`; `data-note-key` is
+  `escAttr(room|period)`. Rendered a note containing `<img src=x onerror=...>`, double and single quotes:
+  shown as literal text, title round-trips exactly, handler never ran. Inline `onkeydown` is static code
+  (CSP already permits inline handlers used throughout).
+- Column regressions: Auto-fit columns and Alt+Arrow reorder still work in compact; `applyBillSheetWidths()`
+  measures the now-smaller note button, so the notes column minimum shrinks accordingly (intended).
+
+Must-fix: none.
+
+Should-fix (non-blocking):
+- `tests/bill-sheet-density.spec.js` (notes test) still contains debugging leftovers: a monkeypatch of
+  `window.toggleBillSheetNote` that logs into `window.__log`, capture listeners, and
+  `console.log('DBG', ...)`. Remove them; the Enter assertion does not need them.
+- Outside compact desktop (phones, Comfortable view) the note text is still `role="button"`, `tabindex="0"`
+  and toggles `aria-expanded`, but nothing changes visually because the full note is already shown. That
+  adds a tab stop and announces an expandable control that does nothing. Only expose the button semantics
+  when compact desktop truncation applies, or omit `aria-expanded` when not truncated.
+- `fitBillSheetScroll()` re-checks overflow only on render and window resize. Every current width change
+  re-renders, so this holds today; a future width change that skips `renderBillSheet()` must call it too.
+  A one-line comment beside `applyBillSheetWidths()` would keep that visible.
+- Coarse-pointer desktops/tablets in compact get 44px note buttons, so rows grow to about 44px there;
+  acceptable for touch, but the 28-32px target only holds for fine pointers. Worth one line in FEATURES.md.
+
+Evidence:
+- Full suite `npx playwright test`: 154 passed, 2 failed (cash-handover two-devices race,
+  phase1 billing preview) under parallel load; both are unrelated to this diff and passed on a serial rerun
+  of those files (42/42). `tests/bill-sheet-density.spec.js tests/bill-sheet.spec.js`: 34 passed.
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1: 27/27 hold.
+- Rendered myself with a scratch Playwright script (outside the repo, synthetic 21-room data, stubbed
+  Supabase, no production or credentials) and viewed: 1366x768 top, scrolled (header pinned), note expanded
+  with focus ring, Comfortable view; 1920x1080 with every column on; 390px phone viewport for this branch and
+  for main (identical), plus 390px full-page and measured card geometry (identical to main).
+
+Gate: `done` (reversible UI). Only CSS, rendering markup for the note cell, a device-local display preference
+and a scroll-box helper changed; no Hard Rule 3-7 surface (reads, writes, outbox, user_id scoping, write
+status, bill/payment arithmetic), no auth, schema or `_headers`. A bad result is reverted by a revert commit.
+Not merged or deployed by the reviewer.

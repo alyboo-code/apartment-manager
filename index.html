@@ -5779,10 +5779,11 @@ function renderBillSheet() {
               const note = getBillSheetNote(r.number, p);
               const noteKey = String(r.number) + '|' + p;
               const noteOpen = billSheetExpandedNotes.has(noteKey);
+              const noteExpands = note && billSheetCompact && window.matchMedia('(min-width: 641px)').matches;
               const cells = columns.map(c => {
                 if (c.key === 'room') return `<td data-bs-column="room"><strong>${esc(number)}</strong> ${badge}</td>`;
                 if (c.key === 'tenant') return `<td data-bs-column="tenant">${vacant ? '—' : esc(tenant)}${!b ? '<div class="bs-no-bill">No bill generated</div>' : ''}</td>`;
-                if (c.note) return `<td data-bs-column="notes"><div class="bs-note-cell"><div class="bs-note-text${note && noteOpen ? ' expanded' : ''}"${note ? ` role="button" tabindex="0" data-note-key="${escAttr(noteKey)}" aria-expanded="${noteOpen}" title="${escAttr(note)}" onclick="toggleBillSheetNote(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBillSheetNote(this)}"` : ''}>${esc(note)}</div><button class="btn btn-out bs-note-edit" data-room-number="${escAttr(r.number)}" data-period="${escAttr(p)}" title="${note ? 'Edit note' : 'Add note'}" onclick="openBillSheetNote(this)"><span class="bs-note-icon" aria-hidden="true">${note ? '✎' : '+'}</span><span class="bs-note-label">${note ? 'Edit note' : 'Add note'}</span></button></div></td>`;
+                if (c.note) return `<td data-bs-column="notes"><div class="bs-note-cell"><div class="bs-note-text${noteExpands && noteOpen ? ' expanded' : ''}"${noteExpands ? ` role="button" tabindex="0" data-note-key="${escAttr(noteKey)}" aria-expanded="${noteOpen}" title="${escAttr(note)}" onclick="toggleBillSheetNote(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBillSheetNote(this)}"` : ''}>${esc(note)}</div><button class="btn btn-out bs-note-edit" data-room-number="${escAttr(r.number)}" data-period="${escAttr(p)}" title="${note ? 'Edit note' : 'Add note'}" onclick="openBillSheetNote(this)"><span class="bs-note-icon" aria-hidden="true">${note ? '✎' : '+'}</span><span class="bs-note-label">${note ? 'Edit note' : 'Add note'}</span></button></div></td>`;
                 if (c.key === 'deposit') {
                   // Security deposit belongs to this tenancy, never a replacement with the same room number.
                   const deposit = !vacant ? r.deposit : null;
@@ -5818,6 +5819,8 @@ function renderBillSheet() {
   fitBillSheetScroll();
 }
 
+// Re-checked after every renderBillSheet() and window resize. Anything that changes the sheet's
+// width without a re-render must call this too.
 function fitBillSheetScroll() {
   const wrap = document.querySelector('#tab-billsheet .tbl-wrap');
   if (!wrap) return;
@@ -5828,6 +5831,11 @@ let billSheetResizeTimer = null;
 window.addEventListener('resize', () => {
   clearTimeout(billSheetResizeTimer);
   billSheetResizeTimer = setTimeout(fitBillSheetScroll, 100);
+});
+// Note truncation (and its expand button) exists only in compact desktop, so re-render on crossing.
+window.matchMedia('(min-width: 641px)').addEventListener('change', () => {
+  const tab = document.getElementById('tab-billsheet');
+  if (tab && tab.classList.contains('active')) renderBillSheet();
 });
 
 // Notes belong to the physical room and month, not a tenancy or a generated bill.

@@ -824,3 +824,8 @@ Phone 390px: cell positions and sizes of the first four cards identical to main 
 UI quick checks: pass (existing tokens only, text ≥13px, focus outlines on note text and toggle, labels
   unchanged, 44px targets kept on phones and coarse pointers).
 rendered: screenshots in test-results/bill-sheet-density-* (not committed).
+review should-fixes applied: note text is a button only in compact desktop (none on cards or Comfortable,
+  asserted); re-render on crossing 641px; leftover debug code removed from the notes test, which now
+  asserts an expanded note survives a re-render; fitBillSheetScroll() comment; touch-desktop row height
+  documented. Full suite 156 passed, 0 failed. One parallel-load flake in bill-sheet.spec.js "column
+  combinations" on a two-file run passed 3/3 alone and in the full run.

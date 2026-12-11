@@ -185,7 +185,8 @@ and clicking or pressing Enter/Space on it expands or collapses it (`toggleBillS
 across re-renders). Unticking Compact rows restores the previous spacing; the choice is per device
 (`apt_bs_density`). Desktop headers and the TOTAL row stay pinned to the window while scrolling; a sheet
 wider than the window becomes its own scroll box (`fitBillSheetScroll()`) and they pin inside it.
-Body rows have subtle alternating shading. Columns, totals, print and the phone card layout are
+Body rows have subtle alternating shading. On touch-screen desktops and tablets the note button keeps a
+44px target, so compact rows there are about 44px tall; the 28–32px target applies with a mouse. Columns, totals, print and the phone card layout are
 unchanged.
 
 ### Optional bill references and dates (TASK-011)
