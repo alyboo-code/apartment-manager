@@ -164,6 +164,7 @@ corrections. Held in memory as `_hoState`, read by `loadHandovers()`, never writ
 |---|---|---|---|
 | `apt_outbox` | `OUTBOX_KEY` | JSON array of queued write ops; TASK-015 ops carry `gen` (client generation). Ops without `gen` were queued by an older app and replay with the legacy X-Client-Info | `loadOutbox()` / `writeOutbox()` |
 | `apt_sort_prefs` | `SORT_KEY` | Per-table sort preferences | `loadSortPrefs()` / `saveSortPrefs()` |
+| `apt_bs_density` | `BS_DENSITY_KEY` | `'comfortable'` when this device turned Compact rows off; absent means compact | `setBillSheetDensity()` / `renderBillSheet()` |
 | `apt_local_db` | — | **Legacy.** Whole-db backup from the old scheme | `syncLocalBackup()`, delete-on-migrate |
 | `apt_unsynced_at` | — | **Legacy.** Companion timestamp | `syncLocalBackup()`, delete-on-migrate |
 | `sb-*-auth-token` | — | Supabase session, managed by the client library | Supabase SDK |

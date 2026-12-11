@@ -176,6 +176,18 @@ settings, without writing financial records.
 Print keeps field order and automatically fits widths to paper. Small-screen cards retain the existing
 responsive layout; tables with many or manually widened fields scroll inside the report container.
 
+### Compact bill sheet density (2026-12-10)
+
+On screens wider than 640px the sheet opens in Compact rows (`#bs-compact`, default on): rows of about
+29px, tighter cell padding, and an icon note button (+ to add, ✎ to edit; its accessible name stays
+Add note / Edit note). Long notes show on one line with an ellipsis; the full note is in the tooltip,
+and clicking or pressing Enter/Space on it expands or collapses it (`toggleBillSheetNote()`, kept open
+across re-renders). Unticking Compact rows restores the previous spacing; the choice is per device
+(`apt_bs_density`). Desktop headers and the TOTAL row stay pinned to the window while scrolling; a sheet
+wider than the window becomes its own scroll box (`fitBillSheetScroll()`) and they pin inside it.
+Body rows have subtle alternating shading. Columns, totals, print and the phone card layout are
+unchanged.
+
 ### Optional bill references and dates (TASK-011)
 
 Columns now offers Due date and Security deposit (reference), both off by default. Due date uses

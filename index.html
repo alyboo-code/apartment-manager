@@ -241,7 +241,34 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   #bs-table td[data-bs-column="room"], #bs-table td[data-bs-column="tenant"] { min-width: 6rem; white-space: normal; overflow-wrap: anywhere; }
   #bs-table td[data-bs-column="room"] .badge { white-space: nowrap; }
   #bs-table td[data-bs-column="notes"] { white-space: normal; min-width: 5rem; max-width: 14rem; }
+  /* Header and totals pin to the window while the page scrolls. A sheet wider than the
+     window becomes its own scroll box (bs-hscroll) and they pin inside it instead. */
+  #tab-billsheet .tbl-wrap { overflow: visible; }
+  #tab-billsheet .tbl-wrap.bs-hscroll { overflow: auto; max-height: max(20rem, calc(100vh - 2rem)); }
+  #bs-table thead th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px var(--g200); }
+  #bs-table tfoot td { position: sticky; bottom: 0; z-index: 1; background: var(--g100); box-shadow: inset 0 2px var(--g300); }
+  #bs-table tbody tr:nth-child(even) td { background: var(--g50); }
+  #bs-table tbody tr:hover td { background: var(--g100); }
+  /* Compact rows (desktop default): ~29px rows, icon note button, one-line notes. */
+  .bs-compact #bs-table th { height: 2rem; padding: .25rem .35rem; line-height: 1.2; }
+  .bs-compact #bs-table td { padding: .1875rem .35rem; line-height: 1.25; }
+  .bs-compact #bs-table td .badge { padding: .0625rem .5rem; }
+  .bs-compact #bs-table .bs-no-bill { display: inline; margin-left: .25rem; }
+  .bs-compact .bs-note-cell { display: flex; align-items: center; gap: .25rem; max-width: 16rem; }
+  .bs-compact .bs-note-text { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bs-compact .bs-note-text[role="button"] { cursor: pointer; }
+  .bs-compact .bs-note-text.expanded { white-space: pre-wrap; overflow: visible; }
+  .bs-compact .bs-note-text:focus-visible { outline: 2px solid var(--p); outline-offset: 1px; }
+  .bs-compact .bs-note-edit { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; min-height: 1.5rem; margin: 0; padding: 0; font-size: .8125rem; }
+  .bs-compact .bs-note-icon { display: inline; }
+  .bs-compact .bs-note-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
+@media screen and (min-width: 641px) and (pointer: coarse) {
+  .bs-compact .bs-note-edit { width: 2.75rem; height: 2.75rem; min-height: 2.75rem; }
+}
+/* Outside compact desktop the note wrapper is layout-neutral, so cards and print are unchanged. */
+.bs-note-cell { display: contents; }
+.bs-note-icon { display: none; }
 
 .bs-col-row { display: grid; grid-template-columns: 2.75rem minmax(0,1fr) 2.75rem 2.75rem; gap: .5rem; align-items: center; }
 .bs-col-row label { min-width: 0; overflow-wrap: anywhere; }
@@ -254,8 +281,12 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
 .bs-col-row :focus-visible { outline: 2px solid var(--p); outline-offset: 2px; }
 .bs-layout-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; font-size: .8125rem; color: var(--g700); }
 .bs-layout-tools .btn { min-height: 2.75rem; }
+.bs-density { min-height: 2.75rem; display: flex; align-items: center; gap: .4rem; font-size: .875rem; color: var(--g900); cursor: pointer; }
+.bs-density input { width: auto; }
+.bs-density input:focus-visible { outline: 2px solid var(--p); outline-offset: 2px; }
 
 @media screen and (max-width: 640px) {
+  .bs-density { display: none !important; }
   .bs-col-row { grid-template-columns: 2.75rem minmax(0,1fr); }
   .bs-width-label { grid-column: 1 / -1; flex-wrap: wrap; }
   .bs-columns .bs-width { max-width: 100%; }
@@ -675,6 +706,7 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
     </details>
   </div>
   <div class="bs-layout-tools">
+    <label class="bs-density"><input type="checkbox" id="bs-compact" checked onchange="setBillSheetDensity(this.checked)"> Compact rows</label>
     <button class="btn btn-out" onclick="fitBillSheetColumns(false)">Auto-fit columns</button>
     <button class="btn btn-out" onclick="fitBillSheetColumns(true)">Reset layout</button>
     <span>Drag headers to reorder. Use Columns for move buttons and widths.</span>
@@ -5587,7 +5619,31 @@ function applyBillSheetWidths(columns) {
   table.querySelectorAll('col').forEach((col, i) => { col.style.width = widths[i] + 'px'; });
 }
 
+// Row density is a per-device display choice, so it stays in this browser only.
+const BS_DENSITY_KEY = 'apt_bs_density';
+let billSheetCompact = null;
+function setBillSheetDensity(compact) {
+  billSheetCompact = compact;
+  try { compact ? localStorage.removeItem(BS_DENSITY_KEY) : localStorage.setItem(BS_DENSITY_KEY, 'comfortable'); } catch {}
+  renderBillSheet();
+}
+
+// Expanded notes stay open across re-renders (background refresh, preference sync).
+const billSheetExpandedNotes = new Set();
+function toggleBillSheetNote(el) {
+  const open = el.getAttribute('aria-expanded') !== 'true';
+  const key = el.dataset.noteKey;
+  if (open) billSheetExpandedNotes.add(key); else billSheetExpandedNotes.delete(key);
+  el.setAttribute('aria-expanded', String(open));
+  el.classList.toggle('expanded', open);
+}
+
 function renderBillSheet() {
+  if (billSheetCompact === null) {
+    try { billSheetCompact = localStorage.getItem(BS_DENSITY_KEY) !== 'comfortable'; } catch { billSheetCompact = true; }
+  }
+  document.getElementById('tab-billsheet').classList.toggle('bs-compact', billSheetCompact);
+  document.getElementById('bs-compact').checked = billSheetCompact;
   const p = getPer('bs-m', 'bs-y');
   const options = document.getElementById('bs-column-options');
   const owner = _session && _session.user && _session.user.id || null;
@@ -5721,10 +5777,12 @@ function renderBillSheet() {
               if (showDetails && b && managementOf(r)) details.roomRent=rentText(b);
               else if (showDetails && !b && !vacant && billEligible(r) && rentalUnresolved(r, p)) details.roomRent='Not configured';
               const note = getBillSheetNote(r.number, p);
+              const noteKey = String(r.number) + '|' + p;
+              const noteOpen = billSheetExpandedNotes.has(noteKey);
               const cells = columns.map(c => {
                 if (c.key === 'room') return `<td data-bs-column="room"><strong>${esc(number)}</strong> ${badge}</td>`;
                 if (c.key === 'tenant') return `<td data-bs-column="tenant">${vacant ? '—' : esc(tenant)}${!b ? '<div class="bs-no-bill">No bill generated</div>' : ''}</td>`;
-                if (c.note) return `<td data-bs-column="notes"><div class="bs-note-text">${esc(note)}</div><button class="btn btn-out bs-note-edit" data-room-number="${escAttr(r.number)}" data-period="${escAttr(p)}" onclick="openBillSheetNote(this)">${note ? 'Edit note' : 'Add note'}</button></td>`;
+                if (c.note) return `<td data-bs-column="notes"><div class="bs-note-cell"><div class="bs-note-text${note && noteOpen ? ' expanded' : ''}"${note ? ` role="button" tabindex="0" data-note-key="${escAttr(noteKey)}" aria-expanded="${noteOpen}" title="${escAttr(note)}" onclick="toggleBillSheetNote(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBillSheetNote(this)}"` : ''}>${esc(note)}</div><button class="btn btn-out bs-note-edit" data-room-number="${escAttr(r.number)}" data-period="${escAttr(p)}" title="${note ? 'Edit note' : 'Add note'}" onclick="openBillSheetNote(this)"><span class="bs-note-icon" aria-hidden="true">${note ? '✎' : '+'}</span><span class="bs-note-label">${note ? 'Edit note' : 'Add note'}</span></button></div></td>`;
                 if (c.key === 'deposit') {
                   // Security deposit belongs to this tenancy, never a replacement with the same room number.
                   const deposit = !vacant ? r.deposit : null;
@@ -5757,7 +5815,20 @@ function renderBillSheet() {
     </div>
   `;
   applyBillSheetWidths(columns);
+  fitBillSheetScroll();
 }
+
+function fitBillSheetScroll() {
+  const wrap = document.querySelector('#tab-billsheet .tbl-wrap');
+  if (!wrap) return;
+  wrap.classList.remove('bs-hscroll');
+  if (wrap.scrollWidth > wrap.clientWidth + 1) wrap.classList.add('bs-hscroll');
+}
+let billSheetResizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(billSheetResizeTimer);
+  billSheetResizeTimer = setTimeout(fitBillSheetScroll, 100);
+});
 
 // Notes belong to the physical room and month, not a tenancy or a generated bill.
 // An array avoids treating arbitrary room numbers as object/prototype keys.

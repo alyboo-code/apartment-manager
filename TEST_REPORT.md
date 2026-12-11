@@ -806,3 +806,21 @@ cash received reproduce the owner's reported difference exactly.
 docs: Check-DocsConsistency no drift; Verify-Decisions 27/27.
 rendered: Dashboard card, Details and extra lines checked at 320/390 and 1280px (screenshots kept
   outside the repo); no sideways scrolling at 320–430px (asserted).
+
+## Bill sheet compact density · 2026-12-10
+suite: npx playwright test (full suite, local static server) — 156 passed, 0 failed.
+new: tests/bill-sheet-density.spec.js — 3 passed; tests/bill-sheet.spec.js — 31 passed unchanged.
+21 rooms (synthetic) at 1366×768: every single-line row 28–32px (measured 31px; one long tenant name
+  wraps to two lines), body text 13px, alternating row shading, TOTAL pinned at the window bottom while
+  rows run below it and header pinned at the top after scrolling; totals and headers identical in
+  Comfortable view, which restores taller rows; choice survives as `apt_bs_density` on this device.
+At 800×600 with room details the sheet becomes its own scroll box with the header pinned inside it,
+  no page sideways scrolling.
+Notes at 1600px: long note clipped to one line with full-text tooltip; click expands, survives a
+  re-render, Enter collapses; icon buttons named Add note / Edit note, ≤26px tall, open the editor.
+Phone 390px: cell positions and sizes of the first four cards identical to main (measured before/after);
+  worded Edit note button 44px+, full note text, no Compact toggle, no sideways scrolling. Comfortable
+  desktop cell geometry identical to main at 1366px.
+UI quick checks: pass (existing tokens only, text ≥13px, focus outlines on note text and toggle, labels
+  unchanged, 44px targets kept on phones and coarse pointers).
+rendered: screenshots in test-results/bill-sheet-density-* (not committed).

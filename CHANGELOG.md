@@ -466,3 +466,18 @@ data step (production, private): one cash_handovers row for the imported report,
   account's existing payments with sums asserted; no payment, bill, reading or expense written.
 blockers: none
 deviations: none
+
+## Bill sheet compact density — lightweight, UI only (branch: billsheet-compact-density)
+changed:
+  - index.html → bill sheet CSS (screen, min-width 641px): pinned `thead th` and `tfoot td`, zebra body
+    rows, `.bs-compact` row/padding/note rules, coarse-pointer 44px note button, `.bs-note-cell`
+    layout-neutral (display: contents) outside compact desktop so cards and print are unchanged.
+  - index.html → `#bs-compact` "Compact rows" toggle in `.bs-layout-tools` (hidden on phones);
+    `BS_DENSITY_KEY`, `setBillSheetDensity()`, `toggleBillSheetNote()`, `billSheetExpandedNotes`,
+    `fitBillSheetScroll()` + debounced resize listener; `renderBillSheet()` note cell markup (icon +
+    visually hidden label, expandable note text with title tooltip).
+  - tests/bill-sheet-density.spec.js — 3 tests with 21 billed rooms.
+  - docs/FEATURES.md, docs/DATA_MODEL.md (new localStorage key).
+not changed: columns, totals, bill/payment arithmetic, persistence, settings sync, print, phone cards.
+blockers: none
+deviations: none
