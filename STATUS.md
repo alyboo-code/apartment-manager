@@ -10,6 +10,12 @@ TASK-002 first. Each is Risk High / Solo and lands `approved` (held for human me
 
 ## Last shipped
 
+**Bill sheet compact density (lightweight, UI only) — released 2026-12-10** (main be7d596). Compact rows
+are the desktop default (~31px with 21 rooms), icon note buttons, one-line notes with click-to-expand,
+pinned header and TOTAL row, zebra rows; per-device toggle `apt_bs_density`. Phone cards, print, columns
+and totals unchanged (measured against main). Independent review APPROVED, gate done; live index.html
+matches the commit. No data written.
+
 **TASK-020 — Owner cash receipts and historical handover reconciliation — released 2026-12-10** (main
 273e514). App deployed first (live index.html matches the commit), then one imported handover row
 inserted for the owner account from its existing payments, sums asserted (reproduces the reported
