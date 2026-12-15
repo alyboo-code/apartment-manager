@@ -1298,3 +1298,13 @@ index has no Apartment Manager match; targeted Zettelkasten search returned no r
 single-file/no-build architecture outweighs adoption of unrelated accounting systems. No external
 account or infrastructure needed for local fixtures. Supabase changelog and RLS docs read2026-12-15;
 owner predicates and explicit SELECT/INSERT grants required. Schema test availability must be checked.
+
+#### TASK-021 production qualification — authorized 2026-12-15
+Scope: evidence/tests only; reviewed application and migration remain unchanged. Files: existing
+TASKS/TEST_REPORT/STATUS/CHANGELOG evidence; docs/TASK021_PRODUCTION_QUALIFICATION.md;
+tests/cash-ledger-qualification.spec.js. Live access read-only only, backup protected outside Git/vault;
+no credentials in evidence. Compare deployed schema/API/RLS/grants; protected pre-migration backup and
+isolated restore; match nonproduction to verified deployed schema, compare source counts/sums/hashes
+before/after migration; qualify November/December dates, transfers/corrections/remittances/reimbursements,
+uncertainties/month boundaries and mobile/Messenger. Record GO only if all gates pass, otherwise NO-GO
+with precise blockers. No production migration/deployment. No release approval request until all pass.

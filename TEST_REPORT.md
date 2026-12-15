@@ -922,3 +922,13 @@ completeness/ownership checks applicable (SQL/readguards unchanged). Independent
 last scoped effective-date fix; current suite181, not claimed as a full181 run. Code unchanged by
 approval metadata integration. Final REVIEW.md contains combined held approval and all prior rework.
 Production untouched; release and migration remain separately authorized gates.
+
+## TASK-021 production qualification — preliminary, access blocked
+Existing cash-ledger.spec.js25 tests passed in combined run; initial new scenario failed because its
+handover snapshot lacked by:caretaker (legitimate discrepancy). Corrected synthetic fixture only;
+cash-ledger-qualification.spec.js2/2 passed (1.3s). Source fingerprints unchanged by derivation.
+Explicit November/December cases and cross-month closing/opening equivalence covered. No application
+or SQL changes. Anonymous live OpenAPI401; rooms select id limit1 returned200/zero rows. No owner
+authenticated API/catalog access, backup, restore or production-matching schema test performed.
+NO-GO; production counts/totals and physical devices unverified. Do not substitute synthetic success
+for the requested production qualification.

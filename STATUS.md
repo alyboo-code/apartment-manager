@@ -244,3 +244,11 @@ rehearsal including both cash tables, real API/persistence checks and applicable
 Known limitations remain: historical uncertainties conservatively block verified remaining; capped
 legacy source arrays fail closed; cash facts are outside app JSON Restore; real mobile/printer checks
 pending. No further improvements initiated.
+
+## TASK-021 production qualification — NO-GO, access blocked
+Branch task-021-qualification from9cf7a71. Application/migration unchanged. Secure live database and
+owner-token requests timed out; no backup/recovery or production-matching rehearsal possible yet.
+Limited anonymous API probes only (OpenAPI401, rooms200/zero visible rows) do not verify owner RLS.
+Local existing25 ledger tests and two new November/December scenario tests pass; no live financial
+counts/totals claimed. See docs/TASK021_PRODUCTION_QUALIFICATION.md. No production migration/deployment
+or release approval requested. Resume at secure access, then complete all live/recovery/API gates.
