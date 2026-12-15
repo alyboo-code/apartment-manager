@@ -521,3 +521,10 @@ Shared cashRecordDate now drives ledger dates and duplicate matching; cashSepara
 confirmation to type, raw fingerprint and effective date. Saved confirmations gather candidates with
 the same date logic. Mortgage/expense candidate warnings follow it too. Deposit Applied retains its
 no-new-cash label even when a deposit classification is supplied. No source writes or SQL change.
+
+## 2026-12-15 — TASK-021 independent approval recorded, release held
+Final Spec and Standards rechecks approved reviewed code bfb6496. Integrated independent reviewer
+metadata only (REVIEW.md and TASK021 approved status) as50cbe55. App/SQL/tests unchanged by verdict
+integration. Added final status/test evidence; no source changes. main unchanged7370fa9; no push,
+merge, production migration, data write or deployment. Known limitations and release prerequisites
+remain recorded in STATUS.md; no additional task started.

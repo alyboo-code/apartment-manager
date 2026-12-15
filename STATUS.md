@@ -231,3 +231,16 @@ escaping. Full179 and final focused24 tests pass; current suite180. SQL25 checks
 recheck required. Additional limitation: Cash deliberately refuses incomplete legacy source arrays;
 generic loaders are unchanged, so accounts beyond their API result ceiling need a separately scoped
 source-loading fix before a verified Cash report. No such improvement initiated; no production action.
+
+## TASK-021 — APPROVED, held for human integration (2026-12-15)
+Final reviewed code bfb6496; independent approval metadata cherry-picked as50cbe55. Builder branch
+`t3/unified-monthly-cash-ledger` remains isolated; main stays7370fa9 and unchanged. All original and
+residual must-fixes resolved. Final reviewer independently ran25 focused tests plus5 extra regression
+assertions; Standards6 date/key assertions, priorSQL25 and completeness8 apply. Prior full180 passed;
+no full181 claim. See final REVIEW.md verdict and TEST_REPORT evidence. No push/merge/production
+migration/configuration/deployment. Human merge approval and separate migration/release authorization
+remain mandatory. Before release: deployed schema verification, database backup/isolated recovery
+rehearsal including both cash tables, real API/persistence checks and applicable live verification.
+Known limitations remain: historical uncertainties conservatively block verified remaining; capped
+legacy source arrays fail closed; cash facts are outside app JSON Restore; real mobile/printer checks
+pending. No further improvements initiated.

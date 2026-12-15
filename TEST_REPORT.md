@@ -912,3 +912,13 @@ Focused final command npx playwright test tests/cash-ledger.spec.js --workers=1:
 explicit candidate acknowledgement and remaining200.02; reported/canonical override match stays
 unverified. Existing24 regressions remain green. No SQL change after independently passing25 checks.
 Fresh affected recheck required; source remains local and production unchanged.
+
+## 2026-12-15 — TASK-021 final independent verification
+Reviewed code bfb64966c63abb3e02838acc2818ea318b5266bb; review-only approval14b7426 cherry-picked50cbe55.
+Final Spec:25 focused tests passed (15.2s), plus5 actual-code assertions for effective-date overlaps,
+exact separate acknowledgement, changed-date invalidation and Deposit Applied zero cash/label.
+Final Standards:6 actual helper date/key assertions passed; earlier25 PostgreSQL security and8
+completeness/ownership checks applicable (SQL/readguards unchanged). Independent full180 passed before
+last scoped effective-date fix; current suite181, not claimed as a full181 run. Code unchanged by
+approval metadata integration. Final REVIEW.md contains combined held approval and all prior rework.
+Production untouched; release and migration remain separately authorized gates.
