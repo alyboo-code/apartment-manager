@@ -1228,3 +1228,73 @@ Add two independent fixture browser contexts to prove cloud reload, account swit
 rapid edits, offline old snapshot/new draft/recovery and Notes coordination, rejection/quota and truthful
 statuses. Current UI/Supabase skills apply; no credentials/live accounts. Prior approval for4b765ba does
 not cover this extension; fresh independent review and held human merge required.
+
+<!-- TASK-021: explicit request; Risk: High; Execution: Solo -->
+### TASK-021 — Unified monthly Cash Ledger
+owner: builder (codex)
+status: codex
+Risk: High
+Execution: Solo
+Source: explicit Unified Monthly Cash Ledger request, 2026-12-15.
+
+Objective: Add Cash inside Reports, retaining existing monthly/yearly Billing. Cash is combined
+apartment funds held by caretaker and manager, not manager custody or accrual profit.
+
+Files: index.html; tests/cash-ledger.spec.js; tests/support/supabase-stub.js (new table only);
+docs/sql/task-021-cash-ledger-events.sql (proposal only); docs/ARCHITECTURE.md,
+docs/DATA_MODEL.md, docs/FEATURES.md, docs/DECISIONS.md, GLOSSARY.md, PLAN.md,
+TASKS.md (this task), SELF_REVIEW.md, CHANGELOG.md, TEST_REPORT.md, STATUS.md (pending).
+
+Acceptance:
+- Billing monthly/yearly calculations remain unchanged. Cash uses actual payment/expense/mortgage
+  dates and keeps bill references. No fallback to bill period, creation or handover receipt dates.
+- Derive each canonical source once. Current noncancelled handovers supply provenance, reconciliation
+  and separately uncertain reported extras. Never add internal cash/transfer/prior amounts to income.
+  Snapshot delta/missing links flagged without replacing canonical amounts. Superseded/cancelled
+  extras excluded, independent canonical records retained. Suspected duplicates warn, never auto-match.
+- Missing/range dates and unallocated historical reports remain explicit. Opening is explicit at start
+  of date; zero is valid, missing is unknown. Midmonth opening excludes earlier flows from remaining;
+  rollover uses only verifiable history. Future dates never leak into current month. Uncertain funding,
+  dates, opening or reconciliation prevents certified remaining. No silent zero or partial read.
+- Distinguish apartment/personal/unknown expense payer. Track owed/partial/reimbursed. Reimbursements
+  reduce cash once, never create expense; database serializes limits and corrections under concurrency.
+  Mom remittances external; mortgages separate; deposit movements liability, never inferred from notes.
+- One owner-scoped insert-only event table for manual opening/remittance/reimbursement and versioned
+  explicit source funding/date/classification/link annotations only. No duplicate transaction table,
+  settings writes, Restore/outbox/auth changes. Same-owner source validation, correction history,
+  one correction per version, idempotent IDs. SQL proposal only, no production connection.
+- Separate lazy event reads, visible missing-schema/read error and Retry. Account and request epochs
+  guard all reads/writes/modal replacement before/after awaits. Acknowledged saves only; no offline
+  success. Existing Reports/core loadDB work without proposed table. Source edits preserve annotations
+  and flag source change; correction never erases history.
+- Cash has month/year selectors, summary, chronological ledger, collapsible discrepancies, minimal
+  opening/Mom controls and payer/reimbursement corrections. Messenger copy itemizes expenses and all
+  unresolved warnings and agrees with visible totals. No fabricated live verification.
+
+Design brief (UI tier2, existing tokens/components): Copy month is primary, facts secondary; remaining
+and its uncertainty prominent, provenance quieter but visible. Existing cards/forms/buttons, 44px targets
+and 8px gaps; 360px single column, no horizontal scroll. Native labeled inputs, keyboard focus, textual
+status and AA contrast. Define empty/first-run unknown opening, loading, error+Retry, saved, rejected,
+disabled in-flight and long labels. Corrections append with reason; no deletion. No new motion.
+Render and inspect360/390/768/1366/1600 plus320 and200% text; print only if changed. Real devices pending.
+
+Verification: synthetic fixture actual-date vs bill-period crossmonth, cents, opening unknown/zero/
+midmonth/rollover; linked duplicates, supersession/cancellation, snapshot delta/missing links; reported
+range/undated/unallocated, deduction salary once; payer unknown/personal/apartment and partial/duplicate/
+race reimbursements; remittance/internal transfer/mortgage/deposit distinction; failed reads/rejections/
+retry/account switch/in-flight/modal replacement; Messenger/UI equality. Full npm test -- --workers=1
+once final fixes complete, scoped checks thereafter. SQL security/concurrency must be exercised in
+isolated nonproduction PostgreSQL before review can pass. No push/merge/deploy or credentials.
+
+Preimplementation audit: verified renderReports uses bills.period; currentHandovers removes superseded
+versions; handoverCancelled and handoverTotals model internal custody/reconciliation. handoverChanged
+flags source divergence. Handovers are outside db/Restore. expenses has no payer field. Existing rows
+have date but no date-certainty metadata. Historical reported lines have cycle/range, not actual dates.
+Parent-reported private discrepancies are leads only, not independently verified source evidence.
+
+Reuse/preflight: extend existing report and cash_handovers append-only pattern; no framework/library
+or hosting change. New event store is substantial financial scope so PROJECT-START was read. Vault
+index has no Apartment Manager match; targeted Zettelkasten search returned no relevant note. Existing
+single-file/no-build architecture outweighs adoption of unrelated accounting systems. No external
+account or infrastructure needed for local fixtures. Supabase changelog and RLS docs read2026-12-15;
+owner predicates and explicit SELECT/INSERT grants required. Schema test availability must be checked.

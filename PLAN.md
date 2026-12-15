@@ -76,3 +76,12 @@ For each task: every acceptance criterion passes, `npm test` is green (32+), and
 arithmetic tasks (TASK-003, TASK-004) — `TEST_REPORT.md` carries worked numeric examples, not just
 "tests pass". Verified by simulating the real behavior through the Playwright suite, not by reasoning
 about the diff.
+
+## TASK-021 — Unified monthly Cash Ledger (High/Solo, local only)
+Preimplementation design: derive cash from canonical sources once; add no duplicate financial table.
+A proposed owner-scoped insert-only cash_ledger_events holds only missing facts and annotations.
+Opening is start-of-date combined apartment custody; internal handovers change no combined balance.
+Personal expense creates reimbursement owed, not an apartment cash outflow; reimbursement is cash only.
+Reported historical extras remain separate until explicit source/date reconciliation. Never certify a
+closing balance from uncertain data. Contract and tier2 design/verification brief are in TASKS.md.
+Release is held for independent review, SQL security/concurrency evidence and human authorization.
