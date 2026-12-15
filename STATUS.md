@@ -252,3 +252,12 @@ Limited anonymous API probes only (OpenAPI401, rooms200/zero visible rows) do no
 Local existing25 ledger tests and two new November/December scenario tests pass; no live financial
 counts/totals claimed. See docs/TASK021_PRODUCTION_QUALIFICATION.md. No production migration/deployment
 or release approval requested. Resume at secure access, then complete all live/recovery/API gates.
+
+## TASK-021 qualification resumed — external baseline received
+Owner supplied ChatGPT read-only production inspection at2026-12-15T18:41Z, PostgreSQL17.11 and
+aggregate baseline for both accounts. Stored exact baseline encrypted/restricted outside Git/vault;
+roundtrip protection verified, NOT a production backup. Existing local test evidence reused.
+No connector/CLI auth available here; configured browser profile requires Supabase sign-in. One
+consolidated two-field secure access batch requested; no provider credential/config files read.
+Catalog/API, protected export/recovery and matched-environment migration gates still pending. See
+qualification report for exact access matrix. No production changes or release approval requested.

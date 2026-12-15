@@ -535,3 +535,10 @@ December qualification tests. Reviewed application and migration unchanged. Secu
 timed out; limited read-only anonymous API probes recorded. No production financial records read
 or modified; no production backup, migration, deployment or approval request. Remaining gates in
 docs/TASK021_PRODUCTION_QUALIFICATION.md.
+
+## TASK-021 qualification resumed from existing checkpoint
+Recorded owner-supplied live baseline as protected external evidence outside Git/vault; retained
+completed local checks. Checked configured access availability without reading credential files:
+no Supabase connector/CLI, default dashboard profile unauthenticated. Added one consolidated secure
+setup and precise gate/access matrix. No app, SQL, existing financial records, production roles,
+instructions or infrastructure changed. Qualification remains NO-GO pending live access and export.

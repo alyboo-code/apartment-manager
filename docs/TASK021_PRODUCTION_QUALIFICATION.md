@@ -59,3 +59,57 @@ whole database over newer financial records as a routine rollback.
 Consolidated recommendation: **NO-GO**. Secure live access, protected backup/recovery, production-matching
 migration, before/after source baselines and real authenticated API qualification remain unverified.
 No consolidated release approval is requested until all qualification gates pass.
+
+## Resumed qualification — owner-supplied live inspection
+The owner supplied a ChatGPT read-only baseline captured2026-12-15T18:41:00Z for both accounts and
+reported PostgreSQL17.11, owner-scoped RLS on existing apartment tables, and owner SELECT/INSERT on
+cash_handovers. This is externally verified evidence supplied by the owner, not a new Codex query.
+Exact supplied counts/cent totals are stored in a restricted DPAPI-encrypted baseline outside Git/vault:
+%LOCALAPPDATA%/ApartmentManager/qualification/task021/baseline-20261215T184100Z.dpapi.
+Encrypted SHA256:4807C65E47E005FCFF0A0C385DA3F006ADA0E449410B2887DA5D650B62C421DE.
+Protection/decryption roundtrip passed; this file is NOT a database backup and does not establish
+recoverability of production. DPAPI CurrentUser recovery depends on this Windows account/key material;
+it is not an independently portable disaster recovery copy. Initial ACL setup needed a corrected SID
+literal; no baseline contents were written before ACL restriction succeeded.
+
+Completed local tests are retained and not rerun merely for resumption. Application and migration
+must remain identical to reviewed code. The baseline must be refreshed in a consistent read-only
+snapshot immediately before any eventual approved production migration; compare source counts,
+cent totals and row fingerprints before/after, not only the aggregate user-supplied totals.
+
+### Existing authentication checked
+No Supabase MCP tool is currently exposed to this agent. Supabase CLI/psql/pg_dump are not on PATH;
+Docker is available for isolated tools. The configured default browser profile redirects the exact
+project dashboard to sign-in; the check tab was closed. No credential/config files were read and no
+credentials were copied from ChatGPT or another provider. ChatGPT's connected session is not available
+through this agent's current tool set.
+
+### Single consolidated secure setup
+Two secure-entry cards are requested as one batch, without automatic retries:
+1. Existing production database connection URI from the project's Connect panel, with minimum existing
+   read access to relevant public tables and PostgreSQL catalogs. Do not create a new production role
+   or reset a password as part of qualification. All production sessions must enforce read-only
+   transactions and TLS; never put URI/credentials in process arguments, logs or evidence.
+2. A short-lived access JWT for the owner's ordinary apartment account, supplied only through secure
+   input. No refresh token or service-role key is needed. It authorizes only owner-scoped REST reads
+   and negative cross-owner queries; it does not authorize signing in as the other household account.
+Revoke temporary access/expire the session after the qualification window. If existing OAuth Supabase
+MCP is made available here instead, project-scope it to hvaxkpkplvvsmdyeptci with read_only=true and
+reuse OAuth rather than copying its credentials. That can satisfy catalog checks but is not by itself
+proof of an ordinary user's REST permissions or a verified consistent recoverable backup.
+Official setup reference: https://supabase.com/docs/guides/ai-tools/mcp .
+
+### Exact remaining secure-access dependency map
+| Check | Required access | Production operations |
+|---|---|---|
+| Migration compatibility | Catalog SELECT for columns/defaults/constraints/indexes/functions/extensions/roles/grants/policies | Read-only |
+| Recoverable pre-migration backup | Consistent read-only export of public schema/data and applicable roles/grants/owner identities | Read-only export to encrypted restricted storage |
+| Fresh before-migration baseline | All relevant table SELECT plus read-only consistent snapshot | Read-only; refreshed immediately before approved migration |
+| Authenticated live API | Ordinary owner's short-lived access session; public project key is already in app | GET/HEAD only; no create/update/delete |
+| Production-matching migration | Verified schema/config and protected export above, PostgreSQL17.11 isolated runtime | Restore/apply/write ONLY in separate nonproduction environment |
+| Restore and postmigration source equality | Isolated runtime and export; no additional live credential | Local counts/cent totals/fingerprints and restore rehearsal |
+| Full two-owner new-table security/concurrency | Synthetic authenticated identities and exact deployed policies cloned locally | Local API writes only; never production inserts |
+
+Counts/RLS assertions alone do not supply exact DDL, function definitions, explicit grants, API
+exposure or a consistent recoverable export. No new production verification, backup or matched
+migration is claimed until those checks execute successfully. Release recommendation remains NO-GO.

@@ -932,3 +932,15 @@ or SQL changes. Anonymous live OpenAPI401; rooms select id limit1 returned200/ze
 authenticated API/catalog access, backup, restore or production-matching schema test performed.
 NO-GO; production counts/totals and physical devices unverified. Do not substitute synthetic success
 for the requested production qualification.
+
+## TASK-021 resumed qualification: access inventory and baseline protection
+Reused completed local evidence without rerunning it. Confirmed branch checkpoint1ea2256 and clean
+state before qualification documentation. App and SQL compare byte-identical to reviewed9cf7a71.
+Owner-supplied ChatGPT baseline captured2026-12-15T18:41Z retained as external evidence; it is not
+claimed as independently queried here. Restricted baseline directory ACL and DPAPI CurrentUser
+protection/decryption comparison passed. Baseline contents excluded from Git/vault. This validates
+baseline protection only, not database backup/recovery. Initial ACL SID literal corrected before data
+was written. No Supabase tools exposed or CLI/psql/pg_dump on PATH. Default browser project's URL
+redirected to Supabase sign-in; own tab closed. No credentials/config files read. One consolidated
+secure DB/session input batch opened; no automatic retries or release approval requests. Remaining
+gates and exact access matrix recorded in production qualification report.
