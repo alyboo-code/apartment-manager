@@ -503,3 +503,13 @@ explicit deduplication, payer/reimbursement tracking, Messenger copy and respons
 SQL proposal: docs/sql/task-021-cash-ledger-events.sql; synthetic security script under tests/sql.
 Updated relevant feature/model/architecture/decision docs and contract. No production data access,
 push, merge or deployment. Independent review and human release/migration approval remain required.
+
+## 2026-12-15 — TASK-021 independent-review rework
+Retained both fresh reviewer REWORK entries in REVIEW.md. Addressed Standards P1 with exact-count,
+ordered event pages and Cash-only legacy-source/handover completeness guards; failed/missing/changing
+counts, page overlap or any page error cannot certify/copy a balance. No legacy loader rewrite.
+Addressed Spec S1 with complete source fingerprints, S2 with suspected canonical/reported overlap
+warnings and explicit candidate-specific separate-transaction confirmation, S3 with scoped44px history/
+Retry controls. Registered D-057 and verification pointers. Also escaped source selection labels/IDs
+and added stored-markup regression; session-owner checks guard all extra awaits. No source financial
+record changes, production operations or infrastructure changes. Fresh recheck pending.

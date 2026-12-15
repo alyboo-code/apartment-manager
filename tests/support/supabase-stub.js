@@ -142,7 +142,7 @@
     }
 
     // After delete()/upsert(), select() asks for the affected rows back (Prefer: return=representation).
-    select(cols) { if (this._op === 'delete' || this._op === 'upsert') { this._returning = true; return this; } this._op = 'select'; this._cols = cols; return this; }
+    select(cols, options) { this._selectOptions=options; if (this._op === 'delete' || this._op === 'upsert') { this._returning = true; return this; } this._op = 'select'; this._cols = cols; return this; }
     upsert(payload, opts) { this._op = 'upsert'; this._payload = payload; this._opts = opts; return this; }
     delete() { this._op = 'delete'; return this; }
     insert(payload) { this._op = 'insert'; this._payload = payload; return this; }
@@ -151,7 +151,8 @@
     eq(col, val) { this._filters.push({ col, val }); return this; }
     // postgrest-js PostgrestBuilder.setHeader: per-request header (recorded only when used).
     setHeader(name, value) { this._headers = { ...(this._headers || {}), [name]: value }; return this; }
-    order() { return this; }
+    order(col) { this._order=col; return this; }
+    range(from,to) { this._range=[from,to]; return this; }
     limit() { return this; }
 
     maybeSingle() { this._single = true; return this; }
@@ -209,7 +210,11 @@
         rows = Array.isArray(rows) ? rows : (rows ? [rows] : []);
         // Apply eq filters so user_id scoping is genuinely exercised, not assumed.
         for (const f of this._filters) rows = rows.filter(r => r && r[f.col] === f.val);
-        return Promise.resolve({ data: rows.map(r => ({ ...r })), error: null });
+        const count=rows.length;
+        if(this._order)rows=rows.slice().sort((a,b)=>String(a[this._order]).localeCompare(String(b[this._order])));
+        if(this._range)rows=rows.slice(this._range[0],this._range[1]+1);
+        if(__TEST__.readCap)rows=rows.slice(0,__TEST__.readCap);
+        return Promise.resolve({ data: this._selectOptions&&this._selectOptions.head?null:rows.map(r => ({ ...r })), ...(this._selectOptions&&this._selectOptions.count?{count}:{}), error: null });
       }
 
       if (['cash_handovers','cash_ledger_events'].includes(table) && this._op !== 'insert') {

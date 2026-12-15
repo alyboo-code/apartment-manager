@@ -253,3 +253,10 @@ Old clients do not query the new table; new Billing works without it and Cash sh
 error. Roll back the application first; retain event rows/history and deny further inserts if needed.
 Do not drop the event table or revert source records as a routine rollback. Production backup,
 restore verification and live API persistence evidence remain pending separate release work.
+
+Annotations also retain sourceSnapshot (stable serialized source fields). Source edits including date,
+mode and bill reference invalidate verification without overwriting the explicit annotation. Suspected
+same-date/amount canonical and reported overlaps warn; they are never automatically merged. An
+explicit separate-transaction acknowledgement stores separateSources snapshots of the candidates;
+new or edited candidates require fresh review. Exact source count mismatch blocks the Cash UI/copy;
+large legacy source arrays require refreshing/loading completely before Cash can be certified.

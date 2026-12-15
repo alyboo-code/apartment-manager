@@ -51,6 +51,7 @@ BEGIN
      AND NOT EXISTS(SELECT 1 FROM public.cash_handovers newer WHERE newer.supersedes=h.id)) THEN RAISE EXCEPTION 'Reported line missing or superseded'; END IF;
   ELSE RAISE EXCEPTION 'Unknown source type'; END IF;
   IF e->>'dateStatus' IS NULL OR e->>'dateStatus' NOT IN ('source','confirmed','unknown') OR e->>'classification' IS NULL OR e->>'classification' NOT IN ('ordinary','deposit','depositRefund') OR (e?'payer' AND (e->>'payer' IS NULL OR e->>'payer' NOT IN ('unknown','apartment','personal'))) THEN RAISE EXCEPTION 'Invalid annotation'; END IF;
+  IF (e?'sourceSnapshot' AND jsonb_typeof(e->'sourceSnapshot') IS DISTINCT FROM 'string') OR (e?'separateConfirmed' AND jsonb_typeof(e->'separateConfirmed') IS DISTINCT FROM 'boolean') OR (e?'separateSources' AND (jsonb_typeof(e->'separateSources') IS DISTINCT FROM 'array' OR EXISTS(SELECT 1 FROM jsonb_array_elements(e->'separateSources') v WHERE jsonb_typeof(v) IS DISTINCT FROM 'string'))) THEN RAISE EXCEPTION 'Invalid source confirmation'; END IF;
   IF (e->>'classification'='deposit' AND e->>'sourceType'<>'payment') OR (e->>'classification'='depositRefund' AND e->>'sourceType'<>'expense') THEN RAISE EXCEPTION 'Classification does not match source'; END IF;
   IF e->>'dateStatus'='confirmed' AND (e->>'date' IS NULL OR e->>'date' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' OR to_char((e->>'date')::date,'YYYY-MM-DD')<>e->>'date') THEN RAISE EXCEPTION 'Actual date required'; END IF;
   IF e?'linkId' THEN

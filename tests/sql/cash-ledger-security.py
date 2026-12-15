@@ -29,6 +29,8 @@ try:
  check('anonymous denied',sql('SET ROLE anon;SELECT * FROM cash_ledger_events;',False).returncode!=0)
  annotation={'kind':'annotation','sourceType':'expense','sourceId':'e','dateStatus':'source','classification':'ordinary','payer':'personal','date':'','note':''}
  check('foreign source rejected',sql(insert('foreign',{**annotation,'sourceId':'other'}),False).returncode!=0)
+ check('invalid separate confirmation rejected',sql(insert('bad-confirm',{**annotation,'separateConfirmed':'yes'}),False).returncode!=0)
+ check('invalid separate source list rejected',sql(insert('bad-source-list',{**annotation,'separateSources':[10]}),False).returncode!=0)
  check('personal annotation',sql(insert('annotation',annotation)).returncode==0)
  check('annotation duplicate rejected',sql(insert('annotation2',annotation),False).returncode!=0)
  def repay(id,amount,sup=None):return insert(id,{'kind':'reimbursement','sourceId':'e','date':'2027-01-04','amount':amount,'note':'correction'},sup=sup)

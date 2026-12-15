@@ -210,3 +210,8 @@ explicit source annotations; the migration has not been applied to production. M
 failed/malformed reads display an error instead of an empty ledger. Remaining is unknown unless
 opening, dates, funding and reconciliation evidence are complete. `cashMonthText()` shares the same
 projection with the screen. No automatic historical correction or source transaction creation occurs.
+
+Cash event history uses stable ordered pages with exact total counts; failed pages, overlapping pages
+and changing counts discard the read. Cash-only exact source counts guard against capped legacy
+payment/expense/mortgage/bill/handover arrays; incomplete data gives an error, never verified remaining
+or a copied report. This is a fail-closed guard, not a rewrite of generic loadDB or handover loading.

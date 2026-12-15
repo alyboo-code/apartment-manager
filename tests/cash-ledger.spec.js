@@ -108,6 +108,8 @@ test('Cash controls and ledger reflow at supported widths and enlarged text',asy
  for(const width of [320,360,390,768,1366,1600]){await page.setViewportSize({width,height:900});await page.screenshot({path:info.outputPath('cash-'+width+'.png'),fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
  await page.setViewportSize({width:390,height:900});await page.evaluate(()=>openCashFact('remittance'));await page.evaluate(()=>document.documentElement.style.fontSize='200%');
  expect(await page.locator('.cash-form').evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);await page.screenshot({path:info.outputPath('cash-form-200.png')});await page.locator('#cash-save').scrollIntoViewIfNeeded();await expect(page.locator('#cash-save')).toBeVisible();await page.screenshot({path:info.outputPath('cash-form-bottom-200.png')});
+ await page.evaluate(()=>{document.documentElement.style.fontSize='100%';closeModal();});await page.locator('details').last().locator('summary').click();for(const name of ['Correct','Cancel fact'])expect(await page.getByRole('button',{name,exact:true}).first().evaluate(e=>e.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+ await page.evaluate(()=>openCashFact('annotation','payment','jan'));await page.evaluate(()=>document.documentElement.style.fontSize='200%');await page.locator('.cash-form h2').scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath('cash-annotation-top-200.png')});await page.locator('#cash-separate').scrollIntoViewIfNeeded();expect(await page.locator('.cash-separate').evaluate(e=>e.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);await page.screenshot({path:info.outputPath('cash-annotation-bottom-200.png')});
 });
 
 
@@ -139,4 +141,50 @@ test('unknown insert response retries the same ID without double remittance',asy
  expect(await page.evaluate(()=>window.__TEST__.rows.cash_ledger_events.length)).toBe(2);
  await page.evaluate(()=>{const r=window.__TEST__.rows.cash_ledger_events[1];r.entry=Object.fromEntries(Object.entries(r.entry).reverse());});
  await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);expect(await page.evaluate(()=>window.__TEST__.rows.cash_ledger_events.length)).toBe(2);expect(await page.evaluate(()=>cashProjection().remaining)).toBe(7001);
+});
+
+
+test('paged event history includes a correction beyond the API ceiling and partial sources fail closed',async({app,page})=>{
+ await openCash(app,page);
+ await page.evaluate(()=>{window.__TEST__.readCap=1000;window.__TEST__.rows.cash_ledger_events=[{id:'a',user_id:'user-1',supersedes:null,entry:{version:1,kind:'opening',date:'2027-01-01',amount:100}},...Array.from({length:1000},(_,i)=>({id:'f'+String(i).padStart(4,'0'),user_id:'user-1',supersedes:null,entry:{version:1,kind:'remittance',date:'2028-01-01',amount:1}})),{id:'z',user_id:'user-1',supersedes:'a',entry:{version:1,kind:'opening',date:'2027-01-01',amount:200,note:'Correction'}}];refreshCashReport();});
+ await expect.poll(()=>page.evaluate(()=>cashState.status)).toBe('ready');expect(await page.evaluate(()=>cashFacts().length)).toBe(1002);expect(await page.evaluate(()=>cashProjection().remaining)).toBe(30001);
+ await page.evaluate(()=>{window.__TEST__.rows.payments.push({...window.__TEST__.rows.payments[0],id:'missing-from-loaded-db'});refreshCashReport();});
+ await expect(page.locator('#rep-content')).toContainText('Source records are incomplete');await expect(page.getByRole('button',{name:'Copy month for Messenger'})).toHaveCount(0);
+});
+
+test('later page failure discards all cash history instead of certifying the first page',async({app,page})=>{
+ await openCash(app,page);
+ await page.evaluate(()=>{window.__TEST__.rows.cash_ledger_events=Array.from({length:501},(_,i)=>({id:String(i).padStart(4,'0'),user_id:'user-1',entry:{version:1,kind:'remittance',date:'2027-01-01',amount:1}}));const proto=Object.getPrototypeOf(_sb.from('cash_ledger_events')),original=proto.then;proto.then=function(ok,bad){if(this._table==='cash_ledger_events'&&this._range&&this._range[0]>0)return Promise.resolve({error:{message:'Second page failed'}}).then(ok,bad);return original.call(this,ok,bad);};refreshCashReport();});
+ await expect(page.locator('#rep-content')).toContainText('Could not load cash records');expect(await page.evaluate(()=>cashState.rows.length)).toBe(0);
+ expect(await page.getByRole('button',{name:'Retry cash records'}).evaluate(e=>e.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+});
+
+test('date edits invalidate source confirmation and duplicate candidates require exact separate confirmation',async({app,page})=>{
+ await openCash(app,page);await saveFact(page,'opening','2027-01-01',0);
+ await page.evaluate(()=>openCashFact('annotation','payment','jan'));await page.selectOption('#cash-date-status','confirmed');await page.locator('#cash-date').fill('2027-01-05');await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);
+ await page.evaluate(()=>db.payments[0].date='2027-02-05');expect(await page.evaluate(()=>cashProjection().warnings.join(' '))).toContain('Annotated source changed');expect(await page.evaluate(()=>cashProjection().remaining)).toBeNull();
+ await page.evaluate(()=>{db.payments[0].date='2027-01-05';db.payments.push({...db.payments[0],id:'other'});window.__TEST__.rows.payments.push({...window.__TEST__.rows.payments[0],id:'other'});refreshCashReport();});await expect.poll(()=>page.evaluate(()=>cashState.status)).toBe('ready');expect(await page.evaluate(()=>cashProjection().warnings.join(' '))).toContain('Possible duplicate payment');
+ await page.evaluate(()=>openCashFact('annotation','payment','jan'));await page.locator('#cash-separate').check();await page.locator('#cash-note').fill('Verified separate receipt');await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);await expect.poll(()=>page.evaluate(()=>cashProjection().verified)).toBe(true);
+ await page.evaluate(()=>db.payments.push({...db.payments[0],id:'third'}));expect(await page.evaluate(()=>cashProjection().warnings.join(' '))).toContain('Possible duplicate payment');
+});
+
+test('reported confirmed date alone cannot certify a matching canonical collection twice',async({app,page})=>{
+ const s=source();s.payments=[{id:'p',date:'2027-01-02',amount:30}];const h=handover({payments:[],collections:[{kind:'electricity',amount:30,room:'',cycle:''}],cash:30});
+ const facts=[{kind:'opening',date:'2027-01-01',amount:0},{kind:'annotation',sourceType:'reported',sourceId:'h:collection:0',dateStatus:'confirmed',date:'2027-01-02'}];const r=await project(app,page,{source:s,handovers:[h],facts});expect(r.warnings.join(' ')).toContain('Possible reported/canonical overlap');expect(r.remaining).toBeNull();
+});
+
+
+test('source count failure is visible and stale paged reads cannot restore the previous account',async({app,page})=>{
+ await openCash(app,page);
+ await page.evaluate(()=>{const proto=Object.getPrototypeOf(_sb.from('cash_ledger_events')),original=proto.then;proto.then=function(ok,bad){if(this._table==='payments'&&this._selectOptions&&this._selectOptions.head)return Promise.resolve({error:{message:'Count failed'}}).then(ok,bad);return original.call(this,ok,bad);};refreshCashReport();});await expect(page.locator('#rep-content')).toContainText('Could not load cash records');
+ await page.reload();await expect(page.locator('#app-root')).toBeVisible();await page.evaluate(()=>{showTab('reports',navBtn('reports'));setCashReport(true);});await expect.poll(()=>page.evaluate(()=>cashState.status)).toBe('ready');
+ await page.evaluate(()=>{window.__TEST__.rows.cash_ledger_events=Array.from({length:501},(_,i)=>({id:String(i).padStart(4,'0'),user_id:'user-1',entry:{version:1,kind:'remittance',date:'2027-01-01',amount:1}}));const proto=Object.getPrototypeOf(_sb.from('cash_ledger_events')),original=proto.then;window.releaseCashPage=null;proto.then=function(ok,bad){if(this._table==='cash_ledger_events'&&this._range&&this._range[0]>0)return new Promise(resolve=>window.releaseCashPage=resolve).then(()=>original.call(this,ok,bad));return original.call(this,ok,bad);};refreshCashReport();});await expect.poll(()=>page.evaluate(()=>!!window.releaseCashPage)).toBe(true);
+ await page.evaluate(()=>{_session={user:{id:'user-2'}};renderReports();});await expect.poll(()=>page.evaluate(()=>cashState.owner==='user-2'&&cashState.status==='ready')).toBe(true);await page.evaluate(()=>window.releaseCashPage());await page.waitForTimeout(50);expect(await page.evaluate(()=>cashState.owner)).toBe('user-2');expect(await page.evaluate(()=>cashState.rows)).toEqual([]);
+});
+
+
+test('cash source selection escapes record IDs and descriptions instead of rendering stored markup',async({app,page})=>{
+ const markup='<img src=x onerror="window.cashMarkupExecuted=true">',id='quoted"'+markup;
+ await openCash(app,page,r=>{r.expenses=[{id:'e',user_id:'user-1',date:'2027-01-01',amount:10,category:'Repairs',description:'Repair'}];r.mortgages=[{id,user_id:'user-1',date:markup,amount:10}];});
+ await page.evaluate(()=>openCashFact('annotation','expense','e'));await expect(page.locator('.cash-form img')).toHaveCount(0);await expect(page.locator('#cash-link')).toContainText(markup);expect(await page.locator('#cash-link option').last().getAttribute('value')).toBe('mortgage:'+id);expect(await page.evaluate(()=>window.cashMarkupExecuted)).toBeUndefined();
 });

@@ -64,3 +64,12 @@ new dependencies or secret material introduced. New schema outside canonical mig
 Full/focused tests and independent PostgreSQL checks recorded in TEST_REPORT. Rendered views inspected.
 Would ship through the held process after independent review and explicit migration/release approval;
 would not deploy now. Physical devices and live API persistence remain unverified, recorded in STATUS.
+
+## TASK-021 rework self-check — 2026-12-15
+Addressed independent Standards P1/P3 and Spec S1/S2/S3. Ordered exact-count event pagination discards
+partial reads; account/sequence checks guard every page and source-count await. Cash-only count guards
+prevent capped legacy arrays from yielding a report; legacy core read behavior unchanged. Full source
+snapshots detect date/nonamount edits. Suspected canonical/reported overlaps require explicit links
+or exact candidate-specific separate confirmation; neither automatic matching nor source deletion.
+Scoped history/error button sizing44px; enlarged annotation form inspected. D-057 registers rationale.
+Fresh recheck required; prior REWORK findings retained verbatim in REVIEW.md, not self-approved.

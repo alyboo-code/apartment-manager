@@ -883,3 +883,21 @@ is not certified. Check-DocsConsistency: no drift. Verify-Decisions:27/27. git d
 Conservative limitation: unresolved historical warnings can keep remaining unverified even after a
 later opening; no automatic reconciliation. No live API, cross-device production persistence or
 production schema compatibility claimed; these remain release gates.
+
+## 2026-12-15 — TASK-021 rework evidence
+Independent pre-rework Spec run:174 passed,0 failed; independent Standards SQL23 passed. Both found
+must-fixes despite green tests; findings retained in REVIEW.md. Root added regression coverage before
+recheck. Full post-rework npm test -- --workers=1:179 passed,0 failed (2.0m). Subsequent source-label/ID
+escaping and explicit session-owner guard verified by focused npx playwright test tests/cash-ledger.spec.js
+--workers=1:24 passed,0 failed (14.3s), including one new stored-markup case; current suite totals180.
+Event ceiling fixture:1002 records includes a final correction past the first1000; closing300.01 includes
+corrected opening200 plus collection100.01. A source-count mismatch prevents the Cash screen and copy;
+failed second page discards the first page; failed count and account switch during paging preserve
+isolation. Date-only source change blocks verification. Two matching receipts warn until explicit
+separate confirmation; a newly added candidate still warns. Confirmed date alone cannot certify a
+reported/canonical match twice. Source IDs/labels containing markup are displayed as text.
+SQL25/25 passed on isolated PostgreSQL17.12, including new annotation-confirmation type guards.
+Docs consistency no drift, Verify-Decisions29/29, diff check passed after removing trailing evidence
+blank line. Enlarged annotation top/bottom screenshots inspected; history and Retry heights asserted
+>=44px. Standard responsive/remittance screenshots regenerated. Physical devices/live API/persistence
+and production backup/recovery remain pending separate release work. No production changes.

@@ -223,3 +223,11 @@ No real Supabase/PostgREST or production cross-device persistence test performed
 Android Chrome usability and physical printer remain pending human verification (print unchanged).
 Unknown historical dates/funding/reconciliation prevent verified remaining. Reported historical values
 are not silently corrected. Events outside generic Restore/backup require explicit separate backup.
+
+## TASK-021 — independent-review rework awaiting recheck (2026-12-15)
+Both initial reviews requested changes; see preserved REVIEW.md. Builder fixed partial-history
+certification, stale source annotations, suspected duplicates, button sizing and source selection
+escaping. Full179 and final focused24 tests pass; current suite180. SQL25 checks pass. Fresh independent
+recheck required. Additional limitation: Cash deliberately refuses incomplete legacy source arrays;
+generic loaders are unchanged, so accounts beyond their API result ceiling need a separately scoped
+source-loading fix before a verified Cash report. No such improvement initiated; no production action.

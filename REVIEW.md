@@ -2148,3 +2148,164 @@ compact 1366px, absent in Comfortable 1366px and at 390px, and restored with exp
 before. (3) Comment on `fitBillSheetScroll()` present. (4) FEATURES.md touch-desktop row height line present.
 `tests/bill-sheet-density.spec.js tests/bill-sheet.spec.js`: 34 passed. Verdict stays APPROVED; gate `done`
 (reversible UI, no Hard Rule 3-7 surface).
+
+
+
+## TASK-021 independent Standards review — 2026-12-15
+
+Verdict: REWORK (Standards axis only). Spec review remains independent and pending aggregation.
+Reviewer: codex, fresh Standards context, detached review worktree ledger-standards-review-70fb49e.
+Pinned base: 7370fa96b229d28778b8c54f9d7c71d3f2c33384.
+Pinned head: 70fb49e49423624193a96a6384618f3dbef365c3.
+Reviewed git diff 7370fa9..70fb49e and commits 4d925e6, 9bfc149, 70fb49e.
+
+Must-fix:
+- P1 — index.html / loadCashFacts, renderCashReport, cashProjection: reject partial source/history
+  reads before certifying remaining. The event loader performs one unpaginated owner-filtered select,
+  requests no exact count, and marks any valid returned array ready. Cash also relies on existing
+  unpaginated db and cash_handovers arrays without a completeness check. A successful limited response
+  can omit a correction, cancellation or transaction and still produce verified remaining. This
+  violates TASK-021's explicit no-partial-read acceptance and CLAUDE.md Hard Rule 4's read-error safety
+  principle. Supabase documents a default maximum of 1,000 rows; production settings were not inspected.
+  Primary reference: https://supabase.com/docs/reference/python/select (project-wide result ceiling);
+  pagination order reference: https://supabase.com/docs/reference/javascript/range .
+  Reproduction: a Node VM extracted and executed this pinned head's actual loadCashFacts and
+  deriveCashLedger functions with synthetic responses. Return opening100 dated2027-01-01 plus999
+  future remittances, omitting the1001st event correcting opening to200. Result: received1000,
+  cashState.status ready, verified true, remaining10000 cents; complete history gives20000 cents.
+  Separately,1001 January payments of1 with zero opening yield100100 cents; feeding the first1000
+  yields certified100000 cents. A missing final handover can likewise hide reconciliation evidence;
+  comparing returned raw rows with interpreted rows detects malformed rows, not server truncation.
+  Small bounded remedy: ordered paginated event reads with exact completeness verification, plus
+  Cash-only owner-scoped count guards for bills/payments/expenses/mortgages/handovers against loaded
+  arrays; fail visibly closed on missing count, mismatch or any failed page/count. Preserve legacy
+  loadDB/Restore/outbox behavior. Exercise capped event/source results and second-page/count failures,
+  including account/request changes during all additional awaits.
+
+Should-fix:
+- P3 — docs/DECISIONS.md / TASK-021 planning decision: the new persisted design choice uses a
+  TASK-021 heading rather than the required D-0NN decision heading. QA.md Documentation requires a
+  new D-0NN for a non-obvious choice; CLAUDE.md Tooling Gotchas documents the exact machine-readable
+  decision shape. Give the decision its next available stable identifier and valid Verify pointers.
+  Verify-Decisions passes the prior27 pointers; that does not validate the unregistered decision.
+
+Evidence:
+- python tests/sql/cash-ledger-security.py:23 passed,0 failed; existing local am-phase1-pg only.
+  Script created/dropped synthetic database cash_ledger_test_017edbfb7b8d. Owner RLS/forgery/foreign
+  source, anonymous access, append-only grants, correction uniqueness, date/kind/version rejection,
+  cancellation, reimbursement concurrency/corrections and source fingerprint checks passed.
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1:27/27 pointers hold.
+- git diff --check 7370fa9..70fb49e: passed. No browser/UI suite run by this Standards reviewer;
+  that belongs to the independent Spec context. DESIGN.md absent. No speculative baseline-smell
+  refactoring finding; the documented one-file vanilla architecture takes precedence.
+- Reviewed AGENTS.md, CLAUDE.md hard rules, WORKFLOW.md, TASKS.md TASK-021, QA.md, SELF_REVIEW.md,
+  STATUS.md, relevant architecture/model/decision/glossary changes, TEST_REPORT.md, CHANGELOG.md,
+  source diff, test changes and SQL proposal. No credentials or production APIs accessed.
+
+Gate: held red-zone. This change touches schema, financial selection/totals, reads, owner scoping
+and write status. Even after independent recheck passes, the permitted status is approved, held
+for explicit human merge/migration authorization; never done or automatic deployment. No approval,
+TASKS status change, source fix, commit, push, merge or production migration performed here.
+
+# TASK-021 independent Spec and rendered UI review — 2026-12-15
+
+Reviewer: fresh Codex context; no implementation edits. Verdict: **rework**.
+Pinned base `7370fa9`, implementation commits `4d925e6`, `9bfc149`, `70fb49e`;
+reviewed diff `7370fa9..70fb49e`. This review covers requirements and rendered UI;
+the separate standards/security reviewer owns the SQL/security verdict. No approval,
+production operation, credential access, push or merge performed.
+
+## Must fix
+
+**S1 / P1 — Source-date changes remain silently certified after annotation.**
+Criterion: “Source edits preserve annotations and flag source change.”
+At `saveCashFact` only `amountSnapshot` captures the canonical source state;
+`deriveCashLedger` compares only that amount. Repro: opening January1=100;
+payment p originally January2=10; confirm its actual date January2, storing
+amountSnapshot10. Edit the original payment date to February2 without changing10.
+January projection still returns collections1000 cents, remaining11000 cents,
+verified=true and warnings=[]; it never flags the changed source. Preserve the
+explicit annotation but snapshot relevant source fields at review and flag later
+changes. Comparing annotation date with current source date alone is insufficient,
+because a deliberate date override may differ from the original source already.
+Add regression for a non-amount edit after annotation, including date/month and
+other relevant source identity/classification changes.
+
+**S2 / P1 — Suspected duplicates can produce a certified doubled balance.**
+Criterion: “Suspected duplicates warn, never auto-match.” `deriveCashLedger`
+warns about equal-date/equal-amount mortgage/expense pairs only. Distinct payment
+IDs for the same bill/date/amount produce two collections and no warning. Similarly,
+canonical payment10 January2 plus a reported collection10 confirmed January2
+without a linked record produces collections2000 cents and remaining12000 cents
+against opening100, verified=true, warnings=[] when handover reconciliation is
+otherwise clean. Confirming a date is not explicit duplicate reconciliation.
+Warn about plausible canonical/canonical and reported/canonical overlap without
+silently matching or deleting either. Require explicit resolution before certifying
+remaining. Preserve legitimate separate payments through an explicit distinctness
+decision rather than treating matching values as proof of duplication.
+
+**S3 / P2 — Some new Cash actions miss the required44px touch target.**
+Criterion/design brief: “Existing cards/forms/buttons, 44px targets and 8px gaps.”
+At390px, expand Saved openings, remittances and review history: Correct and Cancel
+fact measure34px high. A failed Cash read's Retry cash records also measures34px.
+The main toolbar and ledger Review actions correctly measure44px. Apply the Cash
+minimum consistently and check spacing in expanded history and errors. Evidence:
+`test-results/review-ui/history.png`, `error-normal.png`. Nielsen H7 severity2:
+small correction/recovery targets impede frequent phone operations.
+
+## Criterion assessment
+
+| Contract criterion | Result and evidence |
+|---|---|
+| Billing unchanged; actual cash dates and bill references; no period/receipt-date fallback | Pass for reviewed diff and fixtures. Existing Billing report arithmetic is unchanged; crossmonth fixture retains bill period while placing receipt by date. Full baseline suite passes. |
+| Canonical once; current noncancelled handover provenance; internal amounts excluded; snapshot/link discrepancies; suspected duplicate warning | Partial: explicit links, snapshot mismatch, cancellation/supersession and no internal income covered. S2 misses suspected duplicate warnings and can certify doubled collections. |
+| Missing/range/unallocated history explicit; opening zero/unknown/midmonth/rollover; future exclusion; uncertainty blocks certification | Partial: tested zero/unknown/midmonth and future flow exclusion pass. Existing conservative global warnings may block later months even after opening; this is explicitly disclosed, not a claimed regression. Incomplete API-history risk belongs to separate standards review. |
+| Payer distinction; partial/owed/reimbursed; reimburse once; serialized limits; external Mom; separate mortgage/deposit | Pass in reviewed synthetic projection/UI fixtures for known scenarios; SQL concurrency requires separate security verdict. Personal repair75 with partial repayment25 leaves50 owed; no second expense. Deposit Applied creates no new cash; deposit annotations label liability. |
+| Owner insert-only missing-fact event store; no duplicate transaction store/settings/Restore/outbox/auth changes; validation/history/idempotency; proposal only | Reviewed design/diff fits intended surface. Final owner/security/correction/concurrency acceptance depends on separate standards/SQL review. No production migration claimed. |
+| Separate lazy reads; errors/Retry; epochs/acknowledged saves; legacy Reports/core usable; annotations survive source edits and signal change | Partial: lazy/error/retry, stale-account and unknown-response fixture checks pass. S1 misses non-amount source changes. Complete-history assurance also needs standards finding resolution. |
+| Selectors, summary, chronological rows, discrepancies, minimal controls/corrections, Messenger detail/warnings/equal totals, truthful verification | Functional fixtures pass for implemented scenarios. Copy shares projection and itemizes expenses/Mom/reimbursements; uncertain remaining stays explicit. S2 can feed a wrong certified total to both screen and Messenger. S3 violates touch-target brief. |
+
+No unrelated feature expansion found. Source records, Billing, settings and existing
+outbox paths are preserved by the reviewed Cash actions. No fabricated historical
+fix or live verification claim was introduced.
+
+## Independent verification
+
+Local dependency setup: `npm ci --ignore-scripts`, existing lockfile, no dependency
+changes. `npm test -- --workers=1`: **174 passed,0 failed (1.9m)** on70fb49e.
+Tests loaded this review checkout's fixture/stub. Before reusing loopback4173,
+HTTP/index and checkout/index SHA256 both equaled
+`524986087B404C5DEA1E4D4DE262BF35C26445468E602B925C0BFA8662D784F5`.
+After the parent resumed rework, additional state checks intercepted index.html
+with this checkout's frozen70fb49e bytes and its own stub. Projection repros above
+used the frozen deriveCashLedger implementation and synthetic sources only.
+
+UI tier2 skill and its verification/principles references applied. Chromium
+screenshots independently rendered and **visually inspected**:
+`test-results/review-ui/cash-{320,360,390,768,1366,1600}.png`,
+`empty-opening.png`, `remittance.png`, `remittance-200-top.png`,
+`remittance-200-bottom.png`, `error.png`, `loading.png`, `long-unknown.png`,
+`personal.png`, `history.png`, `rejected.png`, `saving.png`, `error-normal.png`.
+Some immediately captured responsive cells precede the existing50ms table-label
+decorator; settled viewport captures show labels. Do not mistake that capture timing
+for a persistent missing-label finding.
+
+No page overflow at six requested widths. The200% form reflows, its date is readable,
+and Save/Cancel remain reachable by scrolling. Remaining uncertainty is textual;
+opening unknown, first-run empty movements, loading, retry error, personal payer,
+long description, rejected save, disabled Saving and acknowledged-save modal exit
+were exercised. Native visible labels and focused date outline inspected. Keyboard
+activation opens Set opening balance and submits through amount/note/Cancel/Save
+tab order; amount focus was placed explicitly because date fields contain native
+subfields. Primary blue/white contrast computed5.17:1; muted gray/light background
+4.63:1. No new motion added. Main financial numbers are readable, but amount columns
+are left aligned rather than the skill's preferred right alignment (minor follow-up).
+
+Heuristic findings: H7 severity2 for S3; H1/H5 severity3 for S1/S2 falsely certifying
+unreviewed changes/overlap. Real iOS/Android devices, assistive technology and physical
+printing remain unverified; print was unchanged. Existing enlarged whole-page header
+overflow remains outside the changed Cash form and is not certified here. No axe
+package was present; no automated whole-page accessibility compliance claimed.
+
+Release remains held pending must-fix recheck, separate SQL/security verdict,
+independent final review and the project's human migration/release authorization.
