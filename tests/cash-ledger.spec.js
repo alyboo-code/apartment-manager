@@ -188,3 +188,12 @@ test('cash source selection escapes record IDs and descriptions instead of rende
  await openCash(app,page,r=>{r.expenses=[{id:'e',user_id:'user-1',date:'2027-01-01',amount:10,category:'Repairs',description:'Repair'}];r.mortgages=[{id,user_id:'user-1',date:markup,amount:10}];});
  await page.evaluate(()=>openCashFact('annotation','expense','e'));await expect(page.locator('.cash-form img')).toHaveCount(0);await expect(page.locator('#cash-link')).toContainText(markup);expect(await page.locator('#cash-link option').last().getAttribute('value')).toBe('mortgage:'+id);expect(await page.evaluate(()=>window.cashMarkupExecuted)).toBeUndefined();
 });
+
+
+test('effective confirmed dates drive duplicate warnings and candidate-specific separate acknowledgement',async({app,page})=>{
+ await openCash(app,page,r=>r.payments.push({...r.payments[0],id:'other-date',date:'2027-01-06'}));await saveFact(page,'opening','2027-01-01',0);
+ await page.evaluate(()=>openCashFact('annotation','payment','other-date'));await page.selectOption('#cash-date-status','confirmed');await page.locator('#cash-date').fill('2027-01-05');await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);await expect.poll(()=>page.evaluate(()=>cashState.status)).toBe('ready');expect(await page.evaluate(()=>cashProjection().warnings.join(' '))).toContain('Possible duplicate payment');expect(await page.evaluate(()=>cashProjection().remaining)).toBeNull();
+ await page.evaluate(()=>openCashFact('annotation','payment','jan'));await page.locator('#cash-separate').check();await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);await expect.poll(()=>page.evaluate(()=>cashProjection().verified)).toBe(true);expect(await page.evaluate(()=>cashProjection().remaining)).toBe(20002);
+ const s=source();s.payments=[{id:'p',date:'2027-02-02',amount:10}];const h=handover({payments:[],collections:[{kind:'electricity',amount:10,room:'',cycle:''}],cash:10});
+ const result=await page.evaluate(({s,h})=>deriveCashLedger(s,[h],[{kind:'opening',date:'2027-01-01',amount:100},{kind:'annotation',sourceType:'payment',sourceId:'p',dateStatus:'confirmed',date:'2027-01-02',sourceSnapshot:cashCanonical(s.payments[0])},{kind:'annotation',sourceType:'reported',sourceId:'h:collection:0',dateStatus:'confirmed',date:'2027-01-02'}],'2027-01'),{s,h});expect(result.warnings.join(' ')).toContain('Possible reported/canonical overlap');expect(result.remaining).toBeNull();
+});

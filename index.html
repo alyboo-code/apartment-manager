@@ -3237,8 +3237,7 @@ function deriveCashLedger(source, handovers, facts, month) {
   };
   const add = (type, record, sign, label) => {
     const a = annotation(type, record.id), amount = cents(record.amount);
-    const date = a.dateStatus === 'unknown' || a.dateStatus === 'range' ? null : a.dateStatus==='confirmed' ? a.date : record.date;
-    const dated = validCalendarDate(date) ? date : null;
+    const dated = cashRecordDate(record,a);
     const row = { id: type + ':' + record.id, sourceType: type, sourceId: record.id, date: dated,
       reportedFrom: a.from || null, reportedTo: a.to || null, amount, cash: amount === null ? null : sign * amount,
       label, payer: a.payer || (type==='expense'&&fundedIds.has(record.id)?'apartment':'unknown'), dateProvenance: a.date ? 'explicit annotation' : dated ? 'source date' : 'undated',
@@ -3253,7 +3252,7 @@ function deriveCashLedger(source, handovers, facts, month) {
       else if (row.payer !== 'apartment') { row.cash = null; warn(`Funding unknown: ${row.id}`); }
     }
     if (type === 'payment' && record.mode === 'Deposit Applied') { row.cash = 0; row.label = 'Deposit applied to bill (no new cash)'; }
-    if (type === 'payment' && a.classification === 'deposit') row.label = 'Refundable deposit received (liability)';
+    if (type === 'payment' && a.classification === 'deposit' && record.mode !== 'Deposit Applied') row.label = 'Refundable deposit received (liability)';
     if (type === 'expense' && a.classification === 'depositRefund') row.label = 'Refundable deposit returned (liability)';
     if(a.linkType&&a.linkId){const linked=(a.linkType==='mortgage'?source.mortgages:a.linkType==='payment'?source.payments:source.expenses).find(x=>x.id===a.linkId);if(linked&&!(a.linkType===type&&a.linkId===record.id)){row.cash=0;row.label+=' (linked reference, cash counted at linked record)';if(cents(linked.amount)!==amount)warn(`Linked source amount differs: ${row.id}`);}else warn(`Invalid source link: ${row.id}`);}
     if(type==='payment'){const b=source.bills.find(b=>b.id===record.billId);if(b&&b.roomNumber)row.label+=' · Room '+b.roomNumber;}
@@ -3270,6 +3269,7 @@ function deriveCashLedger(source, handovers, facts, month) {
       seen.add(r.id); add(type, r, sign, type === 'expense' ? `${label}: ${r.description || r.category || r.id}` : label);
     }
   }
+  const effectiveDates=new Map(rows.map(r=>[r.id,r.date]));
   for (const h of activeHandovers) {
     const t = handoverTotals(h);
     if (t.discrepancy) warn(`Handover ${h.id}: difference ${t.discrepancy.toFixed(2)}`);
@@ -3286,7 +3286,7 @@ function deriveCashLedger(source, handovers, facts, month) {
       lines.forEach((line, i) => {
         const id=`${h.id}:${kind}:${i}`, a=annotation('reported',id), amount=cents(line.amount);
         if(a.sourceSnapshot!==undefined&&a.sourceSnapshot!==cashCanonical(line))warn(`Annotated reported source changed: ${id}`);
-        const separate=other=>a.separateConfirmed===true&&a.sourceSnapshot===cashCanonical(line)&&Array.isArray(a.separateSources)&&a.separateSources.includes(cashCanonical(other));
+        const separate=other=>a.separateConfirmed===true&&a.sourceSnapshot===cashCanonical(line)&&Array.isArray(a.separateSources)&&a.separateSources.includes(cashSeparateKey(kind==='collection'?'payment':'expense',other,effectiveDates.get((kind==='collection'?'payment':'expense')+':'+other.id)));
         const item={id,label:kind==='collection'?`Reported ${line.kind}`:`Reported deduction: ${line.label}`,amount,from:h.from,to:h.to,date:null,cash:null,cycle:line.cycle||null,allocation:kind==='collection'&&(!line.room||!line.cycle)?'unallocated':'reported only'};
         if(a.linkType&&a.linkId){
           const linked=(a.linkType==='payment'?source.payments:a.linkType==='mortgage'?source.mortgages:source.expenses).find(x=>x.id===a.linkId);
@@ -3295,7 +3295,7 @@ function deriveCashLedger(source, handovers, facts, month) {
         }
         if(a.dateStatus==='confirmed'&&validCalendarDate(a.date)&&amount!==null){
           const candidates=kind==='collection'?source.payments:source.expenses;
-          if(!a.linkId&&candidates.some(x=>x.date===a.date&&cents(x.amount)===amount&&!separate(x)))warn(`Possible reported/canonical overlap: ${id}; link the record or confirm a separate transaction`);
+          if(!a.linkId&&candidates.some(x=>effectiveDates.get((kind==='collection'?'payment':'expense')+':'+x.id)===a.date&&cents(x.amount)===amount&&!separate(x)))warn(`Possible reported/canonical overlap: ${id}; link the record or confirm a separate transaction`);
           const cash=kind==='collection'?amount:a.payer==='apartment'?-amount:a.payer==='personal'?0:null;
           rows.push({...item,date:a.date,cash,sourceType:'reported',sourceId:id,payer:a.payer||'unknown',flow:kind==='collection'?'in':'out',dateProvenance:'explicitly confirmed reported line'});
           if(cash===null)warn(`Funding unknown: ${id}`);
@@ -3336,13 +3336,14 @@ function deriveCashLedger(source, handovers, facts, month) {
   if (opening && openingAmount === null) warn('Invalid opening balance');
   for(const [type,list] of [['payment',source.payments],['expense',source.expenses],['mortgage',source.mortgages]]){
     for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){const a=list[i],b=list[j];
-      if(a.id!==b.id&&validCalendarDate(a.date)&&a.date===b.date&&cents(a.amount)===cents(b.amount)&&(type!=='payment'||a.billId===b.billId)&&(type!=='expense'||(a.description||a.category)===(b.description||b.category))){
-        const confirmed=[[a,b],[b,a]].some(([x,other])=>{const f=annotation(type,x.id);return f.separateConfirmed===true&&f.sourceSnapshot===cashCanonical(x)&&Array.isArray(f.separateSources)&&f.separateSources.includes(cashCanonical(other));});
+      const dateA=effectiveDates.get(type+':'+a.id),dateB=effectiveDates.get(type+':'+b.id);
+      if(a.id!==b.id&&dateA&&dateA===dateB&&cents(a.amount)===cents(b.amount)&&(type!=='payment'||a.billId===b.billId)&&(type!=='expense'||(a.description||a.category)===(b.description||b.category))){
+        const confirmed=[[a,b],[b,a]].some(([x,other])=>{const f=annotation(type,x.id);return f.separateConfirmed===true&&f.sourceSnapshot===cashCanonical(x)&&Array.isArray(f.separateSources)&&f.separateSources.includes(cashSeparateKey(type,other,effectiveDates.get(type+':'+other.id)));});
         if(!confirmed)warn(`Possible duplicate ${type}: ${a.id}/${b.id}; confirm separate transactions, never auto-match`);
       }
     }
   }
-  for(const e of source.expenses){if(!annotation('expense',e.id).linkId&&source.mortgages.some(m=>m.date===e.date&&cents(m.amount)===cents(e.amount)))warn(`Possible mortgage/expense overlap: ${e.id}; review, do not auto-match`);}
+  for(const e of source.expenses){if(!annotation('expense',e.id).linkId&&source.mortgages.some(m=>effectiveDates.get('expense:'+e.id)&&effectiveDates.get('mortgage:'+m.id)===effectiveDates.get('expense:'+e.id)&&cents(m.amount)===cents(e.amount)))warn(`Possible mortgage/expense overlap: ${e.id}; review, do not auto-match`);}
   const monthly = rows.filter(r => r.date && r.date.slice(0, 7) === month).sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   const undated = rows.filter(r => !r.date);
   const interval = opening ? rows.filter(r => r.date && r.date >= opening.date && r.date.slice(0, 7) <= month) : [];
@@ -3358,6 +3359,8 @@ function deriveCashLedger(source, handovers, facts, month) {
 let cashReport = false;
 let cashState = { owner:null, status:'idle', rows:[], seq:0 };
 let cashDraft = null;
+function cashRecordDate(record,a={}){const date=['unknown','range'].includes(a.dateStatus)?null:a.dateStatus==='confirmed'?a.date:record.date;return validCalendarDate(date)?date:null;}
+function cashSeparateKey(type,record,date){return cashCanonical({type,date,record:cashCanonical(record)});}
 function cashCanonical(x){return JSON.stringify(x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);}
 function cashFacts() { return cashState.rows.map(r=>({...r.entry,id:r.id,supersedes:r.supersedes})); }
 function cashCurrentFacts() { const f=cashFacts(), replaced=new Set(f.map(x=>x.supersedes).filter(Boolean)); return f.filter(x=>!replaced.has(x.id)&&x.kind!=='cancel'); }
@@ -3475,7 +3478,10 @@ async function saveCashFact() {
     if(e.dateStatus==='confirmed'&&!validCalendarDate(date)){status.textContent='Enter the actual date or choose Not confirmed.';return;}
     const raw=cashSource(d.sourceType,d.sourceId);if(raw){e.amountSnapshot=+raw.amount;e.sourceSnapshot=cashCanonical(raw);}
     else if(d.sourceType==='reported'){const key=d.sourceId,match=currentHandovers().filter(h=>!handoverCancelled(h)).flatMap(h=>[['collection',h.collections||[]],['deduction',h.deductions||[]]].flatMap(([kind,lines])=>lines.map((line,i)=>({key:h.id+':'+kind+':'+i,line})))).find(x=>x.key===key);if(match)e.sourceSnapshot=cashCanonical(match.line);}
-    if(get('separate').checked){e.separateConfirmed=true;const dates=[date,raw&&raw.date].filter(Boolean),amount=raw?+raw.amount:JSON.parse(e.sourceSnapshot||'{}').amount;e.separateSources=[...db.payments,...db.expenses,...db.mortgages].filter(x=>dates.includes(x.date)&&+x.amount===+amount).map(cashCanonical);}
+    if(get('separate').checked){
+      e.separateConfirmed=true;const actual=raw?cashRecordDate(raw,e):e.dateStatus==='confirmed'?date:null,amount=raw?+raw.amount:JSON.parse(e.sourceSnapshot||'{}').amount,facts=cashCurrentFacts();
+      e.separateSources=[['payment',db.payments],['expense',db.expenses],['mortgage',db.mortgages]].flatMap(([type,list])=>list.filter(x=>cashRecordDate(x,facts.find(f=>f.kind==='annotation'&&f.sourceType===type&&f.sourceId===x.id)||{})===actual&&+x.amount===+amount).map(x=>cashSeparateKey(type,x,actual)));
+    }
     if(get('link')&&get('link').value){const value=get('link').value,colon=value.indexOf(':');e.linkType=value.slice(0,colon);e.linkId=value.slice(colon+1);}
   } else if(d.kind!=='cancel') {
     e.amount=Number(get('amount').value);

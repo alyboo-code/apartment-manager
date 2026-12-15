@@ -901,3 +901,14 @@ Docs consistency no drift, Verify-Decisions29/29, diff check passed after removi
 blank line. Enlarged annotation top/bottom screenshots inspected; history and Retry heights asserted
 >=44px. Standard responsive/remittance screenshots regenerated. Physical devices/live API/persistence
 and production backup/recovery remain pending separate release work. No production changes.
+
+## 2026-12-15 — TASK-021 effective-date fix verification
+Independent full suite at5301bfe:180 passed,0 failed (2.0m). Standards recheck SQL25/25 and independent
+Node completeness/ownership8/8 passed. Spec residual: payment recorded February2, actual-date-confirmed
+January2 plus reported January2 receipt of same amount could certify twice. Shared effective-date
+matching fixes canonical pairs, reported pairs, mortgage/expense pairs and candidate acknowledgements.
+Focused final command npx playwright test tests/cash-ledger.spec.js --workers=1:25 passed,0 failed
+(16.1s); suite now181. New test exercises distinct raw dates confirmed to the same actual date, warning,
+explicit candidate acknowledgement and remaining200.02; reported/canonical override match stays
+unverified. Existing24 regressions remain green. No SQL change after independently passing25 checks.
+Fresh affected recheck required; source remains local and production unchanged.

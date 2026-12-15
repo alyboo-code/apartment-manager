@@ -73,3 +73,9 @@ snapshots detect date/nonamount edits. Suspected canonical/reported overlaps req
 or exact candidate-specific separate confirmation; neither automatic matching nor source deletion.
 Scoped history/error button sizing44px; enlarged annotation form inspected. D-057 registers rationale.
 Fresh recheck required; prior REWORK findings retained verbatim in REVIEW.md, not self-approved.
+
+## TASK-021 effective-date rework self-check
+Date selection is shared by projection and acknowledgement gathering. Duplicate matching uses
+canonical effective dates, and separate confirmation keys include type plus full raw fingerprint and
+effective date. Historical overrides remain intact; no automatic source matching/deletion. Existing
+completeness/account/SQL safeguards unchanged.25 focused regressions pass; independent recheck pending.

@@ -2309,3 +2309,90 @@ package was present; no automated whole-page accessibility compliance claimed.
 
 Release remains held pending must-fix recheck, separate SQL/security verdict,
 independent final review and the project's human migration/release authorization.
+
+
+
+## TASK-021 independent Standards recheck — 2026-12-15
+
+Verdict: STANDARDS PASS at 5301bfe562899ee40f51b3b63b0a802f548b326b.
+This closes the Standards P1 completeness finding and P3 decision-identifier finding from the
+70fb49e review. Final combined task approval remains with independent Spec aggregation.
+Reviewer: codex, fresh dedicated detached ledger-standards-recheck-5301bfe worktree.
+Reviewed pinned diff70fb49e49423624193a96a6384618f3dbef365c3..5301bfe562899ee40f51b3b63b0a802f548b326b,
+commit5301bfe, original TASK-021 contract and applicable previously loaded project standards.
+
+Must-fix: none found in this Standards recheck.
+Should-fix: none added. No speculative refactoring recommendation.
+
+Fix verification:
+- loadCashFacts uses owner-filtered, stable-ID-ordered pages and exact counts; it rejects missing or
+  changing counts, overlapping IDs, premature empty pages and any failed page. Only a complete,
+  validated result replaces cashState. Session identity, explicit owner identity and request sequence
+  guard state replacement after page and count awaits. Cash-only source counts guard payments,
+  expenses, mortgages, bills and handovers before rendering/copying a certifiable report. Existing
+  loadDB, Restore and generic outbox behavior remain unchanged.
+- D-057 now identifies the persisted Cash design choice and adds two valid Verify pointers.
+- Reviewed new source snapshot/separate-candidate confirmation fields, SQL type checks and custom
+  option escaping. They preserve owner-scoped insert-only history and do not introduce source writes,
+  a new framework, dependencies or production execution. UI rendering itself remains Spec review's
+  responsibility; this reviewer checked the security/data paths rather than claiming device QA.
+
+Independent evidence at this exact frozen head:
+- python tests/sql/cash-ledger-security.py:25 passed,0 failed in existing local am-phase1-pg only.
+  Synthetic database cash_ledger_test_e3c4db9b693c created and dropped by the script. Includes owner
+  RLS, foreign source/forged owner denial, anonymous denial, insert-only grants, serialized concurrent
+  reimbursements/corrections, amount/date/version checks, confirmation type checks and source
+  fingerprint preservation. No real Supabase/PostgREST or production validation claimed.
+- Node VM extracted the actual pinned loadCashFacts, renderCashReport and copyCashMonth functions:
+  8/8 independent cases passed.1002 valid events loaded in3 pages with5 owner-filtered source counts;
+  a source-count mismatch blocked report rendering and copying. Overlapping pages, changed count,
+  premature empty page, missing count, second-page failure and count failure each yielded error with
+  no partial history. Switching to account B during account A's second page preserved B's state.
+- tools/Check-DocsConsistency.ps1: no drift. tools/Verify-Decisions.ps1:29/29 pointers hold.
+- git diff --check70fb49e..5301bfe: passed. Source snapshot and tests/evidence diff inspected.
+  Full browser suite was not rerun by this Standards reviewer; independent Spec reviewer owns it.
+
+Gate: approved/held red-zone is appropriate only after combined independent review passes. Schema,
+financial record selection/totals, reads, scoping and write status remain protected. Never done or
+automatic merge/deploy; explicit human merge and separately authorized migration/release required.
+Only REVIEW.md was changed in this worktree. No TASKS status edits, source fixes, credentials,
+production APIs, commit, push, merge or database migration performed.
+
+
+
+## TASK-021 Spec/UI recheck — 5301bfe — 2026-12-15
+
+Fresh independent recheck of70fb49e..5301bfe562899ee40f51b3b63b0a802f548b326b.
+Verdict: REWORK, remaining S2 effective-date case. No source/TASKS edits.
+
+S1 is resolved for new annotations: sourceSnapshot retains the reviewed canonical
+record; date-only edits now warn while preserving explicit annotation/history.
+S3 resolved: expanded Correct/Cancel fact and error Retry measure44px at390px.
+Annotation separate-transaction checkbox200% label is fully readable and clickable
+with no internal overflow (262px scroll/client width); Save/Cancel remain reachable.
+Independently rendered and inspected test-results/spec-recheck/history390.png,
+annotation200-top.png, annotation200-checkbox.png, annotation200-bottom.png and
+error390.png. Existing enlarged page header remains an acknowledged prior limitation.
+
+Residual S2 / P1: criterion “Suspected duplicates warn, never auto-match.”
+Duplicate candidates use raw record.date instead of the ledger's explicitly
+confirmed actual date. Browser repro with actual app helpers: opening January1=100;
+canonical payment p raw February2=10 with current sourceSnapshot and confirmed
+actual date January2; reported collection10 explicitly confirmed January2, no link
+or separate confirmation, handover cash10 with no discrepancy. January projection
+contains two January2 movements and returns collections2000 cents, remaining12000
+cents, verified=true, warnings=[]. Two canonical payments with differing raw dates
+overridden to the same actual date have the corresponding gap. Compare effective
+actual dates consistently in projection, duplicate candidates and separateSources
+acknowledgement keys; changed effective candidate dates must invalidate old consent.
+Parent notified before approval.
+
+Before local testing, HTTP4173 index and this checkout SHA256 both matched
+4852837B4990FC8133D7E48B88A52E2646C71EF8568610413690664685213646.
+Local npm ci --ignore-scripts used unchanged lockfile. Full180-test independent
+run is recorded in the following completion entry. Additional browser probes used
+this checkout's own frozen HTML and stub. Standards PASS5301bfe was relayed by
+parent: SQL25/25, completeness/owner Node8/8 and docs29/29; final approval still
+requires the effective-date correction and independent recheck.
+
+Independent full-suite completion on5301bfe: npm test -- --workers=1 —180 passed,0 failed (2.0m). This green run does not cover the effective-date residual above.

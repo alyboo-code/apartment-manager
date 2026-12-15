@@ -260,3 +260,7 @@ same-date/amount canonical and reported overlaps warn; they are never automatica
 explicit separate-transaction acknowledgement stores separateSources snapshots of the candidates;
 new or edited candidates require fresh review. Exact source count mismatch blocks the Cash UI/copy;
 large legacy source arrays require refreshing/loading completely before Cash can be certified.
+
+Candidate acknowledgement keys include canonical type, complete raw source fingerprint and effective
+actual date. Duplicate detection and form candidate gathering use the same cashRecordDate rule;
+recorded dates overridden by confirmed dates cannot evade suspected-overlap warnings.

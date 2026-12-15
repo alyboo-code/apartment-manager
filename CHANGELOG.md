@@ -513,3 +513,11 @@ warnings and explicit candidate-specific separate-transaction confirmation, S3 w
 Retry controls. Registered D-057 and verification pointers. Also escaped source selection labels/IDs
 and added stored-markup regression; session-owner checks guard all extra awaits. No source financial
 record changes, production operations or infrastructure changes. Fresh recheck pending.
+
+## 2026-12-15 — TASK-021 effective-date rework
+Standards recheck passed5301bfe (SQL25, completeness/ownership8, docs29); Spec recheck found a residual
+S2 overlap when confirmed actual dates differed from recorded dates. Preserved both rechecks verbatim.
+Shared cashRecordDate now drives ledger dates and duplicate matching; cashSeparateKey binds candidate
+confirmation to type, raw fingerprint and effective date. Saved confirmations gather candidates with
+the same date logic. Mortgage/expense candidate warnings follow it too. Deposit Applied retains its
+no-new-cash label even when a deposit classification is supplied. No source writes or SQL change.
