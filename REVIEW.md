@@ -2396,3 +2396,85 @@ parent: SQL25/25, completeness/owner Node8/8 and docs29/29; final approval still
 requires the effective-date correction and independent recheck.
 
 Independent full-suite completion on5301bfe: npm test -- --workers=1 —180 passed,0 failed (2.0m). This green run does not cover the effective-date residual above.
+
+
+## TASK-021 final affected Standards recheck — 2026-12-15
+
+Verdict: STANDARDS PASS at bfb64966c63abb3e02838acc2818ea318b5266bb.
+Reviewed pinned5301bfe562899ee40f51b3b63b0a802f548b326b..bfb64966c63abb3e02838acc2818ea318b5266bb
+in the dedicated detached ledger-standards-final-bfb6496 worktree. No must-fix or should-fix found.
+
+The shared cashRecordDate helper keeps effective-date selection consistent between canonical rows,
+overlap detection and acknowledgement gathering. cashSeparateKey binds acknowledgement candidates
+by source type, original-record fingerprint and effective date, preserving explicit confirmation
+without automatic matching. Deposit Applied retains its no-new-cash label despite conflicting
+classification. No SQL, read-completeness guard, owner boundary, write acknowledgement, generic
+persistence/outbox/Restore, dependency or architecture change in this affected diff.
+
+Independent checks: six Node VM assertions executed the actual pinned date/key helpers, confirming
+confirmed/source/unknown date selection and distinct keys after type, effective-date or record changes.
+Check-DocsConsistency: no drift. Verify-Decisions:29/29 pointers hold. git diff --check5301bfe..bfb6496:
+passed. Existing independent SQL25/25 and completeness/ownership8/8 evidence from5301bfe remains
+applicable because those paths are unchanged. Browser/visual recheck belongs to the independent Spec
+reviewer; no additional browser, device or live persistence verification claimed here.
+
+Standards accepts the final head; final combined verdict remains with Spec aggregation. The release
+gate remains approved/held red-zone, never done or automatic merge. Explicit human merge and separate
+migration/release authorization remain required. Only REVIEW.md changed here; no source fixes,
+TASKS edits, production access, credentials, commit, push, merge or migration performed.
+
+## TASK-021 final independent combined verdict — 2026-12-15
+
+**Verdict: APPROVED — HELD for human merge.** Reviewed final implementation head
+bfb64966c63abb3e02838acc2818ea318b5266bb, base7370fa9. Independent Spec/UI
+reviewer aggregates the separate final Standards PASS entry above. All recorded
+must-fixes are resolved; no new must-fix identified in the bounded affected diff.
+This is approval of the local implementation/proposed SQL, not authorization to
+apply a production migration, modify live records, push, merge or deploy.
+
+S1 sourceSnapshot captures reviewed source state and flags non-amount changes while
+preserving explicit annotations and history. S2 uses shared cashRecordDate for
+canonical rows, reported overlap, same-type duplicates, mortgage/expense overlap
+and form candidate gathering. cashSeparateKey binds source type, raw-record
+fingerprint and effective actual date. Explicit separate confirmations work for
+reviewed candidates; a changed candidate/date or new candidate warns again. The
+previous February2-recorded/January2-confirmed payment plus January2 reported10
+repro now warns and returns null remaining. S3 scoped44px history/retry targets
+were independently measured and rendered at5301bfe, unchanged in this final diff.
+The separate complete-history/security fixes passed independent Standards checks;
+Cash fails closed on capped/mismatched legacy source arrays rather than silently
+certifying a partial balance. The legacy loader itself remains unchanged.
+
+Final independent focused command: npx playwright test tests/cash-ledger.spec.js
+--workers=1 — **25 passed,0 failed (15.2s)**. Before reuse, HTTP4173 and local index
+SHA256 both matched
+7AA3AFFFA7C1A375F4664012EAE8DE3EFDE057B065EB91ECCF16FF858C7300BC.
+This checkout supplied fixtures/stub. npm ci --ignore-scripts used the existing
+lockfile without dependency changes. Five additional independent assertions using
+the actual frozen projection/date/key functions passed: overridden reported match
+blocks certification; exact effective candidate acknowledgement permits legitimate
+separate collection; changed effective date invalidates old reported acknowledgement;
+old canonical candidate acknowledgement also invalidates; Deposit Applied retains
+zero-new-cash treatment despite conflicting liability annotation. The prior full
+independent suite was180/180 at5301bfe; the bounded final date-logic change adds one
+focused regression, making181 total tests. A full181 run is not claimed. No SQL or
+read/owner guard changes occurred after their independent passing evidence.
+
+Rendered UI evidence carries forward: initial6 widths320/360/390/768/1366/1600 and
+200% form, plus five affected annotation200%/history/error screenshots inspected
+independently at5301bfe in the preserved ledger-spec-recheck-5301bfe worktree under
+test-results/spec-recheck. Final affected diff changes date/duplicate logic and
+Deposit Applied wording only; no further layout/control render changes. Focused
+responsive regression still passes. Real iOS/Android/assistive technology and
+production Supabase/PostgREST/cross-device persistence remain unverified, not passed.
+Existing enlarged global header behavior, conservative unresolved-history warnings,
+legacy-loader API ceiling (Cash refuses certification), and event backup outside
+generic Restore remain disclosed limitations. Production schema compatibility,
+backup/recovery and live read-only verification belong to separately authorized
+release/migration work.
+
+Gate chosen: **approved**, never done. TASK-021 touches financial report selection,
+owner-scoped reads/writes and proposed SQL; CLAUDE.md D-032 red-zone requires held
+human merge plus separate migration/release authorization. No production action
+was performed. Reviewer changes are limited to this append-only REVIEW.md and
+TASK-021 review→approved status.
