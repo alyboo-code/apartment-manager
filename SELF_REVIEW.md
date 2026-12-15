@@ -43,3 +43,11 @@ Answer **honestly**, from what you can actually assess (complete · correct-by-t
 ---
 
 **Exit:** code health clean **and** "Would I ship this?" = yes → continue to **QA** (`QA.md`).
+
+## TASK-021 foundation self-check — 2026-12-15
+Checked source-date selection, no fallback to billing period or createdAt, integer-cent addition,
+canonical ID-only identity, cancellation/supersession preserving independent sources, uncertain extras
+outside cash totals, personal expense vs reimbursement and Deposit Applied exclusion from new cash.
+Projection is unused; no claim of feature completeness, persistence security or rendered UI QA.
+Must finish: input/fact validation, imported-date certainty, explicit reconciliation/source links,
+server ownership and concurrent reimbursement/correction controls, lifecycle guards, UI and copy.

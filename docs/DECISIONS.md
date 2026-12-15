@@ -347,3 +347,15 @@ payment instead. App versions before TASK-020 skip version 2 entries instead of 
 server still refuses allocating their payments again.
 Verify: index.html contains "function renderDashReceipts"
 Verify: index.html contains "reportedCashHandovers:"
+
+## TASK-021 planning decision — derived cash, separate missing facts (not released)
+Prefer canonical payments/expenses/mortgages plus current handover evidence to a duplicate transaction
+store. Missing facts require a narrowly typed insert-only owner-scoped table, following D-055 rather
+than whole-settings-row writes. Handovers transfer custody; opening/remaining cover combined funds.
+Unallocated historical extras remain reported-only, not additive canonical cash. The foundation is
+unconnected while secure persistence and explicit reconciliation are pending. SQL proposal is still
+outstanding. Current Supabase sources consulted2026-12-15:
+https://supabase.com/changelog.md and
+https://supabase.com/docs/guides/database/postgres/row-level-security .
+Move-out creates mode Deposit Applied through addPayment; this is settlement of already held deposit,
+not new cash collection. Never infer receipt of deposit from rooms.deposit or room notes.

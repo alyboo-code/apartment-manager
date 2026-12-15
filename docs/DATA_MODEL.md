@@ -228,3 +228,12 @@ There is no other sanctioned write path. Adding one is a Hard Rule 3 violation.
 table with `using (user_id = auth.uid())` **and** a matching `with check` — so a client cannot read
 another user's rows, nor write a row stamped with someone else's `user_id`. The client-side
 `.eq('user_id', …)` filter is still required (Hard Rule 5); RLS is the backstop, not the plan.
+
+## TASK-021 proposed model (not persisted)
+Projection inputs describe manual kinds opening, remittance, reimbursement, annotation; supersedes
+selects current versions. This is a provisional in-memory interface, NOT a supported database schema.
+Amounts enter as currency numbers and projection outputs use integer cents. Annotations name exact
+sourceType/sourceId and explicit payer/dateStatus/date/range/classification/amountSnapshot. Proposed
+cash_ledger_events is not created; no events are read or written by the app. Existing source tables,
+shared settings, db, outbox and Restore are unchanged. Secure source ownership, reimbursement limits,
+concurrent corrections and idempotence must be implemented/tested before this model can be exposed.

@@ -481,3 +481,15 @@ changed:
 not changed: columns, totals, bill/payment arithmetic, persistence, settings sync, print, phone cards.
 blockers: none
 deviations: none
+
+## 2026-12-15 — TASK-021 preimplementation and projection foundation
+Branch: t3/unified-monthly-cash-ledger. Contract commit4d925e6 precedes code. Changed index.html at
+`deriveCashLedger` only (not called), tests/cash-ledger.spec.js, GLOSSARY.md and related plan/model/
+architecture/features/decisions/status/self-check evidence. No existing report, billing, persistence,
+auth, source records or production behavior changed. Synthetic projection tests8/8 passed.
+Incomplete: SQL proposal/server semantics, Cash UI/manual actions/annotations/copy, account lifecycle
+and rendered QA. This is a continuation checkpoint, not review or completion. No independent approval.
+Docker command present but engine pipe missing; no SQL verification performed. No credentials read.
+Full npm test -- --workers=1 finished164 passed/0 failed; git diff --check clean. TASK-021 stays
+codex (unfinished), not review. Builder did not approve. Projection has test callers only and is
+explicitly flagged unconnected; do not treat this local checkpoint as production-ready code.

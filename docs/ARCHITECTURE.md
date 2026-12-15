@@ -196,3 +196,11 @@ Deletes are hard deletes (`persistDelete()`), scoped by both `id` and `user_id`.
 `sw.js` and `manifest.webmanifest` make the app installable on a phone. Combined with the outbox,
 the app stays usable without a connection — with the significant caveat that `loadDB()` currently
 mishandles a failed *read*, so offline-at-startup is not yet safe.
+
+## TASK-021 projection foundation — NOT a shipped feature
+`deriveCashLedger(source, handovers, facts, month)` is a pure, currently unused projection inside
+index.html. It has no persistence, UI, account reads or source mutations. It takes explicit source
+arrays and current-version manual facts, returns integer-cent movements, reported-only evidence and
+warnings. Remaining is null whenever evidence is incomplete. The active Reports path is unchanged.
+The event schema, persistence lifecycle, reconciliation annotations and Cash UI remain unimplemented.
+Do not deploy or describe TASK-021 as ready based on this foundation.

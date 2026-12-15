@@ -207,3 +207,8 @@ separate additive-migration approval, fresh independent review, held human relea
 mobile/printer QA required. Phase2 allocations/atomic writes and Phase3 unit/tenancy/transfer ledger
 are plans only in docs/PHASE1_COMPATIBILITY.md. Generic auth/outbox and shared settings concurrency
 limitations remain; opted-in legacy transfer/financial settlement refuse execution with clear feedback.
+
+## TASK-021 pending local implementation — 2026-12-15
+High/Solo contract and pure unconnected projection foundation only. Not review-ready. No SQL/event
+persistence, Reports UI, Messenger copy, account lifecycle verification or rendered UI evidence yet.
+Existing Billing remains active; no production/credentials/data accessed. See TASKS.md and TEST_REPORT.md.

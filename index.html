@@ -3201,6 +3201,114 @@ function renderYearReport() {
   `;
 }
 
+
+// TASK-021 projection foundation. Pure: no source mutation, persistence or inferred collection dates.
+// Not connected to Reports until event-store security and account-lifecycle verification pass.
+function deriveCashLedger(source, handovers, facts, month) {
+  const cents = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && Number.isSafeInteger(Math.round(n * 100)) ? Math.round(n * 100) : null;
+  const rows = [], reported = [], warnings = [];
+  const warn = s => { if (!warnings.includes(s)) warnings.push(s); };
+  const current = list => { const replaced = new Set(list.map(x => x.supersedes).filter(Boolean)); return list.filter(x => !replaced.has(x.id)); };
+  const activeFacts = current(facts);
+  const annotations = activeFacts.filter(x => x.kind === 'annotation');
+  const annotation = (type, id) => {
+    const matches = annotations.filter(x => x.sourceType === type && x.sourceId === id);
+    if (matches.length > 1) warn(`Conflicting annotations: ${type}/${id}`);
+    return matches.length === 1 ? matches[0] : {};
+  };
+  const add = (type, record, sign, label) => {
+    const a = annotation(type, record.id), amount = cents(record.amount);
+    const date = a.dateStatus === 'unknown' || a.dateStatus === 'range' ? null : a.date || record.date;
+    const dated = validCalendarDate(date) ? date : null;
+    const row = { id: type + ':' + record.id, sourceType: type, sourceId: record.id, date: dated,
+      reportedFrom: a.from || null, reportedTo: a.to || null, amount, cash: amount === null ? null : sign * amount,
+      label, payer: a.payer || 'unknown', dateProvenance: a.date ? 'explicit annotation' : dated ? 'source date' : 'undated',
+      period: type === 'payment' ? (source.bills.find(b => b.id === record.billId) || {}).period || null : null };
+    if (amount === null) warn(`Invalid amount: ${row.id}`);
+    if (!dated) warn(`Unconfirmed actual date: ${row.id}`);
+    if (a.amountSnapshot !== undefined && cents(a.amountSnapshot) !== amount) warn(`Annotated source amount changed: ${row.id}`);
+    if (type === 'expense' || type === 'mortgage') {
+      if (row.payer === 'personal') row.cash = 0;
+      else if (row.payer !== 'apartment') { row.cash = null; warn(`Funding unknown: ${row.id}`); }
+    }
+    if (type === 'payment' && record.mode === 'Deposit Applied') { row.cash = 0; row.label = 'Deposit applied to bill (no new cash)'; }
+    if (type === 'payment' && a.classification === 'deposit') row.label = 'Refundable deposit received (liability)';
+    if (type === 'expense' && a.classification === 'depositRefund') row.label = 'Refundable deposit returned (liability)';
+    rows.push(row);
+  };
+  // IDs, never coincidental amount/name/date matches, identify canonical source records.
+  for (const [type, records, sign, label] of [
+    ['payment', source.payments, 1, 'Tenant collection'],
+    ['expense', source.expenses, -1, 'Operating expense'],
+    ['mortgage', source.mortgages, -1, 'Mortgage payment']]) {
+    const seen = new Set();
+    for (const r of records) {
+      if (seen.has(r.id)) { warn(`Duplicate canonical ID: ${type}/${r.id}`); continue; }
+      seen.add(r.id); add(type, r, sign, type === 'expense' ? `${label}: ${r.description || r.category || r.id}` : label);
+    }
+  }
+  for (const h of currentHandovers(handovers).filter(h => !handoverCancelled(h))) {
+    const t = handoverTotals(h);
+    if (t.discrepancy) warn(`Handover ${h.id}: difference ${t.discrepancy.toFixed(2)}`);
+    for (const [type, links, raw] of [['payment', h.payments, source.payments], ['expense', h.expenses, source.expenses]]) {
+      for (const link of links) {
+        const r = raw.find(x => x.id === link.id);
+        if (!r) {
+          warn(`Missing linked ${type}: ${link.id} in ${h.id}`);
+          reported.push({ id: `${h.id}:${type}:${link.id}`, label: `Missing ${type} snapshot`, amount: cents(link.amount), from: h.from, to: h.to, date: null, cash: null });
+        } else if (cents(r.amount) !== cents(link.amount)) warn(`Snapshot mismatch: ${type}/${link.id} in ${h.id}`);
+      }
+    }
+    for (const [kind, lines] of [['collection', h.collections || []], ['deduction', h.deductions || []]]) {
+      lines.forEach((line, i) => {
+        reported.push({ id: `${h.id}:${kind}:${i}`, label: kind === 'collection' ? `Reported ${line.kind}` : `Reported deduction: ${line.label}`,
+          amount: cents(line.amount), from: h.from, to: h.to, date: null, cash: null, cycle: line.cycle || null,
+          allocation: kind === 'collection' && (!line.room || !line.cycle) ? 'unallocated' : 'reported only' });
+        warn(`Unreconciled reported ${kind}: ${h.id}/${i}; possible overlap requires explicit source reconciliation`);
+      });
+    }
+    if (h.prior) warn(`Prior internal handovers have no precise dates: ${h.id}; excluded from cash movements`);
+  }
+  const reimbursements = new Map();
+  for (const f of activeFacts.filter(x => ['remittance', 'reimbursement'].includes(x.kind))) {
+    const amount = cents(f.amount), date = validCalendarDate(f.date) ? f.date : null;
+    let cash = amount === null ? null : -amount;
+    if (!date) warn(`Unconfirmed actual date: ${f.id}`);
+    if (f.kind === 'reimbursement') {
+      const expense = rows.find(r => r.sourceType === 'expense' && r.sourceId === f.sourceId);
+      const total = (reimbursements.get(f.sourceId) || 0) + (amount || 0);
+      reimbursements.set(f.sourceId, total);
+      if (!expense || expense.payer !== 'personal' || expense.amount === null || total > expense.amount) {
+        cash = null; warn(`Invalid reimbursement allocation: ${f.id}`);
+      }
+    }
+    rows.push({ id: f.id, date, amount, cash, label: f.kind === 'remittance' ? 'Given to Mom' : 'Personal expense reimbursement', sourceId: f.sourceId || null, sourceType: f.kind, dateProvenance: 'explicit manual fact' });
+  }
+  for (const r of rows.filter(x => x.sourceType === 'expense' && x.payer === 'personal')) {
+    r.reimbursed = reimbursements.get(r.sourceId) || 0;
+    r.owed = r.amount === null ? null : Math.max(0, r.amount - r.reimbursed);
+    r.reimbursementStatus = !r.reimbursed ? 'owed' : r.owed ? 'partial' : 'reimbursed';
+  }
+
+  // Lexicographic YYYY-MM comparison deliberately handles December/January and future dates.
+  const openings = activeFacts.filter(x => x.kind === 'opening' && validCalendarDate(x.date) && x.date.slice(0, 7) <= month).sort((a,b) => b.date.localeCompare(a.date));
+  const opening = openings[0] || null;
+  if (!opening) warn('Opening balance unknown');
+  if (opening && openings.filter(x => x.date === opening.date).length > 1) warn('Conflicting opening balances');
+  const openingAmount = opening ? cents(opening.amount) : null;
+  if (opening && openingAmount === null) warn('Invalid opening balance');
+  const monthly = rows.filter(r => r.date && r.date.slice(0, 7) === month).sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const undated = rows.filter(r => !r.date);
+  const interval = opening ? rows.filter(r => r.date && r.date >= opening.date && r.date.slice(0, 7) <= month) : [];
+  const knownMovement = interval.reduce((sum, r) => sum + (r.cash || 0), 0);
+  // Any unresolved evidence is deliberately conservative, even when it may predate the selected month.
+  const verified = openingAmount !== null && warnings.length === 0 && !interval.some(r => r.cash === null);
+  return { month, rows: monthly, undated, reported, warnings, opening: opening ? { date: opening.date, amount: openingAmount } : null,
+    knownMovement, remaining: verified ? openingAmount + knownMovement : null, verified,
+    collections: monthly.filter(r => r.sourceType === 'payment').reduce((n,r) => n + (r.cash || 0), 0),
+    apartmentOutflows: monthly.filter(r => ['expense','mortgage','reimbursement','remittance'].includes(r.sourceType)).reduce((n,r) => n - (r.cash || 0), 0) };
+}
+
 function renderReports() {
   if (repMode === 'year') { renderYearReport(); return; }
   const p = getPer('rep-m', 'rep-y');

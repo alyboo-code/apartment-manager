@@ -215,3 +215,8 @@ different account block these report writes until handled in that account. No ge
 Settings retain existing whole-row last-write-wins across devices and other settings editors. This is
 reload/normal-refresh sync, not real-time collaboration or field-level conflict resolution. Concurrent
 devices or rate editors can overwrite one another's settings row. No production validation performed.
+
+## Cash Ledger — TASK-021, implementation incomplete
+Billing Reports remain the active feature. A pure projection foundation is present with synthetic
+checks, but no Cash toggle, manual controls, persistence or Messenger copy exists yet. No real-data
+result is available and no remaining balance is shown to users by this work.

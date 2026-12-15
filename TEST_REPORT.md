@@ -829,3 +829,21 @@ review should-fixes applied: note text is a button only in compact desktop (none
   asserts an expanded note survives a re-render; fitBillSheetScroll() comment; touch-desktop row height
   documented. Full suite 156 passed, 0 failed. One parallel-load flake in bill-sheet.spec.js "column
   combinations" on a two-file run passed 3/3 alone and in the full run.
+
+## 2026-12-15 — TASK-021 projection foundation (partial)
+Command: npx playwright test tests/cash-ledger.spec.js --workers=1 —8 passed,0 failed.
+Initial attempt could not load @playwright/test; npm ci --ignore-scripts restored existing lockfile
+packages (no dependency/lock changes). Python313 loopback server4173 used because Windows python3
+config is not assumed. Docker info failed: dockerDesktopLinuxEngine pipe not found. No PostgreSQL
+schema/security/concurrency tests run. No SQL created or executed. No rendered Cash UI exists, so all
+requested viewport/zoom/new-status QA remains NOT VERIFIED; no screenshots claimed.
+Synthetic worked examples: zero opening +100.01 January receipt on December bill =100.01; personal
+repair75, reimbursement25, Mom50 against opening200 leaves125, owed50; opening50 at Jan15 plus later
+receipt20 leaves70, earlier receipt10 excluded from closing interval, future999 excluded, deposit
+application100 contributes zero new cash. Unknown opening/date/payer and mismatched/missing links
+return null remaining. Reported extras are visible only in projection output, never canonical cash.
+Parent-reported private discrepancies were not verified or copied. Fixture amounts are synthetic.
+Feature acceptance remains incomplete; do not set review until contract checks pass.
+Full foundation regression: npm test -- --workers=1 —164 passed,0 failed (1.8m), including8 new
+projection tests. git diff --check passed. These checks validate the foundation/regression only,
+not the outstanding feature acceptance, database security or UI. Local continuation commit only.
