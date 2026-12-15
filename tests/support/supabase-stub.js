@@ -67,6 +67,23 @@
     return f;
   }
 
+  // Browser fixture only. Real ownership/concurrency rules are separately exercised in PostgreSQL.
+  function ledgerInsertError(list,row) {
+    const deny=message=>({message,code:'P0001'}), e=row.entry||{};
+    if(row.user_id!==__TEST__.userId)return deny('Owner mismatch');
+    const active=list.filter(r=>r.user_id===row.user_id&&!list.some(n=>n.supersedes===r.id));
+    if(row.supersedes&&!active.some(r=>r.id===row.supersedes))return deny('Correction target unavailable');
+    if(e.kind==='annotation'&&active.some(r=>r.id!==row.supersedes&&r.entry.kind==='annotation'&&r.entry.sourceType===e.sourceType&&r.entry.sourceId===e.sourceId))return deny('Existing fact must be corrected');
+    if(e.kind==='opening'&&active.some(r=>r.id!==row.supersedes&&r.entry.kind==='opening'&&r.entry.date===e.date))return deny('Existing opening');
+    if(e.kind==='reimbursement'){
+      const expense=(__TEST__.rows.expenses||[]).find(x=>x.id===e.sourceId&&x.user_id===row.user_id);
+      const annotation=active.find(r=>r.entry.kind==='annotation'&&r.entry.sourceType==='expense'&&r.entry.sourceId===e.sourceId);
+      const spent=active.filter(r=>r.id!==row.supersedes&&r.entry.kind==='reimbursement'&&r.entry.sourceId===e.sourceId).reduce((n,r)=>n+r.entry.amount,0);
+      if(!expense||!annotation||annotation.entry.payer!=='personal'||spent+e.amount>expense.amount)return deny('Reimbursement exceeds personal expense');
+    }
+    return null;
+  }
+
   // Opt-in model of docs/sql/phase1-stale-client-guard.sql (__TEST__.staleGuard = true): a write
   // whose effective X-Client-Info lacks apt-manager-phase1/<n>=1+ is refused with P0001 when it
   // touches a managed room, an arrangement bill, a payment on one, or changes the baseline.
@@ -195,14 +212,14 @@
         return Promise.resolve({ data: rows.map(r => ({ ...r })), error: null });
       }
 
-      if (table === 'cash_handovers' && this._op !== 'insert') {
+      if (['cash_handovers','cash_ledger_events'].includes(table) && this._op !== 'insert') {
         return Promise.resolve({ error: { message: 'permission denied for table cash_handovers', details: null, hint: null, code: '42501' } });
       }
       if (this._op === 'insert') {
         const list = __TEST__.rows[table] || (__TEST__.rows[table] = []);
         for (const row of [].concat(this._payload)) {
           if (list.some(r => r.id === row.id)) return Promise.resolve({ error: { message: 'duplicate key value violates unique constraint', details: null, hint: null, code: '23505' } });
-          const err = table === 'cash_handovers' ? handoverInsertError(list, row) : null;
+          const err = table === 'cash_handovers' ? handoverInsertError(list, row) : table==='cash_ledger_events' ? ledgerInsertError(list,row) : null;
           if (err) return Promise.resolve({ error: err });
           // Store jsonb the way PostgreSQL returns it: object keys shorter first, then bytewise.
           const jsonb = v => Array.isArray(v) ? v.map(jsonb) : v && typeof v === 'object'

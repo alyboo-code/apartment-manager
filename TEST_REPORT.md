@@ -847,3 +847,39 @@ Feature acceptance remains incomplete; do not set review until contract checks p
 Full foundation regression: npm test -- --workers=1 —164 passed,0 failed (1.8m), including8 new
 projection tests. git diff --check passed. These checks validate the foundation/regression only,
 not the outstanding feature acceptance, database security or UI. Local continuation commit only.
+
+## 2026-12-15 — TASK-021 connected implementation, builder evidence
+Full regression command: npm test -- --workers=1. Final run completed with passed last-run status,
+no failed test IDs; suite contains174 tests (156 baseline +18 ledger). Previous full run explicitly
+reported173 passed before adding the lost-response regression. Focused final command:
+npx playwright test tests/cash-ledger.spec.js --workers=1 —18 passed,0 failed (9.9s), including final
+cancel-title and320px adjustments. PostgreSQL command: python tests/sql/cash-ledger-security.py
+—23 passed. Creates/drops an isolated synthetic database in existing local am-phase1-pg container;
+no production connection. Validated owner RLS, forged owner/source refusal, anonymous denial,
+insert-only grants, correction uniqueness, invalid dates/kinds/version, cancellation, serialized
+concurrent reimbursements (two80 requests against100: exactly one succeeds), correction60+partial40
+and source expense fingerprint unchanged. Not a real Supabase/PostgREST API test.
+Worked fixtures: January payment100.01 on June bill appears January Cash with June reference;
+zero opening minus remittance30 gives70.01; corrected remittance40 gives60.01 with both versions.
+Personal repair75 and reimbursement25 leave50 owed and75.01 cash from100.01 collection; original
+expense unchanged. Deposit Applied contributes zero new cash. Reported electricity7548 and salary2000
+stay separate until verified; snapshot100 vs canonical104 flags4 mismatch; reported cash5870 against
+snapshot totals produces222 discrepancy, remaining unknown. These are synthetic acceptance scenarios,
+not verified live financial figures. Internal handovers never increase combined funds.
+Failure checks: schema/read rejection shows error, unknown insert response retries same ID without
+another remittance, stale account/editor saves cannot affect a replacement account form. Billing,
+source rows, settings and existing outbox are unchanged by cash actions. Opening coverage starts at
+start-of-date; earlier monthly movements remain visible but are excluded from closing interval.
+UI tier2 self-check: rendered and inspected320/360/390/768/1366/1600, plus200% form top and reachable
+Save/Cancel. Screenshots: test-results/cash-ledger-Cash-controls--598e2-ed-widths-and-enlarged-text-chromium/
+cash-<width>.png and cash-form[-bottom]-200.png (untracked artifacts). Existing tokens,44px targets,
+visible labels/focus, no new motion or horizontal overflow in Cash. Initial mobile description squeeze,
+year-toggle visibility and enlarged date clipping corrected and rechecked. UI quick checks: pass.
+Initial root edit inserted an invalid literal newline in JS string: focused tests failed8; corrected
+escaping before proceeding. Docker initially stopped; started existing local Docker and Apartment
+Manager test container before SQL checks. No credentials read. Physical iOS/Android usability and
+printer checks remain pending; print behavior unchanged. Existing whole-page header at enlarged text
+is not certified. Check-DocsConsistency: no drift. Verify-Decisions:27/27. git diff --check: pass.
+Conservative limitation: unresolved historical warnings can keep remaining unverified even after a
+later opening; no automatic reconciliation. No live API, cross-device production persistence or
+production schema compatibility claimed; these remain release gates.

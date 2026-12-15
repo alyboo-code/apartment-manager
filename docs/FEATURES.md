@@ -216,7 +216,12 @@ Settings retain existing whole-row last-write-wins across devices and other sett
 reload/normal-refresh sync, not real-time collaboration or field-level conflict resolution. Concurrent
 devices or rate editors can overwrite one another's settings row. No production validation performed.
 
-## Cash Ledger — TASK-021, implementation incomplete
-Billing Reports remain the active feature. A pure projection foundation is present with synthetic
-checks, but no Cash toggle, manual controls, persistence or Messenger copy exists yet. No real-data
-result is available and no remaining balance is shown to users by this work.
+## Cash Ledger — TASK-021, local implementation awaiting review
+Reports offers Billing (unchanged monthly/yearly) and Cash Ledger (actual transaction dates). Cash derives
+canonical payments/expenses/mortgages once, with current noncancelled handover evidence and separate
+reported extras. Imported dates, unknown payer/opening, source mismatch and unreconciled lines prevent
+verified remaining. Funds cover caretaker plus manager; handovers are transfers, Mom remittances outflows.
+Opening, Given to Mom, expense payer/date/classification review, personal reimbursements and explicit
+reported-line links append facts in proposed cash_ledger_events. Corrections/cancellations retain history.
+Messenger copy includes itemized movements/expenses, reimbursement owed and all unresolved evidence.
+Schema proposal and separate migration/deployment approval required; no production records changed.

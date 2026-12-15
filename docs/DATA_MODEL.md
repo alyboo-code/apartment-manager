@@ -229,11 +229,27 @@ table with `using (user_id = auth.uid())` **and** a matching `with check` — so
 another user's rows, nor write a row stamped with someone else's `user_id`. The client-side
 `.eq('user_id', …)` filter is still required (Hard Rule 5); RLS is the backstop, not the plan.
 
-## TASK-021 proposed model (not persisted)
-Projection inputs describe manual kinds opening, remittance, reimbursement, annotation; supersedes
-selects current versions. This is a provisional in-memory interface, NOT a supported database schema.
-Amounts enter as currency numbers and projection outputs use integer cents. Annotations name exact
-sourceType/sourceId and explicit payer/dateStatus/date/range/classification/amountSnapshot. Proposed
-cash_ledger_events is not created; no events are read or written by the app. Existing source tables,
-shared settings, db, outbox and Restore are unchanged. Secure source ownership, reimbursement limits,
-concurrent corrections and idempotence must be implemented/tested before this model can be exposed.
+## TASK-021 cash_ledger_events (proposed migration, not production)
+Owner-only SELECT/INSERT table: id text primary key, user_id uuid, supersedes text unique when nonnull,
+entry jsonb, created_at timestamptz. entry version1 kind opening/remittance/reimbursement/annotation/cancel.
+Manual cash facts have date/amount/note; reimbursement references exact expense ID. Annotation has
+sourceType payment/expense/mortgage/reported, sourceId, dateStatus source/confirmed/unknown, optional
+confirmed date, payer apartment/personal/unknown, classification ordinary/deposit/depositRefund, source
+amountSnapshot and optional exact linkType/linkId. A reported source key is handoverID:collection:index
+or handoverID:deduction:index (zero-based). No copies of canonical transactions or settings writes.
+Current versions exclude superseded facts and cancellation markers. Database checks source ownership,
+correction identity, same-day openings, annotations, links and serialized reimbursement caps. No UPDATE/
+DELETE grant. Separate lazy cashState load, owner/session/sequence guarded, errors never empty balances.
+Projection uses integer cents; inputs remain currency numbers. Unknown dates remain undated, reported
+ranges remain separate; explicit review can date reported lines or link them to canonical sources.
+Cash history is outside db, shared settings, generic outbox and Restore. See SQL proposal and test script.
+
+Release procedure (not authorized yet): inspect actual source column types, owner RLS, handover entry
+versions and grants against the proposal first. Take and verify an owner-preserving database backup
+including cash_handovers and cash_ledger_events (after creation), not just app JSON Restore. Rehearse
+restore into an isolated database and compare row counts/fingerprints before requesting deployment.
+Apply additive SQL transaction only after fresh independent review and explicit migration approval.
+Old clients do not query the new table; new Billing works without it and Cash shows a missing-schema
+error. Roll back the application first; retain event rows/history and deny further inserts if needed.
+Do not drop the event table or revert source records as a routine rollback. Production backup,
+restore verification and live API persistence evidence remain pending separate release work.

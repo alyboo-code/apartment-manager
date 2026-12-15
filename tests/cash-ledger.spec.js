@@ -1,4 +1,4 @@
-const { test, expect } = require('./support/fixtures');
+const { test, expect, seedRows } = require('./support/fixtures');
 test.use({ serviceWorkers: 'block' });
 async function project(app, page, input) {
   await app.authenticate(); await app.goto();
@@ -52,4 +52,91 @@ test('snapshot mismatch and missing links never substitute canonical amounts', a
   const s=source(); s.payments=[{id:'p',date:'2027-01-02',amount:11}];
   const r=await project(app,page,{source:s,handovers:[handover({expenses:[{id:'gone',amount:5,category:'Repairs'}]})]});
   expect(r.collections).toBe(1100); expect(r.reported[0].amount).toBe(500); expect(r.warnings.join(' ')).toContain('Snapshot mismatch'); expect(r.warnings.join(' ')).toContain('Missing linked');
+});
+
+
+async function openCash(app,page,change=()=>{}) {
+ const r=seedRows();r.payments=[{id:'jan',user_id:'user-1',billId:'bill-1',date:'2027-01-05',amount:100.01,mode:'Cash',notes:''}];r.expenses=[];r.mortgages=[];r.cash_handovers=[];r.cash_ledger_events=[];change(r);
+ await app.seed(r);await app.authenticate();await app.goto();await expect(page.locator('#app-root')).toBeVisible();
+ await page.evaluate(()=>showTab('reports',navBtn('reports')));await page.selectOption('#rep-y','2027');await page.selectOption('#rep-m','0');
+ await page.getByRole('button',{name:'Cash Ledger',exact:true}).click();await expect(page.locator('#rep-content')).toContainText('Opening at');await expect(page.locator('#rep-mode-btn')).toBeHidden();return r;
+}
+async function saveFact(page,kind,date,amount) {
+ await page.evaluate(k=>openCashFact(k),kind);await page.locator('#cash-date').fill(date);await page.locator('#cash-amount').fill(String(amount));await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);
+ await expect.poll(()=>page.evaluate(()=>cashState.status)).toBe('ready');
+}
+test('Cash view keeps Billing and records only missing cash facts with corrected history and reload',async({app,page})=>{
+ const original=await openCash(app,page);await saveFact(page,'opening','2027-01-01',0);await saveFact(page,'remittance','2027-01-06',30);
+ expect(await page.evaluate(()=>cashProjection().remaining)).toBe(7001);
+ let saved=await page.evaluate(()=>window.__TEST__.rows.cash_ledger_events);expect(saved).toHaveLength(2);expect((await app.db()).payments).toEqual(original.payments);
+ await page.evaluate(id=>openCashCorrection(id),saved[1].id);await page.locator('#cash-amount').fill('40');await page.locator('#cash-note').fill('Correct received amount');await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);
+ await expect.poll(()=>page.evaluate(()=>cashProjection().remaining)).toBe(6001);expect(await page.evaluate(()=>cashFacts().length)).toBe(3);
+ await page.evaluate(async()=>{cashState.status='idle';await loadCashFacts();});expect(await page.evaluate(()=>cashProjection().remaining)).toBe(6001);
+ expect((await app.writeLog()).every(w=>w.table==='cash_ledger_events')).toBe(true);
+ await page.getByRole('button',{name:'Billing report',exact:true}).click();await expect(page.locator('#rep-content')).toContainText('Total Billed');await expect(page.locator('#rep-mode-btn')).toBeVisible();
+});
+test('Cash payer review and partial reimbursement preserve expense and Messenger itemization',async({app,page})=>{
+ const original=await openCash(app,page,r=>r.expenses=[{id:'repair',user_id:'user-1',date:'2027-01-07',amount:75,description:'Repair',category:'Repairs'}]);
+ await saveFact(page,'opening','2027-01-01',0);
+ await page.evaluate(()=>openCashFact('annotation','expense','repair'));await page.selectOption('#cash-payer','personal');await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);
+ await page.evaluate(()=>openCashFact('reimbursement','expense','repair'));await page.locator('#cash-date').fill('2027-01-08');await page.locator('#cash-amount').fill('25');await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);
+ await expect.poll(()=>page.evaluate(()=>cashProjection().remaining)).toBe(7501);
+ const text=await page.evaluate(()=>cashMonthText(cashProjection()));expect(text).toContain('Repair');expect(text).toContain('personal funds');expect(text).toContain('₱50.00');expect(text).toContain('Personal expense reimbursement');expect(text).toContain('₱75.01');
+ await page.evaluate(()=>{window.copiedCash='';copyText=(t)=>window.copiedCash=t;});await page.getByRole('button',{name:'Copy month for Messenger'}).click();expect(await page.evaluate(()=>window.copiedCash)).toBe(text);
+ expect((await app.db()).expenses).toEqual(original.expenses);
+});
+test('cash read/save errors are visible and retry never claims offline success',async({app,page})=>{
+ await openCash(app,page);await app.failTables(['cash_ledger_events'],'reject');await page.getByRole('button',{name:'Refresh',exact:true}).click();await expect(page.locator('#rep-content')).toContainText('Could not load cash records');await expect(page.locator('#rep-content')).not.toContainText('₱0.00');
+ await app.clearFailures();await page.getByRole('button',{name:'Retry cash records'}).click();await expect(page.locator('#rep-content')).toContainText('Opening at');
+ await page.evaluate(()=>openCashFact('opening'));await page.locator('#cash-date').fill('2027-01-01');await page.locator('#cash-amount').fill('0');await app.failTables(['cash_ledger_events'],'network');await page.locator('#cash-save').click();await expect(page.locator('#cash-save-status')).toContainText('Not saved or not confirmed');await expect(page.locator('#cash-save')).toBeEnabled();
+ await app.clearFailures();await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);expect(await page.evaluate(()=>window.__TEST__.rows.cash_ledger_events.length)).toBe(1);
+});
+test('reported lines need actual-date review or explicit source links, never guessed duplicate matches',async({app,page})=>{
+ const s=source();s.payments=[{id:'p',date:'2027-01-02',amount:10}];
+ const h=handover({cash:35,collections:[{kind:'electricity',amount:30,room:'',cycle:''}],deductions:[{label:'Salary',amount:5}]});
+ const facts=[{id:'o',kind:'opening',date:'2027-01-01',amount:0},{id:'c',kind:'annotation',sourceType:'reported',sourceId:'h:collection:0',dateStatus:'confirmed',date:'2027-01-03'},{id:'d',kind:'annotation',sourceType:'reported',sourceId:'h:deduction:0',dateStatus:'confirmed',date:'2027-01-03',payer:'apartment'}];
+ const r=await project(app,page,{source:s,handovers:[h],facts});expect(r.reported).toHaveLength(0);expect(r.remaining).toBe(3500);expect(r.collections).toBe(4000);expect(r.apartmentOutflows).toBe(500);
+ const linked=await page.evaluate(x=>deriveCashLedger(x.s,[x.h],[{kind:'annotation',sourceType:'reported',sourceId:'h:collection:0',linkType:'payment',linkId:'p'}],'2027-01'),{s,h});expect(linked.rows).toHaveLength(1);expect(linked.warnings.join(' ')).toContain('Reported link amount differs');
+});
+test('historical imported collection date is flagged and future reimbursements do not alter earlier owed amounts',async({app,page})=>{
+ const s=source();s.payments=[{id:'p',date:'2027-01-02',amount:10}];s.expenses=[{id:'e',date:'2027-01-01',amount:20}];
+ const r=await project(app,page,{source:s,handovers:[handover({source:'imported'})],facts:[{kind:'annotation',sourceType:'expense',sourceId:'e',payer:'personal'},{kind:'reimbursement',sourceId:'e',date:'2027-02-01',amount:20}]});
+ expect(r.warnings.join(' ')).toContain('Historical collection date');expect(r.rows.find(x=>x.sourceId==='e').owed).toBe(2000);
+});
+test('Cash controls and ledger reflow at supported widths and enlarged text',async({app,page},info)=>{
+ await openCash(app,page);await saveFact(page,'opening','2027-01-01',0);
+ for(const width of [320,360,390,768,1366,1600]){await page.setViewportSize({width,height:900});await page.screenshot({path:info.outputPath('cash-'+width+'.png'),fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ await page.setViewportSize({width:390,height:900});await page.evaluate(()=>openCashFact('remittance'));await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ expect(await page.locator('.cash-form').evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);await page.screenshot({path:info.outputPath('cash-form-200.png')});await page.locator('#cash-save').scrollIntoViewIfNeeded();await expect(page.locator('#cash-save')).toBeVisible();await page.screenshot({path:info.outputPath('cash-form-bottom-200.png')});
+});
+
+
+test('reported discrepancy, unallocated electricity and salary are visible without fabricated transactions',async({app,page})=>{
+ const s=source();s.payments=[{id:'p',date:'2027-01-02',amount:104}];
+ const h=handover({payments:[{id:'p',amount:100,by:'caretaker',kind:'rent'}],collections:[{kind:'electricity',room:'',cycle:'',amount:7548}],deductions:[{label:'Caretaker salary',amount:2000}],cash:5870});
+ const r=await project(app,page,{source:s,handovers:[h],facts:[{kind:'opening',date:'2027-01-01',amount:0}]});
+ expect(r.collections).toBe(10400);expect(r.reported.map(x=>x.amount)).toEqual([754800,200000]);expect(r.warnings.join(' ')).toContain('difference 222.00');expect(r.warnings.join(' ')).toContain('Snapshot mismatch');expect(r.remaining).toBeNull();expect(s.expenses).toEqual([]);
+});
+test('cancelled manual remittance retains history and removes active outflow',async({app,page})=>{
+ await openCash(app,page);await saveFact(page,'opening','2027-01-01',0);await saveFact(page,'remittance','2027-01-03',30);
+ const id=await page.evaluate(()=>cashCurrentFacts().find(x=>x.kind==='remittance').id);await page.evaluate(id=>cancelCashFact(id),id);await page.locator('#cash-note').fill('Not actually given');await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);
+ await expect.poll(()=>page.evaluate(()=>cashProjection().remaining)).toBe(10001);expect(await page.evaluate(()=>cashFacts().length)).toBe(3);
+});
+test('cash account change while saving cannot write or close another account editor',async({app,page})=>{
+ await openCash(app,page);
+ await page.evaluate(()=>{const q=_sb.from('cash_ledger_events'),proto=Object.getPrototypeOf(q),original=proto.then;window.releaseCash=null;proto.then=function(ok,bad){if(this._table==='cash_ledger_events'&&this._op==='select'&&this._filters.some(f=>f.col==='id'))return new Promise(resolve=>window.releaseCash=resolve).then(()=>original.call(this,ok,bad));return original.call(this,ok,bad);};});
+ await page.evaluate(()=>openCashFact('opening'));await page.locator('#cash-date').fill('2027-01-01');await page.locator('#cash-amount').fill('0');await page.locator('#cash-save').click();await expect.poll(()=>page.evaluate(()=>!!window.releaseCash)).toBe(true);
+ await page.evaluate(()=>{_session={user:{id:'user-2'}};renderReports();});await expect.poll(()=>page.evaluate(()=>cashState.owner==='user-2'&&cashState.status==='ready')).toBe(true);
+ await page.evaluate(()=>openCashFact('remittance'));await page.locator('#cash-note').fill('Other account unsaved');await page.evaluate(()=>window.releaseCash());await page.waitForTimeout(50);
+ expect(await page.evaluate(()=>window.__TEST__.rows.cash_ledger_events.length)).toBe(0);await expect(page.locator('#cash-note')).toHaveValue('Other account unsaved');await expect(page.locator('#cash-save')).toBeEnabled();
+});
+
+
+test('unknown insert response retries the same ID without double remittance',async({app,page})=>{
+ await openCash(app,page);await saveFact(page,'opening','2027-01-01',0);
+ await page.evaluate(()=>{const proto=Object.getPrototypeOf(_sb.from('cash_ledger_events')),original=proto.then;let once=true;proto.then=function(ok,bad){if(once&&this._table==='cash_ledger_events'&&this._op==='insert'){once=false;return original.call(this,res=>{if(res.error)return ok(res);return bad?bad(new TypeError('Failed to fetch')):Promise.reject(new TypeError('Failed to fetch'));},bad);}return original.call(this,ok,bad);};});
+ await page.evaluate(()=>openCashFact('remittance'));await page.locator('#cash-date').fill('2027-01-06');await page.locator('#cash-amount').fill('30');await page.locator('#cash-save').click();await expect(page.locator('#cash-save-status')).toContainText('Not saved or not confirmed');
+ expect(await page.evaluate(()=>window.__TEST__.rows.cash_ledger_events.length)).toBe(2);
+ await page.evaluate(()=>{const r=window.__TEST__.rows.cash_ledger_events[1];r.entry=Object.fromEntries(Object.entries(r.entry).reverse());});
+ await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);expect(await page.evaluate(()=>window.__TEST__.rows.cash_ledger_events.length)).toBe(2);expect(await page.evaluate(()=>cashProjection().remaining)).toBe(7001);
 });

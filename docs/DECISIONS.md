@@ -352,9 +352,9 @@ Verify: index.html contains "reportedCashHandovers:"
 Prefer canonical payments/expenses/mortgages plus current handover evidence to a duplicate transaction
 store. Missing facts require a narrowly typed insert-only owner-scoped table, following D-055 rather
 than whole-settings-row writes. Handovers transfer custody; opening/remaining cover combined funds.
-Unallocated historical extras remain reported-only, not additive canonical cash. The foundation is
-unconnected while secure persistence and explicit reconciliation are pending. SQL proposal is still
-outstanding. Current Supabase sources consulted2026-12-15:
+Unallocated historical extras remain reported-only, not additive canonical cash. The local implementation uses explicit reconciliation annotations, session-guarded persistence and
+a Cash Reports view. The additive SQL proposal is `docs/sql/task-021-cash-ledger-events.sql`; it is
+not applied to production. PostgreSQL tests exercise RLS, corrections and serialized reimbursements. Current Supabase sources consulted2026-12-15:
 https://supabase.com/changelog.md and
 https://supabase.com/docs/guides/database/postgres/row-level-security .
 Move-out creates mode Deposit Applied through addPayment; this is settlement of already held deposit,

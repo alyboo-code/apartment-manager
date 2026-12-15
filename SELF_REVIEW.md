@@ -51,3 +51,16 @@ outside cash totals, personal expense vs reimbursement and Deposit Applied exclu
 Projection is unused; no claim of feature completeness, persistence security or rendered UI QA.
 Must finish: input/fact validation, imported-date certainty, explicit reconciliation/source links,
 server ownership and concurrent reimbursement/correction controls, lifecycle guards, UI and copy.
+
+## TASK-021 connected implementation self-check — 2026-12-15
+Reviewed scoped diff against contract and applicable QA: no source bill/payment/expense/mortgage writes,
+no generic auth/Restore/outbox change, owner filter and user_id on every new query/insert, failed reads
+visible, acknowledged writes only. Reuses currentHandovers/handoverTotals, existing tokens/forms and
+single-file architecture. Canonical identity by exact ID; explicit links only; Deposit Applied zero
+cash, personal reimbursement cash once, correction history retained. Integer cents and worked examples
+recorded. Stable modal/session identity guards before/after asynchronous boundaries; lost-response
+retry retains submitted ID. New handlers/DOM IDs have matching definitions/markup; no debug leftovers,
+new dependencies or secret material introduced. New schema outside canonical migration pending approval.
+Full/focused tests and independent PostgreSQL checks recorded in TEST_REPORT. Rendered views inspected.
+Would ship through the held process after independent review and explicit migration/release approval;
+would not deploy now. Physical devices and live API persistence remain unverified, recorded in STATUS.

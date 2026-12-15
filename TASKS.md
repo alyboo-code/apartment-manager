@@ -1232,7 +1232,7 @@ not cover this extension; fresh independent review and held human merge required
 <!-- TASK-021: explicit request; Risk: High; Execution: Solo -->
 ### TASK-021 — Unified monthly Cash Ledger
 owner: builder (codex)
-status: codex
+status: review
 Risk: High
 Execution: Solo
 Source: explicit Unified Monthly Cash Ledger request, 2026-12-15.
@@ -1240,7 +1240,7 @@ Source: explicit Unified Monthly Cash Ledger request, 2026-12-15.
 Objective: Add Cash inside Reports, retaining existing monthly/yearly Billing. Cash is combined
 apartment funds held by caretaker and manager, not manager custody or accrual profit.
 
-Files: index.html; tests/cash-ledger.spec.js; tests/support/supabase-stub.js (new table only);
+Files: index.html; tests/cash-ledger.spec.js; tests/sql/cash-ledger-security.py; tests/support/supabase-stub.js (new table only);
 docs/sql/task-021-cash-ledger-events.sql (proposal only); docs/ARCHITECTURE.md,
 docs/DATA_MODEL.md, docs/FEATURES.md, docs/DECISIONS.md, GLOSSARY.md, PLAN.md,
 TASKS.md (this task), SELF_REVIEW.md, CHANGELOG.md, TEST_REPORT.md, STATUS.md (pending).

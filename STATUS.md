@@ -212,3 +212,14 @@ limitations remain; opted-in legacy transfer/financial settlement refuse executi
 High/Solo contract and pure unconnected projection foundation only. Not review-ready. No SQL/event
 persistence, Reports UI, Messenger copy, account lifecycle verification or rendered UI evidence yet.
 Existing Billing remains active; no production/credentials/data accessed. See TASKS.md and TEST_REPORT.md.
+
+## TASK-021 — local Cash Ledger, independent review pending (2026-12-15)
+Worktree branch t3/unified-monthly-cash-ledger. See TASKS contract, CHANGELOG and TEST_REPORT for scoped
+implementation and verification. Production unchanged; no push/merge/migration/deployment authorized.
+Release holds: fresh independent code/security/rendered review; explicit approval of additive event
+table migration and application release; verify deployed source schema and backup/recovery before
+production. Local PostgreSQL security23/23; stubbed UI persistence and source preservation pass.
+No real Supabase/PostgREST or production cross-device persistence test performed. Real iOS Safari,
+Android Chrome usability and physical printer remain pending human verification (print unchanged).
+Unknown historical dates/funding/reconciliation prevent verified remaining. Reported historical values
+are not silently corrected. Events outside generic Restore/backup require explicit separate backup.

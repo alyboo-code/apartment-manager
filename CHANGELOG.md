@@ -493,3 +493,13 @@ Docker command present but engine pipe missing; no SQL verification performed. N
 Full npm test -- --workers=1 finished164 passed/0 failed; git diff --check clean. TASK-021 stays
 codex (unfinished), not review. Builder did not approve. Projection has test callers only and is
 explicitly flagged unconnected; do not treat this local checkpoint as production-ready code.
+
+## 2026-12-15 — TASK-021 local Cash Ledger implementation (review pending)
+Branch t3/unified-monthly-cash-ledger; foundation continued rather than restarted. Connected
+`deriveCashLedger`, `renderCashReport`, `loadCashFacts`, `saveCashFact` and `cashMonthText` in index.html.
+Preserved monthly/yearly Billing and canonical financial sources. Added scoped append-only fact
+persistence, correction/cancellation, stable-ID retry, account/session/modal guards, source annotations,
+explicit deduplication, payer/reimbursement tracking, Messenger copy and responsive controls.
+SQL proposal: docs/sql/task-021-cash-ledger-events.sql; synthetic security script under tests/sql.
+Updated relevant feature/model/architecture/decision docs and contract. No production data access,
+push, merge or deployment. Independent review and human release/migration approval remain required.

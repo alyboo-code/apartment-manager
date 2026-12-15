@@ -197,10 +197,16 @@ Deletes are hard deletes (`persistDelete()`), scoped by both `id` and `user_id`.
 the app stays usable without a connection — with the significant caveat that `loadDB()` currently
 mishandles a failed *read*, so offline-at-startup is not yet safe.
 
-## TASK-021 projection foundation — NOT a shipped feature
-`deriveCashLedger(source, handovers, facts, month)` is a pure, currently unused projection inside
-index.html. It has no persistence, UI, account reads or source mutations. It takes explicit source
-arrays and current-version manual facts, returns integer-cent movements, reported-only evidence and
-warnings. Remaining is null whenever evidence is incomplete. The active Reports path is unchanged.
-The event schema, persistence lifecycle, reconciliation annotations and Cash UI remain unimplemented.
-Do not deploy or describe TASK-021 as ready based on this foundation.
+## TASK-021 Cash Ledger — local implementation, release held
+`deriveCashLedger(source, handovers, facts, month)` derives integer-cent cash movements from existing
+sources without changing bills, payments, expenses or mortgages. `renderCashReport()` is a separate
+Reports mode; monthly/yearly Billing keeps its existing behavior. `currentHandovers()` supplies only
+current versions and cancelled entries are excluded; custody transfers never add combined cash.
+`loadCashFacts()` lazily loads owner-filtered append-only facts outside db/Restore/outbox. Session
+identity, request epochs and modal identity guard asynchronous reads and writes. `saveCashFact()`
+inserts one stable-ID fact and confirms uncertain responses by reading that ID before retrying.
+The proposed `cash_ledger_events` table stores only openings, owner remittances, reimbursements and
+explicit source annotations; the migration has not been applied to production. Missing schema and
+failed/malformed reads display an error instead of an empty ledger. Remaining is unknown unless
+opening, dates, funding and reconciliation evidence are complete. `cashMonthText()` shares the same
+projection with the screen. No automatic historical correction or source transaction creation occurs.

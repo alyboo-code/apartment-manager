@@ -294,6 +294,20 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   #bs-table col { width: auto !important; }
 }
 
+.cash-tools {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:1rem}.cash-tools .btn,.cash-form .btn {min-height:2.75rem}.cash-table small {display:block;color:var(--g700);white-space:normal}.cash-table td {white-space:normal;overflow-wrap:anywhere}.cash-form input,.cash-form select {font-size:1rem;min-height:2.75rem;max-width:100%}.cash-form {min-width:0}.cash-form h2 {font-size:1.125rem;overflow-wrap:anywhere}.cash-form label {margin-top:.75rem}#rep-content .stats-grid strong {display:block}.cash-table .btn {min-height:2.75rem}.cash-form :focus-visible {outline:2px solid var(--p);outline-offset:2px}
+
+#rep-mode-btn[hidden] {display:none!important}
+#modal-box:has(.cash-form) {padding:1rem}
+.cash-form .modal-ftr {flex-wrap:wrap}
+.cash-form .modal-hdr {align-items:flex-start;gap:.5rem}
+.cash-form .modal-close {min-width:2.75rem;min-height:2.75rem}
+.cash-form h2 {flex:1;min-width:0}
+.cash-form input[type="date"] {min-width:0;width:100%;padding:.5rem .25rem}
+@media screen and (max-width:640px) {
+ main .cash-table td {flex-wrap:wrap;gap:.5rem}
+ main .cash-table td::before {flex-basis:100%}
+ .cash-description {min-width:0;flex-basis:100%;text-align:left}
+}
 /* PRINT */
 #print-area { display: none; }
 @media print {
@@ -728,6 +742,7 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
       <select id="rep-y" onchange="renderReports()"></select>
     </div>
   </div>
+  <div class="cash-tools" role="group" aria-label="Report view"><button class="btn btn-out" id="rep-billing" onclick="setCashReport(false)">Billing report</button><button class="btn btn-out" id="rep-cash" onclick="setCashReport(true)">Cash Ledger</button></div>
   <div id="rep-content"></div>
 </section>
 
@@ -3211,6 +3226,9 @@ function deriveCashLedger(source, handovers, facts, month) {
   const current = list => { const replaced = new Set(list.map(x => x.supersedes).filter(Boolean)); return list.filter(x => !replaced.has(x.id)); };
   const activeFacts = current(facts);
   const annotations = activeFacts.filter(x => x.kind === 'annotation');
+  const activeHandovers=currentHandovers(handovers).filter(h=>!handoverCancelled(h));
+  const importedIds=new Set(activeHandovers.filter(h=>h.source).flatMap(h=>h.payments.map(l=>l.id)));
+  const fundedIds=new Set(activeHandovers.flatMap(h=>h.expenses.map(l=>l.id)));
   const annotation = (type, id) => {
     const matches = annotations.filter(x => x.sourceType === type && x.sourceId === id);
     if (matches.length > 1) warn(`Conflicting annotations: ${type}/${id}`);
@@ -3218,12 +3236,13 @@ function deriveCashLedger(source, handovers, facts, month) {
   };
   const add = (type, record, sign, label) => {
     const a = annotation(type, record.id), amount = cents(record.amount);
-    const date = a.dateStatus === 'unknown' || a.dateStatus === 'range' ? null : a.date || record.date;
+    const date = a.dateStatus === 'unknown' || a.dateStatus === 'range' ? null : a.dateStatus==='confirmed' ? a.date : record.date;
     const dated = validCalendarDate(date) ? date : null;
     const row = { id: type + ':' + record.id, sourceType: type, sourceId: record.id, date: dated,
       reportedFrom: a.from || null, reportedTo: a.to || null, amount, cash: amount === null ? null : sign * amount,
-      label, payer: a.payer || 'unknown', dateProvenance: a.date ? 'explicit annotation' : dated ? 'source date' : 'undated',
+      label, payer: a.payer || (type==='expense'&&fundedIds.has(record.id)?'apartment':'unknown'), dateProvenance: a.date ? 'explicit annotation' : dated ? 'source date' : 'undated',
       period: type === 'payment' ? (source.bills.find(b => b.id === record.billId) || {}).period || null : null };
+    if(type==='payment'&&importedIds.has(record.id)&&a.dateStatus!=='confirmed'){warn(`Historical collection date needs confirmation: ${row.id}`);row.dateProvenance='recorded historical date; not confirmed';}
     if (amount === null) warn(`Invalid amount: ${row.id}`);
     if (!dated) warn(`Unconfirmed actual date: ${row.id}`);
     if (a.amountSnapshot !== undefined && cents(a.amountSnapshot) !== amount) warn(`Annotated source amount changed: ${row.id}`);
@@ -3234,6 +3253,8 @@ function deriveCashLedger(source, handovers, facts, month) {
     if (type === 'payment' && record.mode === 'Deposit Applied') { row.cash = 0; row.label = 'Deposit applied to bill (no new cash)'; }
     if (type === 'payment' && a.classification === 'deposit') row.label = 'Refundable deposit received (liability)';
     if (type === 'expense' && a.classification === 'depositRefund') row.label = 'Refundable deposit returned (liability)';
+    if(a.linkType&&a.linkId){const linked=(a.linkType==='mortgage'?source.mortgages:a.linkType==='payment'?source.payments:source.expenses).find(x=>x.id===a.linkId);if(linked&&!(a.linkType===type&&a.linkId===record.id)){row.cash=0;row.label+=' (linked reference, cash counted at linked record)';if(cents(linked.amount)!==amount)warn(`Linked source amount differs: ${row.id}`);}else warn(`Invalid source link: ${row.id}`);}
+    if(type==='payment'){const b=source.bills.find(b=>b.id===record.billId);if(b&&b.roomNumber)row.label+=' · Room '+b.roomNumber;}
     rows.push(row);
   };
   // IDs, never coincidental amount/name/date matches, identify canonical source records.
@@ -3247,7 +3268,7 @@ function deriveCashLedger(source, handovers, facts, month) {
       seen.add(r.id); add(type, r, sign, type === 'expense' ? `${label}: ${r.description || r.category || r.id}` : label);
     }
   }
-  for (const h of currentHandovers(handovers).filter(h => !handoverCancelled(h))) {
+  for (const h of activeHandovers) {
     const t = handoverTotals(h);
     if (t.discrepancy) warn(`Handover ${h.id}: difference ${t.discrepancy.toFixed(2)}`);
     for (const [type, links, raw] of [['payment', h.payments, source.payments], ['expense', h.expenses, source.expenses]]) {
@@ -3261,16 +3282,26 @@ function deriveCashLedger(source, handovers, facts, month) {
     }
     for (const [kind, lines] of [['collection', h.collections || []], ['deduction', h.deductions || []]]) {
       lines.forEach((line, i) => {
-        reported.push({ id: `${h.id}:${kind}:${i}`, label: kind === 'collection' ? `Reported ${line.kind}` : `Reported deduction: ${line.label}`,
-          amount: cents(line.amount), from: h.from, to: h.to, date: null, cash: null, cycle: line.cycle || null,
-          allocation: kind === 'collection' && (!line.room || !line.cycle) ? 'unallocated' : 'reported only' });
-        warn(`Unreconciled reported ${kind}: ${h.id}/${i}; possible overlap requires explicit source reconciliation`);
+        const id=`${h.id}:${kind}:${i}`, a=annotation('reported',id), amount=cents(line.amount);
+        const item={id,label:kind==='collection'?`Reported ${line.kind}`:`Reported deduction: ${line.label}`,amount,from:h.from,to:h.to,date:null,cash:null,cycle:line.cycle||null,allocation:kind==='collection'&&(!line.room||!line.cycle)?'unallocated':'reported only'};
+        if(a.linkType&&a.linkId){
+          const linked=(a.linkType==='payment'?source.payments:a.linkType==='mortgage'?source.mortgages:source.expenses).find(x=>x.id===a.linkId);
+          if(linked&&((kind==='collection'&&a.linkType==='payment')||(kind==='deduction'&&a.linkType==='expense'))){if(cents(linked.amount)!==amount)warn(`Reported link amount differs: ${id}`);return;}
+          warn(`Invalid reported link: ${id}`);
+        }
+        if(a.dateStatus==='confirmed'&&validCalendarDate(a.date)&&amount!==null){
+          const cash=kind==='collection'?amount:a.payer==='apartment'?-amount:a.payer==='personal'?0:null;
+          rows.push({...item,date:a.date,cash,sourceType:'reported',sourceId:id,payer:a.payer||'unknown',flow:kind==='collection'?'in':'out',dateProvenance:'explicitly confirmed reported line'});
+          if(cash===null)warn(`Funding unknown: ${id}`);
+        }else{
+          reported.push(item);warn(`Unreconciled reported ${kind}: ${h.id}/${i}; possible overlap requires explicit source reconciliation`);
+        }
       });
     }
     if (h.prior) warn(`Prior internal handovers have no precise dates: ${h.id}; excluded from cash movements`);
   }
   const reimbursements = new Map();
-  for (const f of activeFacts.filter(x => ['remittance', 'reimbursement'].includes(x.kind))) {
+  for (const f of activeFacts.filter(x => ['remittance', 'reimbursement'].includes(x.kind)&&(!validCalendarDate(x.date)||x.date.slice(0,7)<=month))) {
     const amount = cents(f.amount), date = validCalendarDate(f.date) ? f.date : null;
     let cash = amount === null ? null : -amount;
     if (!date) warn(`Unconfirmed actual date: ${f.id}`);
@@ -3297,6 +3328,7 @@ function deriveCashLedger(source, handovers, facts, month) {
   if (opening && openings.filter(x => x.date === opening.date).length > 1) warn('Conflicting opening balances');
   const openingAmount = opening ? cents(opening.amount) : null;
   if (opening && openingAmount === null) warn('Invalid opening balance');
+  for(const e of source.expenses){if(!annotation('expense',e.id).linkId&&source.mortgages.some(m=>m.date===e.date&&cents(m.amount)===cents(e.amount)))warn(`Possible mortgage/expense overlap: ${e.id}; review, do not auto-match`);}
   const monthly = rows.filter(r => r.date && r.date.slice(0, 7) === month).sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   const undated = rows.filter(r => !r.date);
   const interval = opening ? rows.filter(r => r.date && r.date >= opening.date && r.date.slice(0, 7) <= month) : [];
@@ -3305,11 +3337,130 @@ function deriveCashLedger(source, handovers, facts, month) {
   const verified = openingAmount !== null && warnings.length === 0 && !interval.some(r => r.cash === null);
   return { month, rows: monthly, undated, reported, warnings, opening: opening ? { date: opening.date, amount: openingAmount } : null,
     knownMovement, remaining: verified ? openingAmount + knownMovement : null, verified,
-    collections: monthly.filter(r => r.sourceType === 'payment').reduce((n,r) => n + (r.cash || 0), 0),
-    apartmentOutflows: monthly.filter(r => ['expense','mortgage','reimbursement','remittance'].includes(r.sourceType)).reduce((n,r) => n - (r.cash || 0), 0) };
+    collections: monthly.filter(r => r.sourceType === 'payment'||r.flow==='in').reduce((n,r) => n + (r.cash || 0), 0),
+    apartmentOutflows: monthly.filter(r => (['expense','mortgage','reimbursement','remittance'].includes(r.sourceType)||r.flow==='out')).reduce((n,r) => n - (r.cash || 0), 0) };
+}
+
+let cashReport = false;
+let cashState = { owner:null, status:'idle', rows:[], seq:0 };
+let cashDraft = null;
+function cashCanonical(x){return JSON.stringify(x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);}
+function cashFacts() { return cashState.rows.map(r=>({...r.entry,id:r.id,supersedes:r.supersedes})); }
+function cashCurrentFacts() { const f=cashFacts(), replaced=new Set(f.map(x=>x.supersedes).filter(Boolean)); return f.filter(x=>!replaced.has(x.id)&&x.kind!=='cancel'); }
+function setCashReport(value) {
+  cashReport=value;
+  document.getElementById('rep-mode-btn').hidden=value;
+  document.getElementById('rep-m').style.display=value||repMode==='month'?'':'none';
+  document.getElementById('rep-cash').setAttribute('aria-pressed',String(value));document.getElementById('rep-billing').setAttribute('aria-pressed',String(!value));
+  renderReports();
+}
+function refreshCashReport() { cashState.status='idle'; if(_hoState.owner===(_session&&_session.user.id)) _hoState.status='idle'; renderReports(); }
+async function loadCashFacts() {
+  const session=_session,owner=session&&session.user.id;if(!owner)return;
+  const seq=cashState.seq+1;cashState={owner,status:'loading',rows:[],seq};
+  let res;try {res=await _sb.from('cash_ledger_events').select('*').eq('user_id',owner);}catch(e){res={error:e};}
+  if(_session!==session||cashState.seq!==seq)return;
+  const valid=r=>{
+    const e=r&&r.entry;if(!r||r.user_id!==owner||typeof r.id!=='string'||!e||e.version!==1)return false;
+    if(e.kind==='cancel')return typeof r.supersedes==='string'&&typeof e.note==='string';
+    if(['opening','remittance','reimbursement'].includes(e.kind))return validCalendarDate(e.date)&&typeof e.amount==='number'&&moneyValue(e.amount)&&Number.isSafeInteger(Math.round(e.amount*100))&&(e.kind==='opening'||e.amount>0)&&(e.kind!=='reimbursement'||typeof e.sourceId==='string');
+    return e.kind==='annotation'&&['payment','expense','mortgage','reported'].includes(e.sourceType)&&typeof e.sourceId==='string'&&['source','confirmed','unknown'].includes(e.dateStatus)&&['ordinary','deposit','depositRefund'].includes(e.classification)&&(e.dateStatus!=='confirmed'||validCalendarDate(e.date))&&(!Object.prototype.hasOwnProperty.call(e,'payer')||['unknown','apartment','personal'].includes(e.payer));
+  };
+  cashState=res.error||!Array.isArray(res.data)||!res.data.every(valid)
+    ?{owner,seq,status:'error',rows:[],message:res.error&&res.error.message||'Invalid cash records'}
+    :{owner,seq,status:'ready',rows:res.data};
+  if(cashReport)renderReports();
+}
+function cashSource(type,id) {
+  return (type==='payment'?db.payments:type==='expense'?db.expenses:type==='mortgage'?db.mortgages:[]).find(r=>r.id===id);
+}
+function cashMoney(cents) {return cents===null||cents===undefined?'Not verified':fmt(cents/100);}
+function cashProjection() {return deriveCashLedger(db,handoverList(),cashCurrentFacts(),getPer('rep-m','rep-y'));}
+function renderCashReport() {
+  const el=document.getElementById('rep-content'),owner=_session&&_session.user.id;
+  if(!owner){el.innerHTML='';return;}
+  if(cashState.owner!==owner||cashState.status==='idle')loadCashFacts();
+  if(_hoState.owner!==owner||_hoState.status==='idle')loadHandovers();
+  if(cashState.owner!==owner||cashState.status!=='ready'||!handoversReady()) {
+    const error=cashState.status==='error'||_hoState.status==='error';
+    el.innerHTML=`<div class="card"><h2>Cash Ledger</h2><p role="status">${error?'Could not load cash records. No balance can be verified.':'Loading cash records…'}</p>${error?'<button class="btn btn-out" onclick="refreshCashReport()">Retry cash records</button>':''}</div>`;return;
+  }
+  if(_hoState.rows.length!==handoverList().length){el.innerHTML='<div class="card"><p>Some handover records could not be interpreted. No cash balance can be verified. Review handover history before continuing.</p><button class="btn btn-out" onclick="refreshCashReport()">Retry cash records</button></div>';return;}
+  const r=cashProjection(),f=cashCurrentFacts();
+  const money=cashMoney;
+  const sourceButton=row=>['payment','expense','mortgage','reported'].includes(row.sourceType)?`<button class="btn btn-out" data-type="${escAttr(row.sourceType)}" data-id="${escAttr(row.sourceId)}" onclick="openCashFact('annotation',this.dataset.type,this.dataset.id)">Review</button>`:'';
+  const rowHTML=row=>`<tr><td>${esc(row.date||'Not confirmed')}</td><td><div class="cash-description">${esc(row.label)}${row.period?'<small>Bill: '+esc(row.period)+'</small>':''}<small>${esc(row.dateProvenance||'Reported range')} ${['expense','mortgage','reported'].includes(row.sourceType)&&row.payer?' · '+esc(row.payer)+' funds':''}${row.owed!==undefined?' · Reimbursement owed '+money(row.owed):''}</small></div></td><td>${money(row.amount)}</td><td>${row.cash===null?'Needs review':row.cash>0?'+'+money(row.cash):money(row.cash)}</td><td>${sourceButton(row)}${row.sourceType==='expense'&&row.payer==='personal'?`<button class="btn btn-out" data-id="${escAttr(row.sourceId)}" onclick="openCashFact('reimbursement','expense',this.dataset.id)">Reimburse</button>`:''}</td></tr>`;
+  el.innerHTML=`<div class="cash-tools"><h2>Cash Ledger · ${esc(perLabel(r.month))}</h2><button class="btn btn-p" onclick="copyCashMonth()">Copy month for Messenger</button><button class="btn btn-out" onclick="openCashFact('remittance')">Given to Mom</button><button class="btn btn-out" onclick="openCashFact('opening')">Set opening balance</button><button class="btn btn-out" onclick="refreshCashReport()">Refresh</button></div>
+    <p>Remaining is measured from the opening date${r.opening?' ('+esc(r.opening.date)+')':''}; earlier monthly movements are shown but not added again.</p><p>Apartment funds held by caretaker and manager together. Internal handovers are transfers, not extra income. Billing report remains separate.</p>
+    <div class="stats-grid"><div class="card">Opening at ${r.opening?esc(r.opening.date):'start date not set'}<strong>${r.opening?money(r.opening.amount):'Not configured'}</strong></div><div class="card">Dated collections<strong>${money(r.collections)}</strong></div><div class="card">Apartment cash out<strong>${money(r.apartmentOutflows)}</strong></div><div class="card">Remaining ${r.verified?'verified':'not verified'}<strong>${money(r.remaining)}</strong></div></div>
+    <div class="card"><div class="tbl-wrap"><table class="cash-table"><thead><tr><th>Date</th><th>What happened</th><th>Amount</th><th>Apartment cash</th><th>Review</th></tr></thead><tbody>${r.rows.length?r.rows.map(rowHTML).join(''):'<tr><td colspan="5">No dated movements this month. This is not proof of zero cash.</td></tr>'}</tbody></table></div></div>
+    <details class="card" open><summary>Needs review (${r.warnings.length})</summary><ul>${r.warnings.map(w=>'<li>'+esc(w)+'</li>').join('')||'<li>No unresolved discrepancies.</li>'}</ul>
+    ${r.reported.length?'<h3>Reported collections and deductions — separate, not verified cash</h3>':''}${r.reported.map(x=>`<p>${esc(x.label)} · ${money(x.amount)} · reported ${esc(x.from||'?')}–${esc(x.to||'?')} ${esc(x.allocation||'')} <button class="btn btn-out" data-id="${escAttr(x.id)}" onclick="openCashFact('annotation','reported',this.dataset.id)">Review reported line</button></p>`).join('')}
+    ${r.undated.length?'<h3>Date not confirmed — not placed in a month</h3><table class="cash-table"><tbody>'+r.undated.map(rowHTML).join('')+'</tbody></table>':''}</details>
+    <details class="card"><summary>Saved openings, remittances and review history</summary>${f.map(x=>`<p>${esc(x.date||x.kind)} · ${esc(x.kind)} ${x.amount!==undefined?fmt(x.amount):''} <button class="btn btn-out" data-id="${escAttr(x.id)}" onclick="openCashCorrection(this.dataset.id)">Correct</button> <button class="btn btn-out" data-id="${escAttr(x.id)}" onclick="cancelCashFact(this.dataset.id)">Cancel fact</button></p>`).join('')||'<p>No additional facts recorded.</p>'}<p>${cashFacts().length} version(s) retained; corrections do not erase history.</p></details>`;
+}
+function cashMonthText(r) {
+  const lines=[`Apartment cash · ${perLabel(r.month)}`,`Remaining covers opening date onward; earlier movements are not added twice.`,`Opening (${r.opening?r.opening.date:'not set'}): ${r.opening?cashMoney(r.opening.amount):'Not configured'}`,`Dated collections: ${cashMoney(r.collections)}`,`Apartment cash out: ${cashMoney(r.apartmentOutflows)}`,`Remaining: ${cashMoney(r.remaining)}`, '', 'Itemized movements:'];
+  r.rows.forEach(x=>lines.push(`${x.date} · ${x.label}: ${cashMoney(x.amount)}${x.payer?' · '+x.payer+' funds':''}${x.period?' · bill '+x.period:''}${x.owed!==undefined?' · reimbursement owed '+cashMoney(x.owed):''}`));
+  r.reported.forEach(x=>lines.push(`REPORTED ONLY · ${x.label}: ${cashMoney(x.amount)} · ${x.from||'?'}–${x.to||'?'} · ${x.allocation||'unconfirmed'}`));
+  r.undated.forEach(x=>lines.push(`DATE NOT CONFIRMED · ${x.label}: ${cashMoney(x.amount)}`));
+  lines.push('','Unresolved:',...(r.warnings.length?r.warnings:['None.']),'Internal handovers are transfers, not new income. Personal reimbursements are not second expenses. Mortgage and refundable deposits are separate from operating expenses.');
+  return lines.join('\n');
+}
+function copyCashMonth(){if(cashState.status==='ready'&&handoversReady())copyText(cashMonthText(cashProjection()),'Monthly cash report copied');}
+function cancelCashFact(id){const old=cashCurrentFacts().find(x=>x.id===id);if(old)openCashFact('cancel',old.sourceType,old.sourceId,old);}
+function openCashCorrection(id){const old=cashCurrentFacts().find(x=>x.id===id);if(old)openCashFact(old.kind,old.sourceType,old.sourceId,old);}
+function openCashFact(kind,sourceType='',sourceId='',old=null) {
+  if(!cashReport||cashState.status!=='ready'||cashState.owner!==(_session&&_session.user.id))return;
+  const prior=old||(kind==='annotation'&&cashCurrentFacts().find(x=>x.kind==='annotation'&&x.sourceType===sourceType&&x.sourceId===sourceId));
+  const raw=cashSource(sourceType,sourceId),a=prior||{};
+  cashDraft={id:uid(),session:_session,owner:_session.user.id,kind,sourceType,sourceId,supersedes:prior?prior.id:null};
+  const input=(id,label,type,value)=>`<label for="cash-${id}">${label}</label><input id="cash-${id}" type="${type}" value="${escAttr(value)}" ${type==='number'?'min="0" step="0.01"':''}>`;
+  const select=(id,label,values,value)=>`<label for="cash-${id}">${label}</label><select id="cash-${id}">${values.map(([k,v])=>`<option value="${k}" ${value===k?'selected':''}>${v}</option>`).join('')}</select>`;
+  openModal(`<form id="cash-form" class="cash-form" onsubmit="event.preventDefault();saveCashFact()"><div class="modal-hdr"><h2>${kind==='opening'?'Opening at start of date':kind==='remittance'?'Money given to Mom':kind==='reimbursement'?'Repay personal expense':kind==='cancel'?'Cancel cash fact':'Review source facts'}</h2><button type="button" class="modal-close" aria-label="Close" onclick="closeModal()">×</button></div>
+    <p>${kind==='annotation'?'This confirms how the existing record appears in Cash Ledger. Original records remain unchanged.':'Only this missing cash fact will be added. No bill or expense is generated.'}</p>
+    ${kind==='annotation'?select('date-status','Actual date status',[['source','Keep recorded date'],['confirmed','Confirm actual date'],['unknown','Not confirmed']],a.dateStatus||'source'):''}
+    ${input('date',kind==='opening'?'Balance at start of date':'Actual transaction date','date',a.date|| (kind==='annotation'?'':manilaToday()))}
+    ${!['annotation','cancel'].includes(kind)?input('amount','Amount (₱)','number',a.amount===undefined?'':a.amount):''}
+    ${kind==='annotation'&&sourceType!=='payment'?select('payer','Paid using',[['unknown','Not confirmed'],['apartment','Apartment funds'],['personal','Personal funds']],a.payer||'unknown'):''}
+    ${kind==='annotation'?select('classification','Classification',[['ordinary','Ordinary collection / expense'],...(sourceType==='payment'?[['deposit','Refundable deposit received']]:sourceType==='expense'?[['depositRefund','Refundable deposit returned']]:[])],a.classification||'ordinary'):''}
+    ${kind==='annotation'&&['reported','expense'].includes(sourceType)?select('link','Already recorded as',[['','No linked record confirmed'],...(sourceType==='reported'&&sourceId.includes(':collection:')?db.payments.map(r=>['payment:'+r.id,'Payment · '+r.date+' · '+fmt(r.amount)]):sourceType==='reported'?db.expenses.map(r=>['expense:'+r.id,'Expense · '+r.description+' · '+fmt(r.amount)]):db.mortgages.map(r=>['mortgage:'+r.id,'Mortgage · '+r.date+' · '+fmt(r.amount)]))],a.linkType?a.linkType+':'+a.linkId:''):''}
+    ${input('note',prior?'Correction reason (required)':'Note (optional)','text','')}
+    <p role="status" id="cash-save-status"></p><div class="modal-ftr"><button type="button" class="btn btn-sec" onclick="closeModal()">Cancel</button><button id="cash-save" class="btn btn-p" type="submit">Save cash fact</button></div></form>`);
+  cashDraft.form=document.getElementById('cash-form');document.getElementById('cash-date').focus();
+}
+async function saveCashFact() {
+  const d=cashDraft,form=document.getElementById('cash-form');if(!d||d.form!==form||_session!==d.session||!_session||d.owner!==_session.user.id)return;
+  const button=document.getElementById('cash-save'),status=document.getElementById('cash-save-status');if(button.disabled)return;
+  const get=id=>document.getElementById('cash-'+id), date=get('date').value,note=get('note').value.trim();
+  if(d.supersedes&&!note){status.textContent='Enter why this is being corrected.';return;}
+  const e={version:1,kind:d.kind,date,note};
+  if(d.kind==='annotation') {
+    Object.assign(e,{sourceType:d.sourceType,sourceId:d.sourceId,dateStatus:get('date-status').value,classification:get('classification').value});
+    if(get('payer'))e.payer=get('payer').value;
+    if(e.dateStatus==='confirmed'&&!validCalendarDate(date)){status.textContent='Enter the actual date or choose Not confirmed.';return;}
+    const raw=cashSource(d.sourceType,d.sourceId);if(raw)e.amountSnapshot=+raw.amount;
+    if(get('link')&&get('link').value){const value=get('link').value,colon=value.indexOf(':');e.linkType=value.slice(0,colon);e.linkId=value.slice(colon+1);}
+  } else if(d.kind!=='cancel') {
+    e.amount=Number(get('amount').value);
+    if(get('amount').value===''||!validCalendarDate(date)||!moneyValue(e.amount)||(d.kind!=='opening'&&e.amount<=0)){status.textContent='Enter a valid date and amount.';return;}
+    if(d.kind==='reimbursement')e.sourceId=d.sourceId;
+  }
+  const payload={id:d.id,user_id:d.owner,supersedes:d.supersedes,entry:e};
+  if(d.pendingPayload&&JSON.stringify(d.pendingPayload)!==JSON.stringify(payload)){status.textContent='Retry the same submitted values first; then use Correct if needed.';return;}
+  d.pendingPayload=payload;button.disabled=true;status.textContent='Saving…';
+  const active=()=>cashDraft===d&&document.getElementById('cash-form')===form&&document.getElementById('overlay').classList.contains('open')&&_session===d.session&&_session.user.id===d.owner;
+  try {
+    const found=await _sb.from('cash_ledger_events').select('*').eq('user_id',d.owner).eq('id',d.id);
+    if(!active())return;if(found.error)throw found.error;
+    if(found.data.length) {if(cashCanonical(found.data[0].entry)!==cashCanonical(e))throw new Error('Conflicting saved ID. Reload cash records.');}
+    else {d.uncertain=true;const res=await _sb.from('cash_ledger_events').insert(payload);if(res.error){if(res.error.code)d.uncertain=false;throw res.error;}d.uncertain=false;}
+    if(!active()){if(_session===d.session)await loadCashFacts();return;}status.textContent='Saved to account.';button.disabled=false;cashDraft=null;closeModal();await loadCashFacts();
+  }catch(err){if(!d.uncertain)d.pendingPayload=null;if(active()){status.textContent='Not saved or not confirmed. Keep this window open and retry the same values. '+(err.message||'Connection failed');button.disabled=false;}}
 }
 
 function renderReports() {
+  if(cashReport){renderCashReport();return;}
   if (repMode === 'year') { renderYearReport(); return; }
   const p = getPer('rep-m', 'rep-y');
   const occ = getOccupancy(p);
@@ -5102,6 +5253,7 @@ async function loadHandovers() {
   // Hard Rule 4: a failed read is shown as an error, never as an empty history.
   _hoState = res.error ? { owner, status: 'error', rows: [], message: res.error.message } : { owner, status: 'ready', rows: Array.isArray(res.data) ? res.data : [] };
   renderHandovers();
+  if(cashReport)renderReports();
 }
 function currentHandovers(list = handoverList()) {
   const replaced = new Set(list.map(h => h.supersedes).filter(Boolean));
