@@ -113,3 +113,14 @@ Official setup reference: https://supabase.com/docs/guides/ai-tools/mcp .
 Counts/RLS assertions alone do not supply exact DDL, function definitions, explicit grants, API
 exposure or a consistent recoverable export. No new production verification, backup or matched
 migration is claimed until those checks execute successfully. Release recommendation remains NO-GO.
+
+## Secure-input receipt and validation update
+Both reopened secure-entry files were saved despite the interrupted tool display and remain available.
+Checked only scoped credential format/use; secret values were never printed or copied into evidence.
+Database input contains a PostgreSQL URI but is not parseable as a usable connection string.
+API input is a Supabase management personal access token, not an ordinary apartment-session JWT.
+Attempted exact-project GET and read-only SQL endpoints with that token: all returned HTTP403 with
+insufficient privileges. Used only GET and SELECT with API read_only=true / read-only query endpoint.
+No credential files outside the explicit secure inputs accessed; no production mutations performed.
+No backup or matching-environment rehearsal claimed. Qualification remains NO-GO pending a usable
+existing connection and project-authorized access; no automatic new secret prompts or role changes.

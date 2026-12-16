@@ -944,3 +944,14 @@ was written. No Supabase tools exposed or CLI/psql/pg_dump on PATH. Default brow
 redirected to Supabase sign-in; own tab closed. No credentials/config files read. One consolidated
 secure DB/session input batch opened; no automatic retries or release approval requests. Remaining
 gates and exact access matrix recorded in production qualification report.
+
+## Secure-input receipt and validation update
+Both reopened secure-entry files were saved despite the interrupted tool display and remain available.
+Checked only scoped credential format/use; secret values were never printed or copied into evidence.
+Database input contains a PostgreSQL URI but is not parseable as a usable connection string.
+API input is a Supabase management personal access token, not an ordinary apartment-session JWT.
+Attempted exact-project GET and read-only SQL endpoints with that token: all returned HTTP403 with
+insufficient privileges. Used only GET and SELECT with API read_only=true / read-only query endpoint.
+No credential files outside the explicit secure inputs accessed; no production mutations performed.
+No backup or matching-environment rehearsal claimed. Qualification remains NO-GO pending a usable
+existing connection and project-authorized access; no automatic new secret prompts or role changes.

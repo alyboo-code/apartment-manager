@@ -261,3 +261,14 @@ No connector/CLI auth available here; configured browser profile requires Supaba
 consolidated two-field secure access batch requested; no provider credential/config files read.
 Catalog/API, protected export/recovery and matched-environment migration gates still pending. See
 qualification report for exact access matrix. No production changes or release approval requested.
+
+## Secure-input receipt and validation update
+Both reopened secure-entry files were saved despite the interrupted tool display and remain available.
+Checked only scoped credential format/use; secret values were never printed or copied into evidence.
+Database input contains a PostgreSQL URI but is not parseable as a usable connection string.
+API input is a Supabase management personal access token, not an ordinary apartment-session JWT.
+Attempted exact-project GET and read-only SQL endpoints with that token: all returned HTTP403 with
+insufficient privileges. Used only GET and SELECT with API read_only=true / read-only query endpoint.
+No credential files outside the explicit secure inputs accessed; no production mutations performed.
+No backup or matching-environment rehearsal claimed. Qualification remains NO-GO pending a usable
+existing connection and project-authorized access; no automatic new secret prompts or role changes.
