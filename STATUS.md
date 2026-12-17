@@ -10,6 +10,16 @@ TASK-002 first. Each is Risk High / Solo and lands `approved` (held for human me
 
 ## Last shipped
 
+**TASK-021 — Unified monthly Cash Ledger — released 2026-12-17.** Owner's consolidated release approval
+(Option 1). Messenger report rewritten for Mom (grouped by bill month, payment date vs bill month,
+expenses, handovers, given to Mom, balance, plain "Still to confirm"; no ids); independent review
+APPROVED. Release: read-only baseline equal to qualification (row hashes), fresh protected backup,
+unchanged migration applied (cash_ledger_events: RLS on, owner SELECT/INSERT policies, authenticated
+SELECT+INSERT only, trigger enabled, 0 rows), source fingerprint identical after; anon REST read and
+insert refused. Evidence in the private release folder. Recovery procedure with permission-restoration
+steps: docs/TASK021_PRODUCTION_QUALIFICATION.md. Known open items are shown in the app's Needs review
+(opening balance not set, unconfirmed historical dates, unexplained handover difference).
+
 **Bill sheet compact density (lightweight, UI only) — released 2026-12-10** (main be7d596). Compact rows
 are the desktop default (~31px with 21 rooms), icon note buttons, one-line notes with click-to-expand,
 pinned header and TOTAL row, zebra rows; per-device toggle `apt_bs_density`. Phone cards, print, columns

@@ -81,7 +81,7 @@ test('Cash payer review and partial reimbursement preserve expense and Messenger
  await page.evaluate(()=>openCashFact('annotation','expense','repair'));await page.selectOption('#cash-payer','personal');await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);
  await page.evaluate(()=>openCashFact('reimbursement','expense','repair'));await page.locator('#cash-date').fill('2027-01-08');await page.locator('#cash-amount').fill('25');await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);
  await expect.poll(()=>page.evaluate(()=>cashProjection().remaining)).toBe(7501);
- const text=await page.evaluate(()=>cashMonthText(cashProjection()));expect(text).toContain('Repair');expect(text).toContain('personal funds');expect(text).toContain('₱50.00');expect(text).toContain('Personal expense reimbursement');expect(text).toContain('₱75.01');
+ const text=await page.evaluate(()=>cashMonthText(cashProjection()));expect(text).toContain('Repair');expect(text).toContain('personal funds');expect(text).toContain('₱50.00');expect(text).toContain('Repaid personal expense');expect(text).toContain('Jan 7 · Repairs – Repair: ₱75.00 (personal funds, still to repay ₱50.00)');expect(text).not.toContain('repair');expect(text).toContain('₱75.01');
  await page.evaluate(()=>{window.copiedCash='';copyText=(t)=>window.copiedCash=t;});await page.getByRole('button',{name:'Copy month for Messenger'}).click();expect(await page.evaluate(()=>window.copiedCash)).toBe(text);
  expect((await app.db()).expenses).toEqual(original.expenses);
 });
@@ -196,4 +196,21 @@ test('effective confirmed dates drive duplicate warnings and candidate-specific 
  await page.evaluate(()=>openCashFact('annotation','payment','jan'));await page.locator('#cash-separate').check();await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);await expect.poll(()=>page.evaluate(()=>cashProjection().verified)).toBe(true);expect(await page.evaluate(()=>cashProjection().remaining)).toBe(20002);
  const s=source();s.payments=[{id:'p',date:'2027-02-02',amount:10}];const h=handover({payments:[],collections:[{kind:'electricity',amount:10,room:'',cycle:''}],cash:10});
  const result=await page.evaluate(({s,h})=>deriveCashLedger(s,[h],[{kind:'opening',date:'2027-01-01',amount:100},{kind:'annotation',sourceType:'payment',sourceId:'p',dateStatus:'confirmed',date:'2027-01-02',sourceSnapshot:cashCanonical(s.payments[0])},{kind:'annotation',sourceType:'reported',sourceId:'h:collection:0',dateStatus:'confirmed',date:'2027-01-02'}],'2027-01'),{s,h});expect(result.warnings.join(' ')).toContain('Possible reported/canonical overlap');expect(result.remaining).toBeNull();
+});
+test('Messenger report is concise, grouped by bill month, and never exposes internal IDs',async({app,page})=>{
+ const s={bills:[{id:'bill-dec-uuid-1',period:'2026-12',roomNumber:'R01'},{id:'bill-jan-uuid-2',period:'2027-01',roomNumber:'R02'},{id:'bill-feb-uuid-3',period:'2027-02',roomNumber:'R03'}],
+  payments:[{id:'pay-uuid-aaa',billId:'bill-dec-uuid-1',date:'2027-01-05',amount:100},{id:'pay-uuid-bbb',billId:'bill-jan-uuid-2',date:'2027-01-06',amount:200},{id:'pay-uuid-ccc',billId:'bill-feb-uuid-3',date:'2027-01-07',amount:300}],
+  expenses:[{id:'exp-uuid-ddd',date:'2027-01-08',amount:50,description:'Electricity (Building)'},{id:'exp-uuid-eee',date:'2027-01-09',amount:20,description:''}],mortgages:[]};
+ const h={id:'ho-uuid-fff',supersedes:null,date:'2027-01-10',from:'2027-01-01',to:'2027-01-10',source:'imported',payments:[{id:'pay-uuid-aaa',amount:90,by:'caretaker',kind:'rent'}],expenses:[],collections:[{kind:'electricity',room:'',cycle:'',amount:75.48}],deductions:[{label:'Caretaker salary',amount:20}],prior:0,cash:150,transfer:0};
+ const facts=[{id:'fact-uuid-ggg',kind:'remittance',date:'2027-01-11',amount:40}];
+ await app.authenticate();await app.goto();const text=await page.evaluate(x=>cashMonthText(deriveCashLedger(x.s,[x.h],x.facts,'2027-01'),[x.h]),{s,h,facts});
+ for(const id of ['uuid','bill-','pay-','exp-','ho-','fact-','payment:','expense:'])expect(text).not.toContain(id);
+ expect(text).toContain("• For this month's bills: ₱200.00");expect(text).toContain("  - Paid Jan 6 · January 2027 bills: ₱200.00 (1 payment · Rooms R02)");
+ expect(text).toContain("• For earlier months' bills: ₱100.00");
+ expect(text).toContain('• Advance payments (future bills): ₱300.00');expect(text).toContain('  - Paid Jan 7 · February 2027 bills');
+ expect(text).toContain('• Jan 8 · Electricity (Building): ₱50.00 (paid from: not confirmed)');expect(text).toContain('• Jan 9 · Expense: ₱20.00');
+ expect(text).toContain('• Jan 10 · received ₱150.00');expect(text).toContain('Given to Mom:\n• Jan 11: ₱40.00');
+ expect(text).toContain('• Remaining: Not verified yet');expect(text).toContain('Opening balance not set');expect(text).toContain('₱75.48 electricity reported by caretaker, not yet assigned to rooms');
+ expect(text).toContain('Paid from apartment or personal funds not confirmed: 2 expenses');expect(text).toContain('1 record changed after a handover was recorded');expect(text).toContain('  - Paid Jan 5 (date from caretaker, not confirmed) · December 2026 bills');expect(text).toContain('Handover Jan 10: ₱4.52 more than expected');expect(text).toContain('₱20.00 Caretaker salary – reported by caretaker, not confirmed');expect(text).toContain('Details: Reports → Cash Ledger → Needs review in the app.');
+ const lines=text.split('\n');expect(lines.length).toBeLessThanOrEqual(40);expect(lines.every(l=>l.length<=160)).toBe(true);
 });

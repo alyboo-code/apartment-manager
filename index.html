@@ -294,7 +294,7 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   #bs-table col { width: auto !important; }
 }
 
-.cash-tools {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:1rem}.cash-tools .btn,.cash-form .btn,#rep-content:has(.cash-tools) .btn,#rep-content:has([onclick="refreshCashReport()"]) .btn {min-height:2.75rem}.cash-table small {display:block;color:var(--g700);white-space:normal}.cash-table td {white-space:normal;overflow-wrap:anywhere}.cash-form input,.cash-form select {font-size:1rem;min-height:2.75rem;max-width:100%}.cash-form {min-width:0}.cash-form h2 {font-size:1.125rem;overflow-wrap:anywhere}.cash-form label {margin-top:.75rem}#rep-content .stats-grid strong {display:block}.cash-table .btn {min-height:2.75rem}.cash-form :focus-visible {outline:2px solid var(--p);outline-offset:2px}
+.cash-tools {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:1rem}.cash-tools .btn,.cash-form .btn,#rep-content:has(.cash-tools) .btn,#rep-content:has([onclick="refreshCashReport()"]) .btn {min-height:2.75rem}.cash-table small {display:block;color:var(--g700);white-space:normal}.cash-table td {white-space:normal;overflow-wrap:anywhere}.cash-form input,.cash-form select {font-size:1rem;min-height:2.75rem;max-width:100%}.cash-form {min-width:0}.cash-form h2 {font-size:1.125rem;overflow-wrap:anywhere}.cash-form label {margin-top:.75rem}#rep-content .stats-grid strong {display:block}.cash-table .btn {min-height:2.75rem;white-space:nowrap}.cash-form :focus-visible {outline:2px solid var(--p);outline-offset:2px}
 
 #rep-mode-btn[hidden] {display:none!important}
 #modal-box:has(.cash-form) {padding:1rem}
@@ -3435,12 +3435,61 @@ function renderCashReport() {
     ${r.undated.length?'<h3>Date not confirmed — not placed in a month</h3><table class="cash-table"><tbody>'+r.undated.map(rowHTML).join('')+'</tbody></table>':''}</details>
     <details class="card"><summary>Saved openings, remittances and review history</summary>${f.map(x=>`<p>${esc(x.date||x.kind)} · ${esc(x.kind)} ${x.amount!==undefined?fmt(x.amount):''} <button class="btn btn-out" data-id="${escAttr(x.id)}" onclick="openCashCorrection(this.dataset.id)">Correct</button> <button class="btn btn-out" data-id="${escAttr(x.id)}" onclick="cancelCashFact(this.dataset.id)">Cancel fact</button></p>`).join('')||'<p>No additional facts recorded.</p>'}<p>${cashFacts().length} version(s) retained; corrections do not erase history.</p></details>`;
 }
-function cashMonthText(r) {
-  const lines=[`Apartment cash · ${perLabel(r.month)}`,`Remaining covers opening date onward; earlier movements are not added twice.`,`Opening (${r.opening?r.opening.date:'not set'}): ${r.opening?cashMoney(r.opening.amount):'Not configured'}`,`Dated collections: ${cashMoney(r.collections)}`,`Apartment cash out: ${cashMoney(r.apartmentOutflows)}`,`Remaining: ${cashMoney(r.remaining)}`, '', 'Itemized movements:'];
-  r.rows.forEach(x=>lines.push(`${x.date} · ${x.label}: ${cashMoney(x.amount)}${x.payer?' · '+x.payer+' funds':''}${x.period?' · bill '+x.period:''}${x.owed!==undefined?' · reimbursement owed '+cashMoney(x.owed):''}`));
-  r.reported.forEach(x=>lines.push(`REPORTED ONLY · ${x.label}: ${cashMoney(x.amount)} · ${x.from||'?'}–${x.to||'?'} · ${x.allocation||'unconfirmed'}`));
-  r.undated.forEach(x=>lines.push(`DATE NOT CONFIRMED · ${x.label}: ${cashMoney(x.amount)}`));
-  lines.push('','Unresolved:',...(r.warnings.length?r.warnings:['None.']),'Internal handovers are transfers, not new income. Personal reimbursements are not second expenses. Mortgage and refundable deposits are separate from operating expenses.');
+// Presentation only: the projection (deriveCashLedger) decides every amount; this text never adds new figures or IDs.
+function cashMonthText(r, handovers) {
+  if (handovers === undefined) handovers = currentHandovers(handoverList()).filter(h => !handoverCancelled(h));
+  const money = cashMoney, day = d => { const [, m, dd] = d.split('-'); return MONTHS[+m - 1].slice(0, 3) + ' ' + (+dd); };
+  const sum = list => list.reduce((n, x) => n + (x.cash || 0), 0);
+  const room = x => { const m = /· Room ([^·]+)$/.exec(x.label || ''); return m ? m[1].trim() : null; };
+  const lines = [`Apartment cash report · ${perLabel(r.month)}`, ''];
+  // Collections: grouped by bill month relative to the report month; payment date and bill month are shown separately.
+  const ins = r.rows.filter(x => x.sourceType === 'payment' || x.flow === 'in');
+  const groups = [['For this month\'s bills', ins.filter(x => x.period === r.month)], ['For earlier months\' bills', ins.filter(x => x.period && x.period < r.month)],
+    ['Advance payments (future bills)', ins.filter(x => x.period && x.period > r.month)], ['Not linked to a bill', ins.filter(x => !x.period)]];
+  lines.push(`Collected this month (by payment date): ${money(r.collections)}`);
+  for (const [title, list] of groups) {
+    if (!list.length) { if (title !== 'Not linked to a bill') lines.push(`• ${title}: none`); continue; }
+    lines.push(`• ${title}: ${money(sum(list))}`);
+    const keys = [...new Set(list.map(x => x.date + '|' + (x.period || '')))].sort();
+    for (const k of keys) {
+      const [date, period] = k.split('|'), part = list.filter(x => x.date + '|' + (x.period || '') === k);
+      const rooms = [...new Set(part.map(room).filter(Boolean))].sort();
+      const fromCaretaker = part.some(x => x.dateProvenance === 'recorded historical date; not confirmed');
+      lines.push(`  - Paid ${day(date)}${fromCaretaker ? ' (date from caretaker, not confirmed)' : ''}${period ? ' · ' + perLabel(period) + ' bills' : ''}: ${money(sum(part))} (${part.length} payment${part.length === 1 ? '' : 's'}${rooms.length ? ' · Rooms ' + rooms.join(', ') : ''})`);
+    }
+  }
+  // Expenses itemized; funding source in plain words.
+  const outs = r.rows.filter(x => ['expense', 'mortgage', 'reimbursement'].includes(x.sourceType) || x.flow === 'out');
+  // Short name: category, then the description up to its first comma, colon or semicolon (receipt details stay in the app).
+  const name = x => { const e = x.sourceType === 'expense' && typeof db !== 'undefined' && db.expenses.find(y => y.id === x.sourceId);
+    if (!e || /^Refundable deposit/.test(x.label)) return x.label === 'Operating expense: ' + x.sourceId ? 'Expense' : x.label.replace(/^Operating expense: /, '').replace(/^Reported deduction: /, '').replace(/ \(as reported\)$/, '');
+    const d = String(e.description || '').split(/[;,:]/)[0].trim(), short = d.length > 60 ? d.slice(0, 59).trim() + '…' : d;
+    return [e.category, short].filter(Boolean).join(' – ') || 'Expense'; };
+  const funds = x => x.sourceType === 'reimbursement' ? 'paid back from apartment funds' : x.payer === 'apartment' ? 'apartment funds' : x.payer === 'personal' ? 'personal funds' + (x.owed ? ', still to repay ' + money(x.owed) : '') : 'paid from: not confirmed';
+  lines.push('', 'Expenses paid:', ...(outs.length ? outs.map(x => `• ${day(x.date)} · ${x.sourceType === 'reimbursement' ? 'Repaid personal expense' : name(x)}: ${money(x.amount)} (${funds(x)})`) : ['• None recorded']));
+  // Caretaker handovers move money between us; they are never income.
+  const hos = handovers.filter(h => h.date && h.date.slice(0, 7) === r.month).sort((a, b) => a.date.localeCompare(b.date));
+  lines.push('', 'Caretaker handovers (transfers, not new income):', ...(hos.length ? hos.map(h => { const t = handoverTotals(h); return `• ${day(h.date)} · received ${fmt(t.actual)} (expected ${fmt(t.expected)}${t.discrepancy ? ', ' + fmt(Math.abs(t.discrepancy)) + (t.discrepancy > 0 ? ' over' : ' short') : ', balanced'})`; }) : ['• None this month']));
+  const mom = r.rows.filter(x => x.sourceType === 'remittance');
+  lines.push('', 'Given to Mom:', ...(mom.length ? mom.map(x => `• ${day(x.date)}: ${money(x.amount)}`) : ['• None recorded']));
+  lines.push('', 'Balance:', `• Opening${r.opening ? ' (' + day(r.opening.date) + ')' : ''}: ${r.opening ? money(r.opening.amount) : 'not set'}`, `• Remaining: ${r.verified ? money(r.remaining) : 'Not verified yet'}`);
+  // Unresolved items: plain-language counts; uncertain amounts are labelled unconfirmed, never verified.
+  const todo = [], count = p => r.warnings.filter(w => w.startsWith(p)).length, n = (k, one, many) => k === 1 ? one : many.replace('#', k);
+  const known = ['Historical collection date', 'Funding unknown', 'Handover ', 'Snapshot mismatch', 'Missing linked', 'Unreconciled reported', 'Prior internal handovers', 'Opening balance unknown', 'Unconfirmed actual date'];
+  if (count('Opening balance unknown')) todo.push('Opening balance not set, so the remaining balance cannot be confirmed');
+  if (count('Historical collection date')) todo.push(n(count('Historical collection date'), '1 collection date', '# collection dates') + ' copied from the caretaker handover, not yet confirmed');
+  r.warnings.filter(w => /^Handover .+: difference /.test(w)).forEach(w => { const id = w.slice(9, w.lastIndexOf(': difference ')), h = handovers.find(x => x.id === id), d = Number(w.slice(w.lastIndexOf(' ') + 1));
+    todo.push(`Handover${h ? ' ' + day(h.date) : ''}: ${fmt(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than expected, not yet explained`); });
+  r.reported.forEach(x => todo.push(`${money(x.amount)} ${x.label.replace(/^Reported deduction: /, '').replace(/^Reported /, '').replace(/ \(as reported\)$/, '')}${x.allocation === 'unallocated' ? ' reported by caretaker, not yet assigned to rooms' : ' – reported by caretaker, not confirmed'}`));
+  if (count('Funding unknown')) todo.push(`Paid from apartment or personal funds not confirmed: ${n(count('Funding unknown'), '1 expense', '# expenses')}`);
+  if (count('Snapshot mismatch') + count('Missing linked')) todo.push(`${n(count('Snapshot mismatch') + count('Missing linked'), '1 record', '# records')} changed after a handover was recorded`);
+  if (count('Prior internal handovers')) todo.push('Earlier handovers have no exact dates');
+  const undated = r.undated.filter(x => x.amount !== null);
+  if (undated.length) todo.push(`${n(undated.length, '1 record', '# records')} (${money(undated.reduce((s, x) => s + x.amount, 0))}) with no confirmed date, not placed in any month`);
+  const other = r.warnings.filter(w => !known.some(p => w.startsWith(p))).length;
+  if (other) todo.push(`${n(other, '1 other item', '# other items')} to check`);
+  lines.push('', 'Still to confirm (all months, not verified):', ...(todo.length ? todo.map(x => '• ' + x) : ['• Nothing outstanding']));
+  if (todo.length) lines.push('Details: Reports → Cash Ledger → Needs review in the app.');
   return lines.join('\n');
 }
 function copyCashMonth(){if(cashState.status==='ready'&&handoversReady()&&['payments','expenses','mortgages','bills'].every(t=>db[t].length===cashState.sourceCounts[t])&&_hoState.rows.length===cashState.sourceCounts.cash_handovers&&_hoState.rows.length===handoverList().length)copyText(cashMonthText(cashProjection()),'Monthly cash report copied');}

@@ -1232,7 +1232,7 @@ not cover this extension; fresh independent review and held human merge required
 <!-- TASK-021: explicit request; Risk: High; Execution: Solo -->
 ### TASK-021 — Unified monthly Cash Ledger
 owner: builder (codex)
-status: approved
+status: done
 Risk: High
 Execution: Solo
 Source: explicit Unified Monthly Cash Ledger request, 2026-12-15.

@@ -2478,3 +2478,21 @@ owner-scoped reads/writes and proposed SQL; CLAUDE.md D-032 red-zone requires he
 human merge plus separate migration/release authorization. No production action
 was performed. Reviewer changes are limited to this append-only REVIEW.md and
 TASK-021 review→approved status.
+
+## 2026-12-17 — TASK-021 Messenger report fix (owner Option 1) — APPROVED
+Independent fresh-context reviewer (claude2 subagent; not the builder context) reviewed b120e5a..672dc70,
+then rechecked 672dc70..f503681. Verdict APPROVED both times; no must-fix.
+Checked: diff limited to cashMonthText, one CSS rule (cash table buttons nowrap), tests and docs;
+deriveCashLedger, SQL and accounting unchanged. Every id path traced (payment rooms from labels,
+expense names from category/description or the word "Expense", fixed mortgage/reimbursement/deposit
+labels, handover id used only to look up its date, reported labels, undated as count/total, unknown
+warnings as a count): no id reaches the text. Groups partition the rows behind r.collections and sum
+to it. Remaining shown only when verified. Null amounts/dates safe. Nothing new reaches innerHTML.
+Full suite 184/184 (reviewer run). Real data (private local seed, temp spec deleted): December 33
+lines, November 31, no ids, groups equal collections, copy equals shown text.
+Should-fixes applied in f503681 (caretaker-copied dates flagged per line, "records" wording, deposit
+labels kept) and rechecked. Left as labelled: "Still to confirm" lists all months' items.
+Optional: a committed test for the refunded-deposit label.
+Gate: **approved** (red-zone TASK-021 as a whole); the owner's consolidated release approval of
+2026-12-17 authorizes the held merge and migration under the qualified release procedure.
+

@@ -149,3 +149,48 @@ outputs, screenshots): private-data/apartment-manager/task021-qual-2026-12-17/ (
 Recommendation: CONDITIONAL GO. Database migration and security qualify. Before release, either fix the
 Messenger Unresolved labels (small display-only change plus re-review) or accept the report as an
 internal checklist for now. Refresh the baseline in a read-only snapshot immediately before migrating.
+
+## Messenger report fix and recovery procedure (owner Option 1, 2026-12-17)
+Owner approved Option 1: fix the Messenger report, re-review, then release under this procedure.
+Fix is presentation only (cashMonthText and one CSS rule); deriveCashLedger, SQL, schema and
+accounting rules unchanged. The report now has sections: collections by payment date grouped into
+this month's bills, earlier months' bills and advance payments (each line shows the payment date
+and the bill month separately, with room numbers); itemized expenses with funding in plain words;
+caretaker handovers as transfers with expected/received/difference; money given to Mom; opening and
+remaining (Not verified yet unless verified); and a plain-language "Still to confirm" summary with
+counts and amounts marked unconfirmed. No record ids. Detailed findings stay in Cash Ledger →
+Needs review. Real data (local copy of the owner's rows, private): December 33 lines, November 31,
+no internal ids; the Review button no longer wraps (44px at 320/390/1366).
+
+### Required recovery procedure (restore of the protected backup)
+1. Restore only into an isolated Supabase Postgres container bound to 127.0.0.1; no PostgREST, API
+   gateway or published port until step 5 passes. A restored database is never publicly accessible
+   before security verification.
+2. drop schema auth cascade; create schema auth authorization supabase_admin; then pg_restore -n auth,
+   then pg_restore -n public, both as supabase_admin.
+3. Permission restoration (required): run the generated grants script, which first REVOKEs ALL on
+   every public table from anon and authenticated and then re-applies the production table GRANTs
+   (generated read-only from the production catalog before the backup).
+4. Permission restoration (required): restore the auth schema ACL:
+   GRANT USAGE, CREATE ON SCHEMA auth TO supabase_auth_admin, dashboard_user;
+   GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role, postgres;
+5. Security verification: diff sorted policies, table grants, RLS flags and triggers against the
+   production capture; compare per-owner counts, cent totals and row fingerprints. Any difference
+   stops the procedure.
+6. Only then expose the restored database to an API, and only for the authorized recovery purpose.
+Production rollback remains: revert the app first, keep cash_ledger_events and its facts, never
+drop the table or restore over newer records as a routine step.
+
+## Release 2026-12-17 (claude2) — owner consolidated approval, Option 1
+| Step | Result |
+|---|---|
+| Review of the Messenger fix | APPROVED (fresh context), recheck of should-fixes APPROVED |
+| Baseline refresh (read-only) | Identical to the qualification fingerprint: per-owner counts, totals and row hashes |
+| Fresh protected backup | pg_dump -Fc public+auth, 40 table-data entries, SHA-256 recorded privately |
+| Migration | Byte-identical to reviewed file; COMMIT |
+| Verification | Table present; RLS on; policies ledger_owner_read (SELECT) and ledger_owner_insert (INSERT) for authenticated; grants authenticated SELECT+INSERT only; anon none; no UPDATE/DELETE; trigger enabled; 0 rows; source fingerprint identical after migration |
+| Anonymous REST | GET and POST refused (42501); trigger function not exposed as RPC; payments still returns [] for anon |
+Note: like other functions in this project, the trigger function carries Supabase's default EXECUTE grant
+for API roles; direct calls are impossible (trigger functions run only as triggers) and it is not
+exposed through the API (verified). Informational, no action.
+

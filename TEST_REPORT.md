@@ -955,3 +955,19 @@ insufficient privileges. Used only GET and SELECT with API read_only=true / read
 No credential files outside the explicit secure inputs accessed; no production mutations performed.
 No backup or matching-environment rehearsal claimed. Qualification remains NO-GO pending a usable
 existing connection and project-authorized access; no automatic new secret prompts or role changes.
+
+## 2026-12-17 — TASK-021 Messenger report fix
+Full Playwright suite 184/184 pass (cash-ledger 26, qualification 2 updated for new wording).
+New test: synthetic month with this-month, earlier and advance bills, two expenses, a handover with
+a difference, reported electricity/deduction and a remittance; asserts groupings, payment date vs
+bill month, handover, Given to Mom, Not verified balance, plain summary lines, no ids (uuid/bill-/
+pay-/exp-/ho-/fact-/payment:/expense:), at most 40 lines of at most 160 characters.
+Existing Messenger test now also asserts the copied text equals the shown text and the short expense
+name with personal funding and amount still to repay.
+Real data (local seed of the owner's rows, private, not committed): December report 33 lines, November
+31, no internal ids; figures equal the projection (collections equal the sum of groups; balance Not verified).
+Copy button copies exactly the generated text. No horizontal overflow at 320/390/1366; Review
+button one line, 44px high at each width. Billing arithmetic unchanged (no change to deriveCashLedger).
+Review should-fixes applied (caretaker-copied payment dates flagged on their line, "records" wording,
+deposit labels kept): full suite 184/184. One run had a single unrelated timing failure in
+phase1 billing preview under load; it passed alone (47/47 with cash-ledger) and in the next full run.

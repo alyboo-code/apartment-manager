@@ -542,3 +542,12 @@ completed local checks. Checked configured access availability without reading c
 no Supabase connector/CLI, default dashboard profile unauthenticated. Added one consolidated secure
 setup and precise gate/access matrix. No app, SQL, existing financial records, production roles,
 instructions or infrastructure changed. Qualification remains NO-GO pending live access and export.
+
+## 2026-12-17 — TASK-021 Messenger report fix (owner Option 1)
+cashMonthText rewritten as presentation only: grouped collections (this month's / earlier months' /
+advance bills) with payment date and bill month shown separately, itemized expenses with short
+names and plain funding words, caretaker handovers, given to Mom, balance, and a plain-language
+"Still to confirm" summary. No internal ids in the shared text; details remain in Needs review.
+Cash table buttons no longer wrap (white-space:nowrap). deriveCashLedger, SQL and accounting
+unchanged. Tests updated for the new wording; one new report test. Qualification doc records the
+required recovery permission-restoration steps.

@@ -12,8 +12,8 @@ test('qualification: November obligations paid in December, corrections and cros
  });
  expect(result.unchanged).toBe(true);expect(result.nov.warnings).toEqual([]);expect(result.nov.collections).toBe(100000);expect(result.nov.remaining).toBe(145000);expect(result.dec.collections).toBe(200000);expect(result.dec.remaining).toBe(221000);expect(result.separateOpening.remaining).toBe(result.dec.remaining);
  expect(result.dec.rows.find(r=>r.sourceId==='nov-receipt').period).toBe('2026-11');expect(result.dec.rows.find(r=>r.sourceId==='nov-exp').cash).toBe(-20000);expect(result.dec.rows.find(r=>r.sourceId==='personal').owed).toBe(6000);expect(result.dec.apartmentOutflows).toBe(124000);
- expect(result.text).toContain('November repair paid December');expect(result.text).toContain('Given to Mom');expect(result.text).toContain('Personal expense reimbursement');expect(result.text).toContain('₱2,210.00');
+ expect(result.text).toContain('November repair paid December');expect(result.text).toContain('Given to Mom');expect(result.text).toContain('Repaid personal expense');expect(result.text).toContain('₱2,210.00');
 });
 test('qualification: uncertain historical dates prevent certified balances and remain in Messenger report',async({app,page})=>{
- await app.authenticate();await app.goto();const r=await page.evaluate(()=>{const x=deriveCashLedger({bills:[],payments:[{id:'unknown',amount:100}],expenses:[],mortgages:[]},[],[{kind:'opening',date:'2026-12-01',amount:0}],'2026-12');return {x,text:cashMonthText(x)};});expect(r.x.remaining).toBeNull();expect(r.x.undated).toHaveLength(1);expect(r.text).toContain('DATE NOT CONFIRMED');expect(r.text).toContain('Not verified');
+ await app.authenticate();await app.goto();const r=await page.evaluate(()=>{const x=deriveCashLedger({bills:[],payments:[{id:'unknown',amount:100}],expenses:[],mortgages:[]},[],[{kind:'opening',date:'2026-12-01',amount:0}],'2026-12');return {x,text:cashMonthText(x)};});expect(r.x.remaining).toBeNull();expect(r.x.undated).toHaveLength(1);expect(r.text).toContain('1 record (₱100.00) with no confirmed date, not placed in any month');expect(r.text).toContain('Not verified');
 });
