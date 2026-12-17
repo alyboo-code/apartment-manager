@@ -124,3 +124,28 @@ insufficient privileges. Used only GET and SELECT with API read_only=true / read
 No credential files outside the explicit secure inputs accessed; no production mutations performed.
 No backup or matching-environment rehearsal claimed. Qualification remains NO-GO pending a usable
 existing connection and project-authorized access; no automatic new secret prompts or role changes.
+
+## Qualification run 2026-12-17 (claude2) — all gates executed
+Access: one secure input (existing database connection string; password used only in memory, file
+deleted after use). Every production session was a read-only transaction through the session pooler.
+No production write, role change, migration or deployment. Private evidence (backup, fingerprints,
+outputs, screenshots): private-data/apartment-manager/task021-qual-2026-12-17/ (contents private).
+
+| Gate | Result |
+|---|---|
+| Live schema compatibility | PASS. PostgreSQL 17.11; no cash_ledger_* relation or function; referenced columns present with expected types (id text, user_id uuid, amount numeric); auth.uid() reads request.jwt.claims; hashtextextended, advisory locks present; READ COMMITTED default. Default privileges grant new tables to anon/authenticated; the migration's REVOKE ALL removes them (confirmed after rehearsal). ensure_rls and pgrst event triggers present and compatible. |
+| Live RLS / permissions | PASS. As the owner account (authenticated role, read-only): only own rows visible in payments, expenses, mortgages, handovers, bills, rooms; zero foreign rows. anon: 0 payments (RLS), cash_handovers permission denied. |
+| Financial baseline | PASS. Counts and cent totals for bills, payments, expenses, mortgages, rooms, settings, handovers, maintenance equal the owner-supplied 2026-12-15 baseline exactly; per-account row hashes recorded privately. |
+| Protected backup | PASS. pg_dump -Fc of public+auth, 40 table-data entries, SHA-256 recorded privately. |
+| Recovery | PASS with procedure finding. Restored into isolated Supabase Postgres 17.12: counts, totals and row hashes identical to production. Finding: a plain restore leaves tables created by the restorer with Supabase default grants (anon/authenticated ALL) and a pre-created auth schema without its ACL. Recovery procedure therefore adds two steps: re-apply production table grants (generated read-only from the production catalog) and the auth schema ACL. After them, policies, grants, RLS flags and triggers diff identical to production. |
+| Production-matching migration | PASS. Unchanged migration (reviewed commit 5301bfe) applied to the restored copy: COMMIT; source data identical before/after; new table RLS on, authenticated SELECT+INSERT only, no anon, no UPDATE/DELETE; rerun fails closed. |
+| Database integrity on real data | PASS 25/25: owner isolation, forged owner, update/delete/anon denied, remittance/date validation, foreign source and link rejection, personal-funding then reimbursement order, concurrent reimbursements cannot exceed the expense, annotation of the current handover line accepted and of the superseded one rejected, correction reason and single correction, source records unchanged. |
+| Authenticated API (PostgREST v16.6 on the copy, disposable JWT secret) | PASS 13/13: owner-only reads, anon refused, owner insert 201, same-id retry 409 (no duplicate), forged owner refused, PATCH/DELETE refused, invalid fact 400, existing payments/handovers API unchanged, per-account visibility. |
+| Real-data ledger, Nov/Dec | PASS. December dated collections equal the account's payments exactly (handover cash not added); rows keep the November bill reference; only the current handover version is used; unallocated electricity and reported deductions are listed as reported only; the reported difference, two snapshot mismatches, unconfirmed historical dates, unknown expense funding, undated prior transfers and unknown opening are flagged; balance stays Not verified. November: no dated collections. Cross-month reconciliation with confirmed data remains covered by the synthetic tests. |
+| Mobile | PASS (layout): no horizontal overflow at 320/390/1366 with real data. Physical device check still recommended. Cosmetic: the Review button wraps on desktop; the phone page is long (all rows and warnings). |
+| Messenger report | FINDING. Correct figures and flags, but with real data it is 60 lines; its 27 Unresolved lines name internal record ids (which embed the account id) instead of room/date labels. Not suitable to send to a family member as is. |
+| Rollback | Confirmed: revert the app first; keep the additive table and its facts; restore only into a separate database using the procedure above; never drop the table or restore over newer records routinely. |
+
+Recommendation: CONDITIONAL GO. Database migration and security qualify. Before release, either fix the
+Messenger Unresolved labels (small display-only change plus re-review) or accept the report as an
+internal checklist for now. Refresh the baseline in a read-only snapshot immediately before migrating.
