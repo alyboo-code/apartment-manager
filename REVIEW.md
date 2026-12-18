@@ -2496,3 +2496,19 @@ Optional: a committed test for the refunded-deposit label.
 Gate: **approved** (red-zone TASK-021 as a whole); the owner's consolidated release approval of
 2026-12-17 authorizes the held merge and migration under the qualified release procedure.
 
+## 2026-12-18 — TASK-022 Cash Ledger opening-based reconciliation — APPROVED (after one rework)
+Independent fresh-context reviewer (claude2 subagent; not the builder context) reviewed e11dc89: REWORK,
+one must-fix (duplicate-ID warning took the record date and could be classed as history; structural
+items must stay current). Rework 9ba8ba3 also took should-fixes: historical collection dates scoped by
+the later of recorded and handover date; snapshot mismatch dated by the record's effective date;
+caretaker-held counts only handovers up to the viewed month. Recheck: APPROVED.
+Checked: tracked = opening + same-interval movements; verified remaining unchanged in form; handover
+cash, reported lines and pre-opening flows never added; caretaker-held a subset of tracked; every
+issue text free of record IDs; Reimburse only while owed; new HTML escaped; no writes, schema or event
+changes; billing untouched. Suite 188/188 (reviewer run). Real data (read-only private seed): December
+verified, remaining equals the reviewer's independent recomputation; 24 items before opening, 0 current.
+Nit: importedDates keeps the last of two imported handovers linking one payment (data that should not exist).
+Data note for the owner: the confirmed opening is dated 2026-12-19, so every record through 12-18 is history.
+Gate: **approved** (red-zone cash arithmetic); the owner's request "Test and review before deployment"
+authorizes the merge after this approval.
+

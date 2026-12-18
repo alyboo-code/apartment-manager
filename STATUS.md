@@ -10,6 +10,12 @@ TASK-002 first. Each is Risk High / Solo and lands `approved` (held for human me
 
 ## Last shipped
 
+**TASK-022 — Cash Ledger reconciles from the confirmed opening — released 2026-12-18.** Items dated before
+the opening are kept as audit history and no longer block; undated, structural and in-period items still
+do. Tracked remaining from the opening, caretaker-held (not yet handed over) and reported-only amounts
+shown separately; Reimburse hidden once repaid ("Reimbursed"); review list and Messenger without IDs.
+App only: no schema, table or data change. Independent review APPROVED after one rework; suite 188/188.
+
 **TASK-021 — Unified monthly Cash Ledger — released 2026-12-17.** Owner's consolidated release approval
 (Option 1). Messenger report rewritten for Mom (grouped by bill month, payment date vs bill month,
 expenses, handovers, given to Mom, balance, plain "Still to confirm"; no ids); independent review

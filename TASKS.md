@@ -1312,7 +1312,7 @@ with precise blockers. No production migration/deployment. No release approval r
 <!-- TASK-022: explicit request 2026-12-18; Risk: High; Execution: Solo -->
 ### TASK-022 — Cash Ledger: opening-based reconciliation and readable review list
 owner: builder (claude2)
-status: review
+status: done
 Risk: High
 Execution: Solo
 Source: explicit owner request, 2026-12-18 ("Fix the existing Cash Ledger without adding new features or tables").
