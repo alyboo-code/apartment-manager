@@ -1308,3 +1308,34 @@ isolated restore; match nonproduction to verified deployed schema, compare sourc
 before/after migration; qualify November/December dates, transfers/corrections/remittances/reimbursements,
 uncertainties/month boundaries and mobile/Messenger. Record GO only if all gates pass, otherwise NO-GO
 with precise blockers. No production migration/deployment. No release approval request until all pass.
+
+<!-- TASK-022: explicit request 2026-12-18; Risk: High; Execution: Solo -->
+### TASK-022 — Cash Ledger: opening-based reconciliation and readable review list
+owner: builder (claude2)
+status: review
+Risk: High
+Execution: Solo
+Source: explicit owner request, 2026-12-18 ("Fix the existing Cash Ledger without adding new features or tables").
+
+Objective: Make the confirmed opening balance the reconciliation start. Discrepancies dated before the
+opening are history (kept, shown, non-blocking); unresolved items on or after it (or undated) still
+block verification. Show the tracked remaining from the opening date, with caretaker-held collections
+not yet handed over and reported-only caretaker amounts shown separately as unverified.
+
+Files: index.html (deriveCashLedger, renderCashReport, cashMonthText); tests/cash-ledger.spec.js;
+CHANGELOG.md, TEST_REPORT.md, REVIEW.md (reviewer), STATUS.md.
+
+Acceptance:
+- No schema, table or migration change; no source or event record written by the change.
+- Every warning keeps its internal key (audit) and gains a human-readable text and a date. Scope:
+  before opening date → history; undated, structural or on/after opening through the month → current;
+  after the month → later. Only current items block the verified remaining.
+- Tracked remaining = opening + dated movements from the opening date through the month (same
+  interval and amounts as before). Rows with unknown cash are excluded and counted. Handover transfers,
+  reported-only lines and pre-opening flows never add to it (no double counting).
+- Caretaker-held (unverified) = cash collections in that interval recorded as Cash or Caretaker
+  handover and not linked to any current handover; it is part of the tracked amount, never added twice.
+- Reimburse button only while an amount is still owed; otherwise "Reimbursed".
+- Review list and Messenger show no internal database IDs; history items stay accessible in the app.
+- Billing calculations unchanged. Full suite passes; worked examples in TEST_REPORT.md.
+

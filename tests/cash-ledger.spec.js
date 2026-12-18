@@ -38,7 +38,7 @@ function handover(extra={}) { return {id:'h',supersedes:null,payments:[{id:'p',a
 test('linked canonical source counted once; discrepancy and reported extras remain separate', async ({app,page}) => {
   const s=source(); s.payments=[{id:'p',date:'2027-01-02',amount:10}];
   const h=handover({cash:8,collections:[{kind:'electricity',room:'',cycle:'',amount:30}],deductions:[{label:'Salary',amount:5}]});
-  const r=await project(app,page,{source:s,handovers:[h],facts:[{id:'o',kind:'opening',date:'2027-01-01',amount:0}]});
+  const r=await project(app,page,{source:s,handovers:[h],facts:[{id:'o',kind:'opening',date:'2026-12-01',amount:0}]});
   expect(r.collections).toBe(1000); expect(r.rows).toHaveLength(1); expect(r.reported).toHaveLength(2); expect(r.reported[0].allocation).toBe('unallocated'); expect(r.remaining).toBeNull();
 });
 test('cancelled/superseded extras excluded but independent canonical sources retained', async ({app,page}) => {
@@ -213,4 +213,41 @@ test('Messenger report is concise, grouped by bill month, and never exposes inte
  expect(text).toContain('• Remaining: Not verified yet');expect(text).toContain('Opening balance not set');expect(text).toContain('₱75.48 electricity reported by caretaker, not yet assigned to rooms');
  expect(text).toContain('Paid from apartment or personal funds not confirmed: 2 expenses');expect(text).toContain('1 record changed after a handover was recorded');expect(text).toContain('  - Paid Jan 5 (date from caretaker, not confirmed) · December 2026 bills');expect(text).toContain('Handover Jan 10: ₱4.52 more than expected');expect(text).toContain('₱20.00 Caretaker salary – reported by caretaker, not confirmed');expect(text).toContain('Details: Reports → Cash Ledger → Needs review in the app.');
  const lines=text.split('\n');expect(lines.length).toBeLessThanOrEqual(40);expect(lines.every(l=>l.length<=160)).toBe(true);
+});
+test('confirmed opening is the reconciliation start: earlier discrepancies are history and the balance verifies',async({app,page})=>{
+ const s={bills:[{id:'b',period:'2026-11',roomNumber:'R01'},{id:'b2',period:'2026-12',roomNumber:'R02'}],payments:[{id:'p1',billId:'b',date:'2026-12-07',amount:100,mode:'Cash'},{id:'p2',billId:'b2',date:'2026-12-12',amount:200,mode:'Bank'}],expenses:[{id:'e',date:'2026-12-13',amount:50,description:'Repair'}],mortgages:[]};
+ const h={id:'h',supersedes:null,date:'2026-12-07',from:'2026-12-01',to:'2026-12-07',source:'imported',payments:[{id:'p1',amount:100,by:'caretaker',kind:'rent'}],expenses:[],collections:[{kind:'electricity',room:'',cycle:'',amount:30}],deductions:[],prior:5,cash:140,transfer:0};
+ const facts=[{id:'o',kind:'opening',date:'2026-12-10',amount:500},{id:'a',kind:'annotation',sourceType:'expense',sourceId:'e',payer:'apartment'},{id:'m',kind:'remittance',date:'2026-12-15',amount:100}];
+ await app.authenticate();await app.goto();
+ const out=await page.evaluate(x=>{const r=deriveCashLedger(x.s,[x.h],x.facts,'2026-12');return {r,text:cashMonthText(r,[x.h])};},{s,h,facts});const r=out.r;
+ // 500 opening + 200 (p2) - 50 (repair) - 100 (given to Mom); p1 and the handover predate the opening and are not counted.
+ expect(r.verified).toBe(true);expect(r.remaining).toBe(55000);expect(r.tracked).toBe(55000);expect(r.collections).toBe(30000);expect(r.caretakerHeld).toBe(0);expect(r.reportedUnverified).toBe(0);
+ expect(r.issues.filter(i=>i.scope==='current')).toEqual([]);const before=r.issues.filter(i=>i.scope==='before').map(i=>i.text).join('\n');
+ expect(before).toContain('Handover 2026-12-07: received ₱15.00 more than expected');expect(before).toContain('Tenant collection · Room R01 · 2026-12-07 · ₱100.00: date copied from the caretaker handover');expect(before).toContain('Reported electricity ₱30.00 (Handover 2026-12-07)');
+ expect(r.warnings.length).toBe(r.issues.length);expect(before).not.toMatch(/\bp1\b|\bh:/);
+ expect(out.text).toContain('• Remaining: ₱550.00');expect(out.text).toContain('Still to confirm (not verified):\n• Nothing outstanding');expect(out.text).toContain('older items before the opening date are kept in the app');
+});
+test('unresolved items from the opening onward block verification; tracked and caretaker-held funds are shown once',async({app,page})=>{
+ const s={bills:[],payments:[{id:'c1',date:'2026-12-03',amount:100,mode:'Cash'},{id:'c2',date:'2026-12-04',amount:40,mode:'Cash'}],expenses:[{id:'e',date:'2026-12-06',amount:30,description:'Supplies'}],mortgages:[]};
+ const h={id:'h2',supersedes:null,date:'2026-12-05',from:'2026-12-01',to:'2026-12-05',payments:[{id:'c2',amount:40,by:'caretaker',kind:'rent'}],expenses:[],collections:[],deductions:[],prior:0,cash:40,transfer:0};
+ const opening={id:'o',kind:'opening',date:'2026-12-01',amount:0};
+ await app.authenticate();await app.goto();
+ const [a,b]=await page.evaluate(x=>[deriveCashLedger(x.s,[x.h],[x.opening],'2026-12'),deriveCashLedger(x.s,[x.h],[x.opening,{id:'f',kind:'annotation',sourceType:'expense',sourceId:'e',payer:'apartment'}],'2026-12')],{s,h,opening});
+ // Unknown funding: 0 + 100 + 40 tracked, expense excluded and counted; handover cash is a transfer, never added.
+ expect(a.verified).toBe(false);expect(a.remaining).toBeNull();expect(a.tracked).toBe(14000);expect(a.untracked).toBe(1);expect(a.collections).toBe(14000);expect(a.caretakerHeld).toBe(10000);
+ expect(a.issues.filter(i=>i.scope==='current').map(i=>i.text)).toEqual(['Operating expense: Supplies · 2026-12-06 · ₱30.00: paid from apartment or personal funds not confirmed']);
+ // Funding confirmed: 140 - 30 = 110, verified; caretaker-held (c1, not handed over) stays inside the same total.
+ expect(b.verified).toBe(true);expect(b.remaining).toBe(11000);expect(b.tracked).toBe(11000);expect(b.caretakerHeld).toBe(10000);
+});
+test('fully reimbursed expense shows Reimbursed, not a button, and the review list has no internal IDs',async({app,page})=>{
+ const id='9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f';
+ await openCash(app,page,r=>r.expenses=[{id,user_id:'user-1',date:'2027-01-07',amount:75,description:'Repair',category:'Repairs'}]);
+ const review=await page.locator('#rep-content details').first().innerText();expect(review).toContain('Operating expense: Repair · 2027-01-07 · ₱75.00: paid from apartment or personal funds not confirmed');expect(review).toContain('Opening balance not set');
+ expect(review).not.toContain(id);expect(review).not.toMatch(/payment:\S|expense:\S|[0-9a-f]{8}-[0-9a-f]{4}-/);
+ await saveFact(page,'opening','2027-01-01',0);
+ await page.evaluate(i=>openCashFact('annotation','expense',i),id);await page.selectOption('#cash-payer','personal');await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);
+ await expect(page.getByRole('button',{name:'Reimburse',exact:true})).toHaveCount(1);
+ await page.evaluate(i=>openCashFact('reimbursement','expense',i),id);await page.locator('#cash-date').fill('2027-01-08');await page.locator('#cash-amount').fill('75');await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);
+ await expect(page.getByRole('button',{name:'Reimburse',exact:true})).toHaveCount(0);await expect(page.locator('.cash-done')).toHaveText('Reimbursed');
+ expect(await page.evaluate(()=>cashProjection().remaining)).toBe(2501);
 });

@@ -971,3 +971,23 @@ button one line, 44px high at each width. Billing arithmetic unchanged (no chang
 Review should-fixes applied (caretaker-copied payment dates flagged on their line, "records" wording,
 deposit labels kept): full suite 184/184. One run had a single unrelated timing failure in
 phase1 billing preview under load; it passed alone (47/47 with cash-ledger) and in the next full run.
+
+## 2026-12-18 — TASK-022 Cash Ledger opening-based reconciliation
+Full Playwright suite 187/187 (3 new tests; 2 fixtures adjusted: a handover dated before the test's
+opening is now correctly history, so the opening moved to before it; Messenger wording "not verified yet").
+Worked examples (synthetic):
+1. Opening 2026-12-10 ₱500; payment ₱100 on 12-07 in an imported handover (expected 100+30-5=125,
+   received 140 → ₱15 over; ₱30 reported electricity; ₱5 prior); payment ₱200 on 12-12 (Bank);
+   repair ₱50 on 12-13 apartment-funded; given to Mom ₱100 on 12-15.
+   Remaining = 500 + 200 - 50 - 100 = ₱550.00, verified. Collections for December ₱300.00 (both dated
+   payments; handover cash never added). All handover items are "before" scope; none current.
+2. Opening 2026-12-01 ₱0; Cash payments ₱100 (12-03, not handed over) and ₱40 (12-04, in a 12-05
+   handover); supplies ₱30 (12-06) funding unknown. Tracked ₱140.00 (expense excluded, 1 untracked),
+   not verified; caretaker-held ₱100.00 inside it. After confirming apartment funding: ₱110.00
+   verified, caretaker-held still ₱100.00 inside the same total (no double count).
+3. Personal repair ₱75 fully reimbursed: no Reimburse button, "Reimbursed" shown; remaining
+   100.01 - 75 = ₱25.01. Review list shows readable text, no UUID / payment: / expense: IDs.
+Real data (read-only export of the owner's current rows, private, not committed): December verified;
+remaining equals the confirmed opening (no movements on or after the opening date); 24 earlier items
+classified before the opening, 0 current; 3 personal expenses show Reimbursed and no Reimburse button;
+review list and Messenger contain no IDs; no overflow at 320/390/1366. Billing code untouched.

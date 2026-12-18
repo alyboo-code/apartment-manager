@@ -551,3 +551,16 @@ names and plain funding words, caretaker handovers, given to Mom, balance, and a
 Cash table buttons no longer wrap (white-space:nowrap). deriveCashLedger, SQL and accounting
 unchanged. Tests updated for the new wording; one new report test. Qualification doc records the
 required recovery permission-restoration steps.
+
+## 2026-12-18 — TASK-022 Cash Ledger: opening-based reconciliation, readable review list
+deriveCashLedger: each warning keeps its internal key and gains a readable text (labels, rooms, dates,
+amounts; no record IDs) and a date. With a confirmed opening, items dated before it are history
+(scope before), undated/structural items and items from the opening through the month are current,
+later ones are later; only current items block verification. Snapshot mismatches use the later of
+handover and record date. New outputs: issues, tracked (opening + the same interval movements),
+untracked count, caretakerHeld (Cash/Caretaker handover collections since the opening not linked to a
+current handover, already inside tracked), reportedUnverified (current reported collections, not
+included). Expense label fallback no longer shows an ID. Cash view: tracked/verified balance card,
+caretaker-held and reported cards, review list split into current / after this month / before opening
+(collapsed), Reimburse only while owed, otherwise "Reimbursed". Messenger uses the same scoping and
+balance lines. No schema, table, event or source-record change.

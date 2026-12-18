@@ -294,7 +294,7 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   #bs-table col { width: auto !important; }
 }
 
-.cash-tools {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:1rem}.cash-tools .btn,.cash-form .btn,#rep-content:has(.cash-tools) .btn,#rep-content:has([onclick="refreshCashReport()"]) .btn {min-height:2.75rem}.cash-table small {display:block;color:var(--g700);white-space:normal}.cash-table td {white-space:normal;overflow-wrap:anywhere}.cash-form input,.cash-form select {font-size:1rem;min-height:2.75rem;max-width:100%}.cash-form {min-width:0}.cash-form h2 {font-size:1.125rem;overflow-wrap:anywhere}.cash-form label {margin-top:.75rem}#rep-content .stats-grid strong {display:block}.cash-table .btn {min-height:2.75rem;white-space:nowrap}.cash-form :focus-visible {outline:2px solid var(--p);outline-offset:2px}
+.cash-tools {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:1rem}.cash-tools .btn,.cash-form .btn,#rep-content:has(.cash-tools) .btn,#rep-content:has([onclick="refreshCashReport()"]) .btn {min-height:2.75rem}.cash-table small {display:block;color:var(--g700);white-space:normal}.cash-table td {white-space:normal;overflow-wrap:anywhere}.cash-form input,.cash-form select {font-size:1rem;min-height:2.75rem;max-width:100%}.cash-form {min-width:0}.cash-form h2 {font-size:1.125rem;overflow-wrap:anywhere}.cash-form label {margin-top:.75rem}#rep-content .stats-grid strong {display:block}.cash-table .btn {min-height:2.75rem;white-space:nowrap}.cash-done {display:inline-block;padding:.5rem;color:var(--g700);white-space:nowrap}#rep-content .stats-grid small {display:block;color:var(--g700);font-size:.8125rem}.cash-form :focus-visible {outline:2px solid var(--p);outline-offset:2px}
 
 #rep-mode-btn[hidden] {display:none!important}
 #modal-box:has(.cash-form) {padding:1rem}
@@ -3222,8 +3222,10 @@ function renderYearReport() {
 // Derived cash only; canonical financial records remain unchanged.
 function deriveCashLedger(source, handovers, facts, month) {
   const cents = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && Number.isSafeInteger(Math.round(n * 100)) ? Math.round(n * 100) : null;
-  const rows = [], reported = [], warnings = [];
-  const warn = s => { if (!warnings.includes(s)) warnings.push(s); };
+  const rows = [], reported = [], warnings = [], issues = [];
+  // key: internal code kept for audit/tests; text: human-readable, no record IDs; date: when it arose (null = unknown → current).
+  const warn = (s, text, date) => { if (!warnings.includes(s)) { warnings.push(s); issues.push({ key: s, text: text || s, date: validCalendarDate(date) ? date : null }); } };
+  const money = c => c === null || c === undefined ? 'invalid amount' : fmt(c / 100);
   const current = list => { const replaced = new Set(list.map(x => x.supersedes).filter(Boolean)); return list.filter(x => !replaced.has(x.id)); };
   const activeFacts = current(facts);
   const annotations = activeFacts.filter(x => x.kind === 'annotation');
@@ -3232,29 +3234,30 @@ function deriveCashLedger(source, handovers, facts, month) {
   const fundedIds=new Set(activeHandovers.flatMap(h=>h.expenses.map(l=>l.id)));
   const annotation = (type, id) => {
     const matches = annotations.filter(x => x.sourceType === type && x.sourceId === id);
-    if (matches.length > 1) warn(`Conflicting annotations: ${type}/${id}`);
+    if (matches.length > 1) warn(`Conflicting annotations: ${type}/${id}`, `A ${type === 'reported' ? 'reported line' : type} has two conflicting reviews`);
     return matches.length === 1 ? matches[0] : {};
   };
   const add = (type, record, sign, label) => {
     const a = annotation(type, record.id), amount = cents(record.amount);
-    const dated = cashRecordDate(record,a);
+    const dated = cashRecordDate(record,a), bill = type === 'payment' ? source.bills.find(b => b.id === record.billId) : null;
+    const what = () => `${row.label}${bill && bill.roomNumber ? ' · Room ' + bill.roomNumber : ''}${dated ? ' · ' + dated : ''} · ${money(amount)}`;
     const row = { id: type + ':' + record.id, sourceType: type, sourceId: record.id, date: dated,
       reportedFrom: a.from || null, reportedTo: a.to || null, amount, cash: amount === null ? null : sign * amount,
       label, payer: a.payer || (type==='expense'&&fundedIds.has(record.id)?'apartment':'unknown'), dateProvenance: a.date ? 'explicit annotation' : dated ? 'source date' : 'undated',
-      period: type === 'payment' ? (source.bills.find(b => b.id === record.billId) || {}).period || null : null };
-    if(type==='payment'&&importedIds.has(record.id)&&a.dateStatus!=='confirmed'){warn(`Historical collection date needs confirmation: ${row.id}`);row.dateProvenance='recorded historical date; not confirmed';}
-    if (amount === null) warn(`Invalid amount: ${row.id}`);
-    if (!dated) warn(`Unconfirmed actual date: ${row.id}`);
-    if (a.sourceSnapshot !== undefined && a.sourceSnapshot !== cashCanonical(record)) warn(`Annotated source changed: ${row.id}`);
-    if (a.amountSnapshot !== undefined && cents(a.amountSnapshot) !== amount) warn(`Annotated source amount changed: ${row.id}`);
+      period: type === 'payment' ? (bill || {}).period || null : null, mode: type === 'payment' ? record.mode || null : null };
+    if(type==='payment'&&importedIds.has(record.id)&&a.dateStatus!=='confirmed'){warn(`Historical collection date needs confirmation: ${row.id}`, `${what()}: date copied from the caretaker handover, not confirmed`, dated);row.dateProvenance='recorded historical date; not confirmed';}
+    if (amount === null) warn(`Invalid amount: ${row.id}`, `${what()}: amount is not valid`, dated);
+    if (!dated) warn(`Unconfirmed actual date: ${row.id}`, `${what()}: actual date not confirmed`);
+    if (a.sourceSnapshot !== undefined && a.sourceSnapshot !== cashCanonical(record)) warn(`Annotated source changed: ${row.id}`, `${what()}: record changed after it was reviewed`, dated);
+    if (a.amountSnapshot !== undefined && cents(a.amountSnapshot) !== amount) warn(`Annotated source amount changed: ${row.id}`, `${what()}: amount changed after it was reviewed`, dated);
     if (type === 'expense' || type === 'mortgage') {
       if (row.payer === 'personal') row.cash = 0;
-      else if (row.payer !== 'apartment') { row.cash = null; warn(`Funding unknown: ${row.id}`); }
+      else if (row.payer !== 'apartment') { row.cash = null; warn(`Funding unknown: ${row.id}`, `${what()}: paid from apartment or personal funds not confirmed`, dated); }
     }
     if (type === 'payment' && record.mode === 'Deposit Applied') { row.cash = 0; row.label = 'Deposit applied to bill (no new cash)'; }
     if (type === 'payment' && a.classification === 'deposit' && record.mode !== 'Deposit Applied') row.label = 'Refundable deposit received (liability)';
     if (type === 'expense' && a.classification === 'depositRefund') row.label = 'Refundable deposit returned (liability)';
-    if(a.linkType&&a.linkId){const linked=(a.linkType==='mortgage'?source.mortgages:a.linkType==='payment'?source.payments:source.expenses).find(x=>x.id===a.linkId);if(linked&&!(a.linkType===type&&a.linkId===record.id)){row.cash=0;row.label+=' (linked reference, cash counted at linked record)';if(cents(linked.amount)!==amount)warn(`Linked source amount differs: ${row.id}`);}else warn(`Invalid source link: ${row.id}`);}
+    if(a.linkType&&a.linkId){const linked=(a.linkType==='mortgage'?source.mortgages:a.linkType==='payment'?source.payments:source.expenses).find(x=>x.id===a.linkId);if(linked&&!(a.linkType===type&&a.linkId===record.id)){row.cash=0;row.label+=' (linked reference, cash counted at linked record)';if(cents(linked.amount)!==amount)warn(`Linked source amount differs: ${row.id}`,`${what()}: amount differs from the linked record`,dated);}else warn(`Invalid source link: ${row.id}`,`${what()}: linked record not found`,dated);}
     if(type==='payment'){const b=source.bills.find(b=>b.id===record.billId);if(b&&b.roomNumber)row.label+=' · Room '+b.roomNumber;}
     rows.push(row);
   };
@@ -3265,58 +3268,60 @@ function deriveCashLedger(source, handovers, facts, month) {
     ['mortgage', source.mortgages, -1, 'Mortgage payment']]) {
     const seen = new Set();
     for (const r of records) {
-      if (seen.has(r.id)) { warn(`Duplicate canonical ID: ${type}/${r.id}`); continue; }
-      seen.add(r.id); add(type, r, sign, type === 'expense' ? `${label}: ${r.description || r.category || r.id}` : label);
+      if (seen.has(r.id)) { warn(`Duplicate canonical ID: ${type}/${r.id}`, `A ${type} record appears twice in the loaded data${validCalendarDate(r.date) ? ' (' + r.date + ')' : ''}`, r.date); continue; }
+      seen.add(r.id); add(type, r, sign, type === 'expense' ? `${label}: ${r.description || r.category || 'no description'}` : label);
     }
   }
   const effectiveDates=new Map(rows.map(r=>[r.id,r.date]));
   for (const h of activeHandovers) {
-    const t = handoverTotals(h);
-    if (t.discrepancy) warn(`Handover ${h.id}: difference ${t.discrepancy.toFixed(2)}`);
+    const t = handoverTotals(h), hDate = validCalendarDate(h.date) ? h.date : h.to, hName = `Handover ${hDate || '(no date)'}`;
+    if (t.discrepancy) warn(`Handover ${h.id}: difference ${t.discrepancy.toFixed(2)}`, `${hName}: received ${fmt(Math.abs(t.discrepancy))} ${t.discrepancy > 0 ? 'more' : 'less'} than expected`, hDate);
     for (const [type, links, raw] of [['payment', h.payments, source.payments], ['expense', h.expenses, source.expenses]]) {
       for (const link of links) {
         const r = raw.find(x => x.id === link.id);
         if (!r) {
-          warn(`Missing linked ${type}: ${link.id} in ${h.id}`);
-          reported.push({ id: `${h.id}:${type}:${link.id}`, label: `Missing ${type} snapshot`, amount: cents(link.amount), from: h.from, to: h.to, date: null, cash: null });
-        } else if (cents(r.amount) !== cents(link.amount)) warn(`Snapshot mismatch: ${type}/${link.id} in ${h.id}`);
+          warn(`Missing linked ${type}: ${link.id} in ${h.id}`, `${hName}: a linked ${type} of ${fmt(link.amount)} is no longer in the records`, hDate);
+          reported.push({ id: `${h.id}:${type}:${link.id}`, label: `Missing ${type} snapshot`, amount: cents(link.amount), from: h.from, to: h.to, date: null, cash: null, handoverDate: hDate });
+        } else if (cents(r.amount) !== cents(link.amount)) warn(`Snapshot mismatch: ${type}/${link.id} in ${h.id}`, `${hName}: a ${type}${validCalendarDate(r.date) ? ' dated ' + r.date : ''} changed from ${fmt(link.amount)} to ${fmt(+r.amount)} after the handover`, [hDate, effectiveDates.get(type + ':' + r.id)].filter(validCalendarDate).sort().pop());
       }
     }
     for (const [kind, lines] of [['collection', h.collections || []], ['deduction', h.deductions || []]]) {
       lines.forEach((line, i) => {
         const id=`${h.id}:${kind}:${i}`, a=annotation('reported',id), amount=cents(line.amount);
-        if(a.sourceSnapshot!==undefined&&a.sourceSnapshot!==cashCanonical(line))warn(`Annotated reported source changed: ${id}`);
+        const lineName=`${kind==='collection'?`Reported ${line.kind}`:`Reported deduction: ${line.label}`} ${money(amount)} (${hName})`;
+        if(a.sourceSnapshot!==undefined&&a.sourceSnapshot!==cashCanonical(line))warn(`Annotated reported source changed: ${id}`,`${lineName}: line changed after it was reviewed`,hDate);
         const separate=other=>a.separateConfirmed===true&&a.sourceSnapshot===cashCanonical(line)&&Array.isArray(a.separateSources)&&a.separateSources.includes(cashSeparateKey(kind==='collection'?'payment':'expense',other,effectiveDates.get((kind==='collection'?'payment':'expense')+':'+other.id)));
-        const item={id,label:kind==='collection'?`Reported ${line.kind}`:`Reported deduction: ${line.label}`,amount,from:h.from,to:h.to,date:null,cash:null,cycle:line.cycle||null,allocation:kind==='collection'&&(!line.room||!line.cycle)?'unallocated':'reported only'};
+        const item={id,label:kind==='collection'?`Reported ${line.kind}`:`Reported deduction: ${line.label}`,amount,from:h.from,to:h.to,date:null,cash:null,cycle:line.cycle||null,allocation:kind==='collection'&&(!line.room||!line.cycle)?'unallocated':'reported only',handoverDate:hDate,kind};
         if(a.linkType&&a.linkId){
           const linked=(a.linkType==='payment'?source.payments:a.linkType==='mortgage'?source.mortgages:source.expenses).find(x=>x.id===a.linkId);
-          if(linked&&((kind==='collection'&&a.linkType==='payment')||(kind==='deduction'&&a.linkType==='expense'))){if(cents(linked.amount)!==amount)warn(`Reported link amount differs: ${id}`);return;}
-          warn(`Invalid reported link: ${id}`);
+          if(linked&&((kind==='collection'&&a.linkType==='payment')||(kind==='deduction'&&a.linkType==='expense'))){if(cents(linked.amount)!==amount)warn(`Reported link amount differs: ${id}`,`${lineName}: amount differs from the linked record`,hDate);return;}
+          warn(`Invalid reported link: ${id}`,`${lineName}: linked record not found or of the wrong type`,hDate);
         }
         if(a.dateStatus==='confirmed'&&validCalendarDate(a.date)&&amount!==null){
           const candidates=kind==='collection'?source.payments:source.expenses;
-          if(!a.linkId&&candidates.some(x=>effectiveDates.get((kind==='collection'?'payment':'expense')+':'+x.id)===a.date&&cents(x.amount)===amount&&!separate(x)))warn(`Possible reported/canonical overlap: ${id}; link the record or confirm a separate transaction`);
+          if(!a.linkId&&candidates.some(x=>effectiveDates.get((kind==='collection'?'payment':'expense')+':'+x.id)===a.date&&cents(x.amount)===amount&&!separate(x)))warn(`Possible reported/canonical overlap: ${id}; link the record or confirm a separate transaction`,`${lineName}: may duplicate a recorded transaction on ${a.date}; link it or confirm it is separate`,a.date);
           const cash=kind==='collection'?amount:a.payer==='apartment'?-amount:a.payer==='personal'?0:null;
           rows.push({...item,date:a.date,cash,sourceType:'reported',sourceId:id,payer:a.payer||'unknown',flow:kind==='collection'?'in':'out',dateProvenance:'explicitly confirmed reported line'});
-          if(cash===null)warn(`Funding unknown: ${id}`);
+          if(cash===null)warn(`Funding unknown: ${id}`,`${lineName}: paid from apartment or personal funds not confirmed`,a.date);
         }else{
-          reported.push(item);warn(`Unreconciled reported ${kind}: ${h.id}/${i}; possible overlap requires explicit source reconciliation`);
+          reported.push(item);warn(`Unreconciled reported ${kind}: ${h.id}/${i}; possible overlap requires explicit source reconciliation`,`${lineName}: reported by the caretaker only, not matched to recorded transactions`,hDate);
         }
       });
     }
-    if (h.prior) warn(`Prior internal handovers have no precise dates: ${h.id}; excluded from cash movements`);
+    if (h.prior) warn(`Prior internal handovers have no precise dates: ${h.id}; excluded from cash movements`, `${hName}: earlier handovers of ${fmt(h.prior)} have no exact dates and are not counted`, hDate);
   }
   const reimbursements = new Map();
   for (const f of activeFacts.filter(x => ['remittance', 'reimbursement'].includes(x.kind)&&(!validCalendarDate(x.date)||x.date.slice(0,7)<=month))) {
     const amount = cents(f.amount), date = validCalendarDate(f.date) ? f.date : null;
     let cash = amount === null ? null : -amount;
-    if (!date) warn(`Unconfirmed actual date: ${f.id}`);
+    const factName = `${f.kind === 'remittance' ? 'Given to Mom' : 'Personal expense reimbursement'} ${money(amount)}`;
+    if (!date) warn(`Unconfirmed actual date: ${f.id}`, `${factName}: date is not valid`);
     if (f.kind === 'reimbursement') {
       const expense = rows.find(r => r.sourceType === 'expense' && r.sourceId === f.sourceId);
       const total = (reimbursements.get(f.sourceId) || 0) + (amount || 0);
       reimbursements.set(f.sourceId, total);
       if (!expense || expense.payer !== 'personal' || expense.amount === null || total > expense.amount) {
-        cash = null; warn(`Invalid reimbursement allocation: ${f.id}`);
+        cash = null; warn(`Invalid reimbursement allocation: ${f.id}`, `${factName}${date ? ' · ' + date : ''}: does not match a personally funded expense, or exceeds it`, date);
       }
     }
     rows.push({ id: f.id, date, amount, cash, label: f.kind === 'remittance' ? 'Given to Mom' : 'Personal expense reimbursement', sourceId: f.sourceId || null, sourceType: f.kind, dateProvenance: 'explicit manual fact' });
@@ -3330,28 +3335,37 @@ function deriveCashLedger(source, handovers, facts, month) {
   // Lexicographic YYYY-MM comparison deliberately handles December/January and future dates.
   const openings = activeFacts.filter(x => x.kind === 'opening' && validCalendarDate(x.date) && x.date.slice(0, 7) <= month).sort((a,b) => b.date.localeCompare(a.date));
   const opening = openings[0] || null;
-  if (!opening) warn('Opening balance unknown');
-  if (opening && openings.filter(x => x.date === opening.date).length > 1) warn('Conflicting opening balances');
+  if (!opening) warn('Opening balance unknown', 'Opening balance not set');
+  if (opening && openings.filter(x => x.date === opening.date).length > 1) warn('Conflicting opening balances', `Two opening balances on ${opening.date}`);
   const openingAmount = opening ? cents(opening.amount) : null;
-  if (opening && openingAmount === null) warn('Invalid opening balance');
+  if (opening && openingAmount === null) warn('Invalid opening balance', 'Opening balance amount is not valid');
   for(const [type,list] of [['payment',source.payments],['expense',source.expenses],['mortgage',source.mortgages]]){
     for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){const a=list[i],b=list[j];
       const dateA=effectiveDates.get(type+':'+a.id),dateB=effectiveDates.get(type+':'+b.id);
       if(a.id!==b.id&&dateA&&dateA===dateB&&cents(a.amount)===cents(b.amount)&&(type!=='payment'||a.billId===b.billId)&&(type!=='expense'||(a.description||a.category)===(b.description||b.category))){
         const confirmed=[[a,b],[b,a]].some(([x,other])=>{const f=annotation(type,x.id);return f.separateConfirmed===true&&f.sourceSnapshot===cashCanonical(x)&&Array.isArray(f.separateSources)&&f.separateSources.includes(cashSeparateKey(type,other,effectiveDates.get(type+':'+other.id)));});
-        if(!confirmed)warn(`Possible duplicate ${type}: ${a.id}/${b.id}; confirm separate transactions, never auto-match`);
+        if(!confirmed){const ra=rows.find(r=>r.id===type+':'+a.id)||{label:type};warn(`Possible duplicate ${type}: ${a.id}/${b.id}; confirm separate transactions, never auto-match`,`${ra.label} · ${dateA} · ${money(cents(a.amount))}: possible duplicate of another record with the same date and amount; confirm they are separate`,dateA);}
       }
     }
   }
-  for(const e of source.expenses){if(!annotation('expense',e.id).linkId&&source.mortgages.some(m=>effectiveDates.get('expense:'+e.id)&&effectiveDates.get('mortgage:'+m.id)===effectiveDates.get('expense:'+e.id)&&cents(m.amount)===cents(e.amount)))warn(`Possible mortgage/expense overlap: ${e.id}; review, do not auto-match`);}
+  for(const e of source.expenses){const d=effectiveDates.get('expense:'+e.id);if(!annotation('expense',e.id).linkId&&source.mortgages.some(m=>d&&effectiveDates.get('mortgage:'+m.id)===d&&cents(m.amount)===cents(e.amount)))warn(`Possible mortgage/expense overlap: ${e.id}; review, do not auto-match`,`${(rows.find(r=>r.id==='expense:'+e.id)||{label:'Expense'}).label} · ${d} · ${money(cents(e.amount))}: may be the same as a mortgage payment on that date; review`,d);}
   const monthly = rows.filter(r => r.date && r.date.slice(0, 7) === month).sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   const undated = rows.filter(r => !r.date);
   const interval = opening ? rows.filter(r => r.date && r.date >= opening.date && r.date.slice(0, 7) <= month) : [];
   const knownMovement = interval.reduce((sum, r) => sum + (r.cash || 0), 0);
-  // Any unresolved evidence is deliberately conservative, even when it may predate the selected month.
-  const verified = openingAmount !== null && warnings.length === 0 && !interval.some(r => r.cash === null);
-  return { month, rows: monthly, undated, reported, warnings, opening: opening ? { date: opening.date, amount: openingAmount } : null,
+  // The confirmed opening is the reconciliation start: items dated before it are audit history only.
+  // Undated or structural items, and anything from the opening through this month, stay unresolved.
+  const scopeOf = date => !opening || openingAmount === null || !date ? 'current' : date < opening.date ? 'before' : date.slice(0, 7) > month ? 'later' : 'current';
+  issues.forEach(i => { i.scope = scopeOf(i.date); });
+  reported.forEach(x => { x.scope = scopeOf(x.handoverDate || null); });
+  const verified = openingAmount !== null && !issues.some(i => i.scope === 'current') && !interval.some(r => r.cash === null);
+  // Caretaker-held: cash collections since the opening not yet confirmed by any current handover (already inside tracked).
+  const handedOver = new Set(activeHandovers.flatMap(h => h.payments.map(l => l.id)));
+  const caretakerHeld = interval.filter(r => r.sourceType === 'payment' && r.cash > 0 && ['Cash', 'Caretaker handover'].includes(r.mode) && !handedOver.has(r.sourceId)).reduce((n, r) => n + r.cash, 0);
+  return { month, rows: monthly, undated, reported, warnings, issues, opening: opening ? { date: opening.date, amount: openingAmount } : null,
     knownMovement, remaining: verified ? openingAmount + knownMovement : null, verified,
+    tracked: openingAmount !== null ? openingAmount + knownMovement : null, untracked: interval.filter(r => r.cash === null).length, caretakerHeld,
+    reportedUnverified: reported.filter(x => x.kind === 'collection' && x.scope === 'current' && x.amount !== null).reduce((n, x) => n + x.amount, 0),
     collections: monthly.filter(r => r.sourceType === 'payment'||r.flow==='in').reduce((n,r) => n + (r.cash || 0), 0),
     apartmentOutflows: monthly.filter(r => (['expense','mortgage','reimbursement','remittance'].includes(r.sourceType)||r.flow==='out')).reduce((n,r) => n - (r.cash || 0), 0) };
 }
@@ -3423,15 +3437,17 @@ function renderCashReport() {
   if(['payments','expenses','mortgages','bills'].some(t=>db[t].length!==cashState.sourceCounts[t])||_hoState.rows.length!==cashState.sourceCounts.cash_handovers){el.innerHTML='<div class="card"><p>Source records are incomplete or have changed. No cash balance can be verified. Refresh the app records, then retry Cash Ledger.</p><button class="btn btn-out" onclick="refreshCashReport()">Retry cash records</button></div>';return;}
   if(_hoState.rows.length!==handoverList().length){el.innerHTML='<div class="card"><p>Some handover records could not be interpreted. No cash balance can be verified. Review handover history before continuing.</p><button class="btn btn-out" onclick="refreshCashReport()">Retry cash records</button></div>';return;}
   const r=cashProjection(),f=cashCurrentFacts();
-  const money=cashMoney;
+  const money=cashMoney,current=r.issues.filter(i=>i.scope==='current'),before=r.issues.filter(i=>i.scope==='before'),later=r.issues.filter(i=>i.scope==='later');
   const sourceButton=row=>['payment','expense','mortgage','reported'].includes(row.sourceType)?`<button class="btn btn-out" data-type="${escAttr(row.sourceType)}" data-id="${escAttr(row.sourceId)}" onclick="openCashFact('annotation',this.dataset.type,this.dataset.id)">Review</button>`:'';
-  const rowHTML=row=>`<tr><td>${esc(row.date||'Not confirmed')}</td><td><div class="cash-description">${esc(row.label)}${row.period?'<small>Bill: '+esc(row.period)+'</small>':''}<small>${esc(row.dateProvenance||'Reported range')} ${['expense','mortgage','reported'].includes(row.sourceType)&&row.payer?' · '+esc(row.payer)+' funds':''}${row.owed!==undefined?' · Reimbursement owed '+money(row.owed):''}</small></div></td><td>${money(row.amount)}</td><td>${row.cash===null?'Needs review':row.cash>0?'+'+money(row.cash):money(row.cash)}</td><td>${sourceButton(row)}${row.sourceType==='expense'&&row.payer==='personal'?`<button class="btn btn-out" data-id="${escAttr(row.sourceId)}" onclick="openCashFact('reimbursement','expense',this.dataset.id)">Reimburse</button>`:''}</td></tr>`;
+  const rowHTML=row=>`<tr><td>${esc(row.date||'Not confirmed')}</td><td><div class="cash-description">${esc(row.label)}${row.period?'<small>Bill: '+esc(row.period)+'</small>':''}<small>${esc(row.dateProvenance||'Reported range')} ${['expense','mortgage','reported'].includes(row.sourceType)&&row.payer?' · '+esc(row.payer)+' funds':''}${row.owed!==undefined?' · Reimbursement owed '+money(row.owed):''}</small></div></td><td>${money(row.amount)}</td><td>${row.cash===null?'Needs review':row.cash>0?'+'+money(row.cash):money(row.cash)}</td><td>${sourceButton(row)}${row.sourceType==='expense'&&row.payer==='personal'?row.owed>0?`<button class="btn btn-out" data-id="${escAttr(row.sourceId)}" onclick="openCashFact('reimbursement','expense',this.dataset.id)">Reimburse</button>`:row.owed===0?'<span class="cash-done">Reimbursed</span>':'':''}</td></tr>`;
   el.innerHTML=`<div class="cash-tools"><h2>Cash Ledger · ${esc(perLabel(r.month))}</h2><button class="btn btn-p" onclick="copyCashMonth()">Copy month for Messenger</button><button class="btn btn-out" onclick="openCashFact('remittance')">Given to Mom</button><button class="btn btn-out" onclick="openCashFact('opening')">Set opening balance</button><button class="btn btn-out" onclick="refreshCashReport()">Refresh</button></div>
     <p>Remaining is measured from the opening date${r.opening?' ('+esc(r.opening.date)+')':''}; earlier monthly movements are shown but not added again.</p><p>Apartment funds held by caretaker and manager together. Internal handovers are transfers, not extra income. Billing report remains separate.</p>
-    <div class="stats-grid"><div class="card">Opening at ${r.opening?esc(r.opening.date):'start date not set'}<strong>${r.opening?money(r.opening.amount):'Not configured'}</strong></div><div class="card">Dated collections<strong>${money(r.collections)}</strong></div><div class="card">Apartment cash out<strong>${money(r.apartmentOutflows)}</strong></div><div class="card">Remaining ${r.verified?'verified':'not verified'}<strong>${money(r.remaining)}</strong></div></div>
+    <div class="stats-grid"><div class="card">Opening at ${r.opening?esc(r.opening.date):'start date not set'}<strong>${r.opening?money(r.opening.amount):'Not configured'}</strong></div><div class="card">Dated collections<strong>${money(r.collections)}</strong></div><div class="card">Apartment cash out<strong>${money(r.apartmentOutflows)}</strong></div><div class="card">${r.verified?'Remaining verified':'Tracked remaining · not verified'}<strong>${r.tracked===null?'Opening not set':money(r.tracked)}</strong>${r.tracked!==null?`<small>From ${esc(r.opening.date)}${r.untracked?` · ${r.untracked} item(s) with unknown funding not included`:''}</small>`:''}</div>${r.caretakerHeld?`<div class="card">With caretaker, not yet handed over · unverified<strong>${money(r.caretakerHeld)}</strong><small>Included in tracked remaining</small></div>`:''}${r.reportedUnverified?`<div class="card">Reported by caretaker · unverified<strong>${money(r.reportedUnverified)}</strong><small>Not included in tracked remaining</small></div>`:''}</div>
     <div class="card"><div class="tbl-wrap"><table class="cash-table"><thead><tr><th>Date</th><th>What happened</th><th>Amount</th><th>Apartment cash</th><th>Review</th></tr></thead><tbody>${r.rows.length?r.rows.map(rowHTML).join(''):'<tr><td colspan="5">No dated movements this month. This is not proof of zero cash.</td></tr>'}</tbody></table></div></div>
-    <details class="card" open><summary>Needs review (${r.warnings.length})</summary><ul>${r.warnings.map(w=>'<li>'+esc(w)+'</li>').join('')||'<li>No unresolved discrepancies.</li>'}</ul>
-    ${r.reported.length?'<h3>Reported collections and deductions — separate, not verified cash</h3>':''}${r.reported.map(x=>`<p>${esc(x.label)} · ${money(x.amount)} · reported ${esc(x.from||'?')}–${esc(x.to||'?')} ${esc(x.allocation||'')} <button class="btn btn-out" data-id="${escAttr(x.id)}" onclick="openCashFact('annotation','reported',this.dataset.id)">Review reported line</button></p>`).join('')}
+    <details class="card" open><summary>Needs review (${current.length})</summary><ul>${current.map(i=>'<li>'+esc(i.text)+'</li>').join('')||'<li>No unresolved items from the opening date onward.</li>'}</ul>
+    ${later.length?`<h3>After this month (${later.length})</h3><ul>${later.map(i=>'<li>'+esc(i.text)+'</li>').join('')}</ul>`:''}
+    ${before.length?`<details><summary>Before the opening date (${before.length}) · kept for audit, does not affect the balance</summary><ul>${before.map(i=>'<li>'+esc(i.text)+'</li>').join('')}</ul></details>`:''}
+    ${r.reported.length?'<h3>Reported collections and deductions — separate, not verified cash</h3>':''}${r.reported.map(x=>`<p>${esc(x.label)} · ${money(x.amount)} · reported ${esc(x.from||'?')}–${esc(x.to||'?')} ${esc(x.allocation||'')}${x.scope==='before'?' · before opening date':''} <button class="btn btn-out" data-id="${escAttr(x.id)}" onclick="openCashFact('annotation','reported',this.dataset.id)">Review reported line</button></p>`).join('')}
     ${r.undated.length?'<h3>Date not confirmed — not placed in a month</h3><table class="cash-table"><tbody>'+r.undated.map(rowHTML).join('')+'</tbody></table>':''}</details>
     <details class="card"><summary>Saved openings, remittances and review history</summary>${f.map(x=>`<p>${esc(x.date||x.kind)} · ${esc(x.kind)} ${x.amount!==undefined?fmt(x.amount):''} <button class="btn btn-out" data-id="${escAttr(x.id)}" onclick="openCashCorrection(this.dataset.id)">Correct</button> <button class="btn btn-out" data-id="${escAttr(x.id)}" onclick="cancelCashFact(this.dataset.id)">Cancel fact</button></p>`).join('')||'<p>No additional facts recorded.</p>'}<p>${cashFacts().length} version(s) retained; corrections do not erase history.</p></details>`;
 }
@@ -3462,7 +3478,7 @@ function cashMonthText(r, handovers) {
   const outs = r.rows.filter(x => ['expense', 'mortgage', 'reimbursement'].includes(x.sourceType) || x.flow === 'out');
   // Short name: category, then the description up to its first comma, colon or semicolon (receipt details stay in the app).
   const name = x => { const e = x.sourceType === 'expense' && typeof db !== 'undefined' && db.expenses.find(y => y.id === x.sourceId);
-    if (!e || /^Refundable deposit/.test(x.label)) return x.label === 'Operating expense: ' + x.sourceId ? 'Expense' : x.label.replace(/^Operating expense: /, '').replace(/^Reported deduction: /, '').replace(/ \(as reported\)$/, '');
+    if (!e || /^Refundable deposit/.test(x.label)) return x.label === 'Operating expense: no description' ? 'Expense' : x.label.replace(/^Operating expense: /, '').replace(/^Reported deduction: /, '').replace(/ \(as reported\)$/, '');
     const d = String(e.description || '').split(/[;,:]/)[0].trim(), short = d.length > 60 ? d.slice(0, 59).trim() + '…' : d;
     return [e.category, short].filter(Boolean).join(' – ') || 'Expense'; };
   const funds = x => x.sourceType === 'reimbursement' ? 'paid back from apartment funds' : x.payer === 'apartment' ? 'apartment funds' : x.payer === 'personal' ? 'personal funds' + (x.owed ? ', still to repay ' + money(x.owed) : '') : 'paid from: not confirmed';
@@ -3472,24 +3488,30 @@ function cashMonthText(r, handovers) {
   lines.push('', 'Caretaker handovers (transfers, not new income):', ...(hos.length ? hos.map(h => { const t = handoverTotals(h); return `• ${day(h.date)} · received ${fmt(t.actual)} (expected ${fmt(t.expected)}${t.discrepancy ? ', ' + fmt(Math.abs(t.discrepancy)) + (t.discrepancy > 0 ? ' over' : ' short') : ', balanced'})`; }) : ['• None this month']));
   const mom = r.rows.filter(x => x.sourceType === 'remittance');
   lines.push('', 'Given to Mom:', ...(mom.length ? mom.map(x => `• ${day(x.date)}: ${money(x.amount)}`) : ['• None recorded']));
-  lines.push('', 'Balance:', `• Opening${r.opening ? ' (' + day(r.opening.date) + ')' : ''}: ${r.opening ? money(r.opening.amount) : 'not set'}`, `• Remaining: ${r.verified ? money(r.remaining) : 'Not verified yet'}`);
+  lines.push('', 'Balance:', `• Opening${r.opening ? ' (' + day(r.opening.date) + ')' : ''}: ${r.opening ? money(r.opening.amount) : 'not set'}`,
+    r.verified ? `• Remaining: ${money(r.remaining)}` : r.tracked === null || r.tracked === undefined ? '• Remaining: Not verified yet' : `• Tracked remaining since ${day(r.opening.date)} (not verified yet): ${money(r.tracked)}`);
+  if (r.caretakerHeld) lines.push(`  - of which with caretaker, not yet handed over (unverified): ${money(r.caretakerHeld)}`);
+  if (r.reportedUnverified) lines.push(`• Reported by caretaker, not included (unverified): ${money(r.reportedUnverified)}`);
   // Unresolved items: plain-language counts; uncertain amounts are labelled unconfirmed, never verified.
-  const todo = [], count = p => r.warnings.filter(w => w.startsWith(p)).length, n = (k, one, many) => k === 1 ? one : many.replace('#', k);
+  // Only items from the opening date onward (or undated) are outstanding; earlier ones stay in the app's history.
+  const scoped = r.issues || r.warnings.map(key => ({ key, scope: 'current' })), cur = scoped.filter(i => i.scope !== 'before').map(i => i.key), older = scoped.length - cur.length;
+  const todo = [], count = p => cur.filter(w => w.startsWith(p)).length, n = (k, one, many) => k === 1 ? one : many.replace('#', k);
   const known = ['Historical collection date', 'Funding unknown', 'Handover ', 'Snapshot mismatch', 'Missing linked', 'Unreconciled reported', 'Prior internal handovers', 'Opening balance unknown', 'Unconfirmed actual date'];
   if (count('Opening balance unknown')) todo.push('Opening balance not set, so the remaining balance cannot be confirmed');
   if (count('Historical collection date')) todo.push(n(count('Historical collection date'), '1 collection date', '# collection dates') + ' copied from the caretaker handover, not yet confirmed');
-  r.warnings.filter(w => /^Handover .+: difference /.test(w)).forEach(w => { const id = w.slice(9, w.lastIndexOf(': difference ')), h = handovers.find(x => x.id === id), d = Number(w.slice(w.lastIndexOf(' ') + 1));
+  cur.filter(w => /^Handover .+: difference /.test(w)).forEach(w => { const id = w.slice(9, w.lastIndexOf(': difference ')), h = handovers.find(x => x.id === id), d = Number(w.slice(w.lastIndexOf(' ') + 1));
     todo.push(`Handover${h ? ' ' + day(h.date) : ''}: ${fmt(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than expected, not yet explained`); });
-  r.reported.forEach(x => todo.push(`${money(x.amount)} ${x.label.replace(/^Reported deduction: /, '').replace(/^Reported /, '').replace(/ \(as reported\)$/, '')}${x.allocation === 'unallocated' ? ' reported by caretaker, not yet assigned to rooms' : ' – reported by caretaker, not confirmed'}`));
+  r.reported.filter(x => x.scope !== 'before').forEach(x => todo.push(`${money(x.amount)} ${x.label.replace(/^Reported deduction: /, '').replace(/^Reported /, '').replace(/ \(as reported\)$/, '')}${x.allocation === 'unallocated' ? ' reported by caretaker, not yet assigned to rooms' : ' – reported by caretaker, not confirmed'}`));
   if (count('Funding unknown')) todo.push(`Paid from apartment or personal funds not confirmed: ${n(count('Funding unknown'), '1 expense', '# expenses')}`);
   if (count('Snapshot mismatch') + count('Missing linked')) todo.push(`${n(count('Snapshot mismatch') + count('Missing linked'), '1 record', '# records')} changed after a handover was recorded`);
   if (count('Prior internal handovers')) todo.push('Earlier handovers have no exact dates');
   const undated = r.undated.filter(x => x.amount !== null);
   if (undated.length) todo.push(`${n(undated.length, '1 record', '# records')} (${money(undated.reduce((s, x) => s + x.amount, 0))}) with no confirmed date, not placed in any month`);
-  const other = r.warnings.filter(w => !known.some(p => w.startsWith(p))).length;
+  const other = cur.filter(w => !known.some(p => w.startsWith(p))).length;
   if (other) todo.push(`${n(other, '1 other item', '# other items')} to check`);
-  lines.push('', 'Still to confirm (all months, not verified):', ...(todo.length ? todo.map(x => '• ' + x) : ['• Nothing outstanding']));
-  if (todo.length) lines.push('Details: Reports → Cash Ledger → Needs review in the app.');
+  lines.push('', 'Still to confirm (not verified):', ...(todo.length ? todo.map(x => '• ' + x) : ['• Nothing outstanding']));
+  if (older) lines.push(`${n(older, '1 older item', '# older items')} before the opening date ${older === 1 ? 'is' : 'are'} kept in the app and ${older === 1 ? 'does' : 'do'} not affect the balance.`);
+  if (todo.length || older) lines.push('Details: Reports → Cash Ledger → Needs review in the app.');
   return lines.join('\n');
 }
 function copyCashMonth(){if(cashState.status==='ready'&&handoversReady()&&['payments','expenses','mortgages','bills'].every(t=>db[t].length===cashState.sourceCounts[t])&&_hoState.rows.length===cashState.sourceCounts.cash_handovers&&_hoState.rows.length===handoverList().length)copyText(cashMonthText(cashProjection()),'Monthly cash report copied');}
