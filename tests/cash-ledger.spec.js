@@ -251,3 +251,14 @@ test('fully reimbursed expense shows Reimbursed, not a button, and the review li
  await expect(page.getByRole('button',{name:'Reimburse',exact:true})).toHaveCount(0);await expect(page.locator('.cash-done')).toHaveText('Reimbursed');
  expect(await page.evaluate(()=>cashProjection().remaining)).toBe(2501);
 });
+test('structural and in-period items stay current even when a related date predates the opening',async({app,page})=>{
+ await app.authenticate();await app.goto();
+ const r=await page.evaluate(()=>{const s={bills:[],payments:[{id:'d',date:'2026-12-12',amount:10},{id:'d',date:'2026-12-02',amount:10},{id:'q',date:'2026-12-12',amount:25,mode:'Cash'}],expenses:[],mortgages:[]};
+  const h={id:'h',supersedes:null,date:'2026-12-05',from:'2026-12-01',to:'2026-12-05',payments:[{id:'q',amount:20,by:'caretaker',kind:'rent'}],expenses:[],collections:[],deductions:[],prior:0,cash:20,transfer:0};
+  const later={...h,id:'h2',date:'2027-01-05',from:'2027-01-01',to:'2027-01-05'};
+  return [deriveCashLedger(s,[h],[{id:'o',kind:'opening',date:'2026-12-10',amount:0}],'2026-12'),deriveCashLedger({...s,payments:[s.payments[2]]},[later],[{id:'o',kind:'opening',date:'2026-12-10',amount:0}],'2026-12')];});
+ // Duplicate ID is structural (current); a record dated after the opening that changed after an earlier handover is current.
+ expect(r[0].issues.find(i=>i.key.startsWith('Duplicate canonical ID')).scope).toBe('current');expect(r[0].issues.find(i=>i.key.startsWith('Snapshot mismatch')).scope).toBe('current');expect(r[0].verified).toBe(false);
+ // A handover after the viewed month does not reduce caretaker-held funds for that month.
+ expect(r[1].caretakerHeld).toBe(2500);
+});

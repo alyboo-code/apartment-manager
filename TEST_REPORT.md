@@ -991,3 +991,5 @@ Real data (read-only export of the owner's current rows, private, not committed)
 remaining equals the confirmed opening (no movements on or after the opening date); 24 earlier items
 classified before the opening, 0 current; 3 personal expenses show Reimbursed and no Reimburse button;
 review list and Messenger contain no IDs; no overflow at 320/390/1366. Billing code untouched.
+Rework: suite 188/188 (new test: duplicate ID and in-period snapshot mismatch stay current; a later
+handover does not reduce caretaker-held for an earlier month). Real data unchanged: verified, 24 before, 0 current.

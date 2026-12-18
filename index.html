@@ -3231,6 +3231,7 @@ function deriveCashLedger(source, handovers, facts, month) {
   const annotations = activeFacts.filter(x => x.kind === 'annotation');
   const activeHandovers=currentHandovers(handovers).filter(h=>!handoverCancelled(h));
   const importedIds=new Set(activeHandovers.filter(h=>h.source).flatMap(h=>h.payments.map(l=>l.id)));
+  const importedDates=new Map(activeHandovers.filter(h=>h.source).flatMap(h=>h.payments.map(l=>[l.id,validCalendarDate(h.date)?h.date:h.to])));
   const fundedIds=new Set(activeHandovers.flatMap(h=>h.expenses.map(l=>l.id)));
   const annotation = (type, id) => {
     const matches = annotations.filter(x => x.sourceType === type && x.sourceId === id);
@@ -3245,7 +3246,7 @@ function deriveCashLedger(source, handovers, facts, month) {
       reportedFrom: a.from || null, reportedTo: a.to || null, amount, cash: amount === null ? null : sign * amount,
       label, payer: a.payer || (type==='expense'&&fundedIds.has(record.id)?'apartment':'unknown'), dateProvenance: a.date ? 'explicit annotation' : dated ? 'source date' : 'undated',
       period: type === 'payment' ? (bill || {}).period || null : null, mode: type === 'payment' ? record.mode || null : null };
-    if(type==='payment'&&importedIds.has(record.id)&&a.dateStatus!=='confirmed'){warn(`Historical collection date needs confirmation: ${row.id}`, `${what()}: date copied from the caretaker handover, not confirmed`, dated);row.dateProvenance='recorded historical date; not confirmed';}
+    if(type==='payment'&&importedIds.has(record.id)&&a.dateStatus!=='confirmed'){warn(`Historical collection date needs confirmation: ${row.id}`, `${what()}: date copied from the caretaker handover, not confirmed`, [dated, importedDates.get(record.id)].filter(validCalendarDate).sort().pop());row.dateProvenance='recorded historical date; not confirmed';}
     if (amount === null) warn(`Invalid amount: ${row.id}`, `${what()}: amount is not valid`, dated);
     if (!dated) warn(`Unconfirmed actual date: ${row.id}`, `${what()}: actual date not confirmed`);
     if (a.sourceSnapshot !== undefined && a.sourceSnapshot !== cashCanonical(record)) warn(`Annotated source changed: ${row.id}`, `${what()}: record changed after it was reviewed`, dated);
@@ -3268,7 +3269,7 @@ function deriveCashLedger(source, handovers, facts, month) {
     ['mortgage', source.mortgages, -1, 'Mortgage payment']]) {
     const seen = new Set();
     for (const r of records) {
-      if (seen.has(r.id)) { warn(`Duplicate canonical ID: ${type}/${r.id}`, `A ${type} record appears twice in the loaded data${validCalendarDate(r.date) ? ' (' + r.date + ')' : ''}`, r.date); continue; }
+      if (seen.has(r.id)) { warn(`Duplicate canonical ID: ${type}/${r.id}`, `A ${type} record appears twice in the loaded data${validCalendarDate(r.date) ? ' (' + r.date + ')' : ''}`); continue; }
       seen.add(r.id); add(type, r, sign, type === 'expense' ? `${label}: ${r.description || r.category || 'no description'}` : label);
     }
   }
@@ -3282,14 +3283,14 @@ function deriveCashLedger(source, handovers, facts, month) {
         if (!r) {
           warn(`Missing linked ${type}: ${link.id} in ${h.id}`, `${hName}: a linked ${type} of ${fmt(link.amount)} is no longer in the records`, hDate);
           reported.push({ id: `${h.id}:${type}:${link.id}`, label: `Missing ${type} snapshot`, amount: cents(link.amount), from: h.from, to: h.to, date: null, cash: null, handoverDate: hDate });
-        } else if (cents(r.amount) !== cents(link.amount)) warn(`Snapshot mismatch: ${type}/${link.id} in ${h.id}`, `${hName}: a ${type}${validCalendarDate(r.date) ? ' dated ' + r.date : ''} changed from ${fmt(link.amount)} to ${fmt(+r.amount)} after the handover`, [hDate, effectiveDates.get(type + ':' + r.id)].filter(validCalendarDate).sort().pop());
+        } else if (cents(r.amount) !== cents(link.amount)) warn(`Snapshot mismatch: ${type}/${link.id} in ${h.id}`, `${hName}: a ${type}${validCalendarDate(r.date) ? ' dated ' + r.date : ''} changed from ${fmt(link.amount)} to ${fmt(+r.amount)} after the handover`, effectiveDates.get(type + ':' + r.id));
       }
     }
     for (const [kind, lines] of [['collection', h.collections || []], ['deduction', h.deductions || []]]) {
       lines.forEach((line, i) => {
         const id=`${h.id}:${kind}:${i}`, a=annotation('reported',id), amount=cents(line.amount);
         const lineName=`${kind==='collection'?`Reported ${line.kind}`:`Reported deduction: ${line.label}`} ${money(amount)} (${hName})`;
-        if(a.sourceSnapshot!==undefined&&a.sourceSnapshot!==cashCanonical(line))warn(`Annotated reported source changed: ${id}`,`${lineName}: line changed after it was reviewed`,hDate);
+        if(a.sourceSnapshot!==undefined&&a.sourceSnapshot!==cashCanonical(line))warn(`Annotated reported source changed: ${id}`,`${lineName}: line changed after it was reviewed`,a.dateStatus==='confirmed'&&validCalendarDate(a.date)?a.date:hDate);
         const separate=other=>a.separateConfirmed===true&&a.sourceSnapshot===cashCanonical(line)&&Array.isArray(a.separateSources)&&a.separateSources.includes(cashSeparateKey(kind==='collection'?'payment':'expense',other,effectiveDates.get((kind==='collection'?'payment':'expense')+':'+other.id)));
         const item={id,label:kind==='collection'?`Reported ${line.kind}`:`Reported deduction: ${line.label}`,amount,from:h.from,to:h.to,date:null,cash:null,cycle:line.cycle||null,allocation:kind==='collection'&&(!line.room||!line.cycle)?'unallocated':'reported only',handoverDate:hDate,kind};
         if(a.linkType&&a.linkId){
@@ -3360,7 +3361,7 @@ function deriveCashLedger(source, handovers, facts, month) {
   reported.forEach(x => { x.scope = scopeOf(x.handoverDate || null); });
   const verified = openingAmount !== null && !issues.some(i => i.scope === 'current') && !interval.some(r => r.cash === null);
   // Caretaker-held: cash collections since the opening not yet confirmed by any current handover (already inside tracked).
-  const handedOver = new Set(activeHandovers.flatMap(h => h.payments.map(l => l.id)));
+  const handedOver = new Set(activeHandovers.filter(h => String(validCalendarDate(h.date) ? h.date : h.to).slice(0, 7) <= month).flatMap(h => h.payments.map(l => l.id)));
   const caretakerHeld = interval.filter(r => r.sourceType === 'payment' && r.cash > 0 && ['Cash', 'Caretaker handover'].includes(r.mode) && !handedOver.has(r.sourceId)).reduce((n, r) => n + r.cash, 0);
   return { month, rows: monthly, undated, reported, warnings, issues, opening: opening ? { date: opening.date, amount: openingAmount } : null,
     knownMovement, remaining: verified ? openingAmount + knownMovement : null, verified,
