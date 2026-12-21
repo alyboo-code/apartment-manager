@@ -8,14 +8,15 @@
 **Blockers:** none. TASK-002…TASK-006 are Ready (`status: codex`) in priority order; `/go` builds
 TASK-002 first. Each is Risk High / Solo and lands `approved` (held for human merge) per D-032.
 
-## Awaiting owner merge
-
-**TASK-024 — Messenger wording simplified — independently reviewed, `approved` (held for owner merge)**
-on branch task-024-messenger-simplify. Presentation only (cashMonthText): "Received from the caretaker
-on <date>", "Total apartment funds held" with an adaptive formula, a new-receipts-only method
-breakdown, "reserved for refundable deposits"; technical explanations stay in the app. Not deployed.
-
 ## Last shipped
+
+**TASK-024 — Messenger wording simplified — released 2026-12-22** (main 228f464, owner-approved merge).
+"Copy month for Messenger" now says "Received from the caretaker on <date>" and ends with "Total
+apartment funds held", a formula sentence adapted to the actual movements, the method breakdown of the
+newly received amount only (unproven methods "Method not recorded"), and "Includes <amount> reserved
+for refundable deposits." Technical explanations stay in the app. Presentation only; no record, amount
+or rule change. Live index.html, sw.js and manifest match 228f464; Copy verified on the live page
+against a local read-only copy of the owner's rows (no production requests, copied text = generated).
 
 **TASK-023 — Messenger family money update — released 2026-12-22** (main 403aa74, owner-approved merge).
 "Copy month for Messenger" leads with the opening balance, groups receipts since the opening (this

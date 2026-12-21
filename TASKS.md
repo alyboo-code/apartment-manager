@@ -1370,7 +1370,7 @@ Acceptance:
 
 ### TASK-024 — Cash Ledger "Copy for Messenger": simpler family wording
 owner: builder (claude2)
-status: approved
+status: done
 Risk: High
 Execution: Solo
 Source: explicit owner request, 2026-12-21 (presentation only; follows TASK-023).
