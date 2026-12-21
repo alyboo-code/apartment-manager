@@ -8,6 +8,13 @@
 **Blockers:** none. TASK-002…TASK-006 are Ready (`status: codex`) in priority order; `/go` builds
 TASK-002 first. Each is Risk High / Solo and lands `approved` (held for human merge) per D-032.
 
+## Awaiting owner merge
+
+**TASK-024 — Messenger wording simplified — independently reviewed, `approved` (held for owner merge)**
+on branch task-024-messenger-simplify. Presentation only (cashMonthText): "Received from the caretaker
+on <date>", "Total apartment funds held" with an adaptive formula, a new-receipts-only method
+breakdown, "reserved for refundable deposits"; technical explanations stay in the app. Not deployed.
+
 ## Last shipped
 
 **TASK-023 — Messenger family money update — released 2026-12-22** (main 403aa74, owner-approved merge).

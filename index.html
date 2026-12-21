@@ -3539,7 +3539,8 @@ function cashMonthText(r, handovers, source, today) {
     // Method breakdown of the NEW receipts only (the opening balance is not split). Unproven methods are never guessed.
     if (receipts.length) {
       // A recorded non-cash method (Check, Other, …) is shown as recorded; handover-mode money without proof stays unrecorded.
-      const method = y => y.channel || (y.p.mode && y.p.mode !== 'Cash' && y.p.mode !== 'Caretaker handover' ? String(y.p.mode) : null);
+      // Case-insensitive so a legacy "cash" string never becomes the internal 'cash' (proven physical cash) token.
+      const method = y => { const m = String(y.p.mode || '').trim(); return y.channel || (m && !/^(cash|caretaker handover)$/i.test(m) ? m : null); };
       const label = c => c === 'cash' ? 'Physical cash' : c === 'Other' ? 'Other method' : c || 'Method not recorded';
       const order = ['Physical cash', ...PAY_MODES.filter(m => m !== 'Cash').map(label)], rank = k => k === 'Method not recorded' ? order.length + 1 : order.includes(k) ? order.indexOf(k) : order.length, split = new Map();
       receipts.forEach(y => { const k = label(method(y)); split.set(k, (split.get(k) || 0) + y.x.cash); });

@@ -592,3 +592,5 @@ method (Check/Other kept) and "Method not recorded" for unproven amounts, then "
 reserved for refundable deposits." Removed from the message: "calculated from records, not a new cash
 count" and the opening-split sentence (the app's Cash Ledger still shows verification status and the
 review list). No calculation, allocation, date-confirmation, schema or record change.
+Review should-fixes: breakdown method check is case-insensitive, so a legacy lowercase "cash" mode is
+"Method not recorded", never physical cash; STATUS.md records the held branch.

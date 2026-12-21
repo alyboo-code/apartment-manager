@@ -377,8 +377,12 @@ test('family update ending: formula adapts to movements, breakdown is new receip
   const r3=deriveCashLedger(s3,[h3],[o(0)],'2026-12'),t3=cashMonthText(r3,[h3],s3,'2026-12-31');
   // A total that does not equal the listed movements drops the formula and keeps a short warning.
   const t4=cashMonthText({...r3,tracked:r3.tracked+100},[h3],s3,'2026-12-31');
-  return {t1,t2,t3,t4};
+  // A legacy lowercase "cash" mode is not proof of physical cash.
+  const s5={...s3,payments:[{id:'l',billId:'b',date:'2026-12-10',amount:70,mode:'cash'}]};
+  const t5=cashMonthText(deriveCashLedger(s5,[],[o(0)],'2026-12'),[],s5,'2026-12-31');
+  return {t1,t2,t3,t4,t5};
  });
+ expect(out.t5).toContain('The ₱70.00 newly received consists of:\n• Method not recorded: ₱70.00');expect(out.t5).not.toContain('Physical cash');
  expect(out.t1).toContain('Total apartment funds held: ₱700.00\nPrevious balance ₱1,000.00 − deductions ₱300.00.');expect(out.t1).not.toMatch(/newly received ₱|consists of/);
  expect(out.t2).toContain('Total apartment funds held: ₱800.00\nSame as the previous balance; nothing received or deducted since.');expect(out.t2).not.toContain('Note:');
  expect(out.t3).toContain('Previous balance ₱0.00 + newly received ₱1,050.00.\n\nThe ₱1,050.00 newly received consists of:\n• Physical cash: ₱50.00\n• Maya: ₱200.00\n• Check: ₱300.00\n• Method not recorded: ₱500.00');

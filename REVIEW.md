@@ -2529,3 +2529,32 @@ Real data (read-only private seed): the owner's example reconciles exactly (open
 total, cash/GCash receipts, reserved deposit, groups, provisional footnote).
 Gate: **approved** — held for human merge (red-zone: deriveCashLedger and money presentation).
 
+
+## 2026-12-21 — TASK-024 Messenger wording simplified — APPROVED
+Independent fresh-context reviewer (claude2 subagent; not the builder context) reviewed c8481d3 against
+base 1a5d45e. Diff touches only cashMonthText (presentation) plus tests and evidence; deriveCashLedger,
+allocations, date confirmations, verification rules, schema, writes, auth and sync are unchanged.
+Checked: handover line "Received from the caretaker on <date>: <amount>" with no tenant-date wording;
+ending order Total apartment funds held → formula → "The <received> newly received consists of:" →
+"Includes <amount> reserved for refundable deposits."; total is r.tracked; formula terms omit zeros,
+"Same as the previous balance…" when nothing moved, and the exact-cents check (integer centavos)
+drops the formula and adds "The total does not match the items listed above; it is being checked."
+on mismatch. Breakdown sums the same receipts as "newly received" (always reconciles); physical cash
+only from Cash mode or a handover whose own cash/transfer totals prove it, otherwise handover-mode
+money is "Method not recorded"; recorded modes (GCash, Maya, banks, Check, "Other method", unknown
+legacy strings) kept, PAY_MODES order with unknown strings next and "Method not recorded" last;
+Deposit Applied rows carry zero cash and never appear. Breakdown is labelled as new receipts and is
+omitted without an opening, so it cannot read as the split of all funds held. Deposits stay gross
+with refunds stated separately; caretaker-held line kept; amount-affecting notes (funding unknown,
+undated in/out, reported amounts, other current issues) kept. The app's Cash Ledger rendering and
+issue texts are untouched, so verification status and unknown tenant dates remain visible in-app
+(asserted in the family fixture test). No IDs or hardcoded names, dates or amounts.
+Tests: suite 192/192 (reviewer run, local static server). The new test covers deductions-only,
+no-movement, unproven handover cash, Maya/Check kept, and the mismatch note.
+Must-fix: none.
+Should-fix: (1) label() maps the internal channel token 'cash' to "Physical cash", so a legacy
+payment whose raw mode is lowercase "cash" would be shown as physical cash although channel() treats
+it as unrecorded; use a distinct internal token or compare modes case-insensitively in one place.
+(2) STATUS.md is listed in the contract's files but was not updated; update it at release.
+Gate: **approved** — held for human merge. Contract is Risk: High and the change is money
+presentation inside the Cash Ledger red-zone surface; when torn, D-032 says choose approved.

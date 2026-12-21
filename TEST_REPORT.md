@@ -1037,3 +1037,5 @@ Real data (read-only local copy of the owner's rows, private, not in repo): tota
 ₱22,897.41 + ₱32,575.00 (unchanged from TASK-023); breakdown physical cash ₱24,575.00 + GCash
 ₱8,000.00; ₱2,500 reserved; R17 footnote kept; copy button text equals generated text; no removed
 wording present.
+Review should-fix recheck: full suite 192/192. Added assertion: a payment with legacy mode "cash"
+(₱70) appears as "Method not recorded: ₱70.00" and no "Physical cash" line.
