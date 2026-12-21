@@ -1020,3 +1020,20 @@ Review rework: full suite 191/191. New test covers the reviewer's cases: undated
 shown as handed over, recorded dates shown); deposit received ₱2,500 and older deposit refund ₱2,000
 stated separately (total 5,000 + 2,500 − 2,000 = 5,500); handover dated after the month ignored; mixed
 methods marked per amount. Real data unchanged after rework (same totals, split and groups; no IDs).
+## 2026-12-21 — TASK-024 Messenger wording simplified
+Full suite 192/192 (1 new test; Messenger expectations updated to the new wording).
+Worked examples (synthetic):
+1. Family fixture: opening ₱10,000.50 + newly received ₱23,575.00 = ₱33,575.50 = ledger tracked;
+   breakdown physical cash ₱15,575.00 + GCash ₱8,000.00 = ₱23,575.00; ₱2,500 reserved; exact text
+   asserted; no "not recorded", "cash count" or "split" wording.
+2. Opening ₱1,000: + ₱300 − ₱180 = ₱1,120.00; breakdown cash ₱200.00 + Other method ₱100.00.
+3. Deductions only: ₱1,000 − ₱300 = ₱700.00, no zero "newly received" term and no breakdown.
+4. No movement: ₱800.00, "Same as the previous balance; nothing received or deducted since."
+5. Handover-mode ₱500 whose handover totals (cash 300 / transfer 200) do not prove cash → "Method not
+   recorded: ₱500.00"; Maya ₱200, Check ₱300 kept; Cash ₱50 physical; sum ₱1,050.00.
+6. Total altered by ₱1 (synthetic) → formula omitted, note "The total does not match the items listed
+   above; it is being checked."
+Real data (read-only local copy of the owner's rows, private, not in repo): total ₱55,472.41 =
+₱22,897.41 + ₱32,575.00 (unchanged from TASK-023); breakdown physical cash ₱24,575.00 + GCash
+₱8,000.00; ₱2,500 reserved; R17 footnote kept; copy button text equals generated text; no removed
+wording present.

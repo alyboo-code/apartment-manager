@@ -583,3 +583,12 @@ Review rework: undated payments out and invalid repayments noted; handover line 
 links in handovers up to the month end, unknown tenant dates decided by provenance, recorded dates shown;
 deposits received reported gross with refunds stated separately; electronic method per amount; unlinked
 and reported receipts listed separately; footnote per room and month.
+## 2026-12-21 — TASK-024 Messenger wording simplified
+cashMonthText only (presentation): handover line now "Received from the caretaker on <date>: <amount>"
+without tenant payment-date explanations; ending is "Total apartment funds held", a formula sentence
+"Previous balance + newly received − deductions" (zero terms omitted, printed only when it reconciles,
+otherwise a short note), "The <amount> newly received consists of:" with physical cash, each recorded
+method (Check/Other kept) and "Method not recorded" for unproven amounts, then "Includes <amount>
+reserved for refundable deposits." Removed from the message: "calculated from records, not a new cash
+count" and the opening-split sentence (the app's Cash Ledger still shows verification status and the
+review list). No calculation, allocation, date-confirmation, schema or record change.

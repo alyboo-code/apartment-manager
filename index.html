@@ -3503,8 +3503,8 @@ function cashMonthText(r, handovers, source, today) {
   lines.push('', `${r.opening ? 'Newly received' : 'Received in ' + perLabel(r.month)}: ${money(received)}`);
   const viaHandover = new Map();
   receipts.filter(y => y.handover).forEach(y => { const k = validCalendarDate(y.handover.date) ? y.handover.date : y.handover.to; viaHandover.set(k, (viaHandover.get(k) || []).concat(y)); });
-  [...viaHandover.keys()].sort().forEach(k => { const g = viaHandover.get(k), unknown = g.filter(y => y.x.dateProvenance === UNKNOWN).length;
-    lines.push(`Handed over by the caretaker on ${day(k)}: ${money(sum(g.map(y => y.x)))}${unknown === g.length ? ' (tenants\' own payment dates not recorded)' : unknown ? ` (${unknown} tenant payment date${unknown === 1 ? '' : 's'} not recorded)` : ''}`); });
+  // Unknown tenant payment dates stay in the app's review list; the message only states the handover.
+  [...viaHandover.keys()].sort().forEach(k => lines.push(`Received from the caretaker on ${day(k)}: ${money(sum(viaHandover.get(k).map(y => y.x)))}`));
   const marks = [];
   const item = list => { const byRoom = new Map(); list.forEach(y => { const k = y.unlinked || y.x.sourceType === 'reported' ? y.x.id : y.room + '|' + y.name; byRoom.set(k, (byRoom.get(k) || []).concat(y)); });
     const natural = (a, b) => a[0].room.localeCompare(b[0].room, undefined, { numeric: true });
@@ -3529,19 +3529,26 @@ function cashMonthText(r, handovers, source, today) {
   else lines.push('', `Deductions ${span}: none recorded`);
   if (personal.length) lines.push('Paid with personal funds, to be repaid (not deducted yet):', ...personal.map(x => `• ${day(x.date)} ${outName(x)}: ${peso(x.owed)}`));
   const out = -sum(deducted);
+  let unreconciled = false;
   if (r.opening && r.tracked !== null && r.tracked !== undefined) {
-    const formula = r.opening.amount + received - out === r.tracked ? `${money(r.opening.amount)} + ${money(received)}${out ? ' − ' + money(out) : ''}` : '';
-    lines.push('', `Total funds held: ${money(r.tracked)}`, `${formula ? formula + ' · ' : ''}calculated from records, not a new cash count`);
-    // Account split only where records prove it; the opening balance has no recorded split.
-    const known = receipts.every(y => y.channel), split = new Map();
-    receipts.forEach(y => split.set(y.channel === 'cash' ? 'Physical cash' : y.channel, (split.get(y.channel === 'cash' ? 'Physical cash' : y.channel) || 0) + y.x.cash));
-    if (receipts.length && known) lines.push(`Received since ${day(r.opening.date)} as:`, ...[...split].map(([k, v]) => `• ${k}: ${money(v)}`));
-    else if (receipts.length) lines.push('Cash/electronic split of the new receipts is not fully recorded.');
-    lines.push(`The opening balance's cash/electronic split is not recorded${out ? ', nor is how deductions were paid' : ''}.`);
+    // Formula only when the listed movements add up exactly to the ledger total; zero terms are left out.
+    const terms = [`Previous balance ${money(r.opening.amount)}`, received ? ` + newly received ${money(received)}` : '', out ? ` − deductions ${money(out)}` : ''].join('');
+    unreconciled = r.opening.amount + received - out !== r.tracked;
+    lines.push('', `Total apartment funds held: ${money(r.tracked)}`);
+    if (!unreconciled) lines.push(received || out ? terms + '.' : 'Same as the previous balance; nothing received or deducted since.');
+    // Method breakdown of the NEW receipts only (the opening balance is not split). Unproven methods are never guessed.
+    if (receipts.length) {
+      // A recorded non-cash method (Check, Other, …) is shown as recorded; handover-mode money without proof stays unrecorded.
+      const method = y => y.channel || (y.p.mode && y.p.mode !== 'Cash' && y.p.mode !== 'Caretaker handover' ? String(y.p.mode) : null);
+      const label = c => c === 'cash' ? 'Physical cash' : c === 'Other' ? 'Other method' : c || 'Method not recorded';
+      const order = ['Physical cash', ...PAY_MODES.filter(m => m !== 'Cash').map(label)], rank = k => k === 'Method not recorded' ? order.length + 1 : order.includes(k) ? order.indexOf(k) : order.length, split = new Map();
+      receipts.forEach(y => { const k = label(method(y)); split.set(k, (split.get(k) || 0) + y.x.cash); });
+      lines.push('', `The ${money(received)} newly received consists of:`, ...[...split].sort((a, b) => rank(a[0]) - rank(b[0])).map(([k, v]) => `• ${k}: ${money(v)}`));
+    }
     // Deposits received since the opening are reported gross; refunds (possibly of older deposits) are stated separately, never netted.
     const deps = receipts.filter(y => y.group === 'deposit'), reserved = sum(deps.map(y => y.x)), refunded = -sum(deducted.filter(x => /^Refundable deposit/.test(x.label)));
     if (reserved > 0 || refunded > 0) lines.push('');
-    if (reserved > 0) lines.push(`Includes ${peso(reserved)} of refundable deposit${deps.length > 1 ? 's' : ''} received since ${day(r.opening.date)}, reserved to be returned (not rental income).`);
+    if (reserved > 0) lines.push(`Includes ${peso(reserved)} reserved for refundable deposits.`);
     if (refunded > 0) lines.push(`${peso(refunded)} of deposits was returned since ${day(r.opening.date)} (in deductions above).`);
     if (r.caretakerHeld) lines.push(`Includes ${peso(r.caretakerHeld)} collected but still with the caretaker (not yet handed over).`);
   }
@@ -3556,6 +3563,7 @@ function cashMonthText(r, handovers, source, today) {
   if (undatedIn.length) notes.push(`${cnt(undatedIn.length, 'receipt', 'receipts')} (${amt(undatedIn)}) without a confirmed date ${undatedIn.length === 1 ? 'is' : 'are'} not included.`);
   if (undatedOut.length) notes.push(`${cnt(undatedOut.length, 'payment out', 'payments out')} (${amt(undatedOut)}) without a confirmed date ${undatedOut.length === 1 ? 'is' : 'are'} not deducted.`);
   const other = cur.filter(i => !/^Funding unknown|^Unreconciled reported collection|^Unconfirmed actual date|^Invalid reimbursement allocation/.test(i.key)).length;
+  if (unreconciled) notes.push('The total does not match the items listed above; it is being checked.');
   if (other) notes.push(`${other === 1 ? '1 item is' : other + ' items are'} still being checked and may change ${r.opening ? 'this total' : 'these figures'}.`);
   if (marks.length || notes.length) lines.push('');
   marks.forEach(m => lines.push(`*${m.room} provisionally assigned to ${month(m.period)}; ${month(m.prev)} history is missing.`));

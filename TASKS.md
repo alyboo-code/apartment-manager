@@ -1367,3 +1367,33 @@ Acceptance:
   (no confirmation implied). Account split only from payment modes and a handover whose own cash/
   transfer totals match; the opening split is reported as not recorded (no guess).
 - Dynamic for the selected month and opening; no names, dates or amounts hardcoded; no IDs.
+
+### TASK-024 — Cash Ledger "Copy for Messenger": simpler family wording
+owner: builder (claude2)
+status: review
+Risk: High
+Execution: Solo
+Source: explicit owner request, 2026-12-21 (presentation only; follows TASK-023).
+
+Objective: Simplify the copied message. Keep the opening balance, itemized receipts, deductions,
+deposit reservation and provisional footnotes. Handover line reads "Received from the caretaker on
+<date>: <amount>". Ending: "Total apartment funds held", a formula sentence adapted to the actual
+movements, the method breakdown labelled as the newly received amount only, and "Includes <amount>
+reserved for refundable deposits." Technical explanations move out of the message (kept in the app).
+
+Files: index.html (cashMonthText only); tests/cash-ledger.spec.js;
+tests/cash-ledger-qualification.spec.js; CHANGELOG.md, TEST_REPORT.md, REVIEW.md (reviewer), STATUS.md.
+
+Acceptance:
+- No change to deriveCashLedger, amounts, allocations, date confirmations, verification rules,
+  schema, records, auth or sync. Total equals the ledger's tracked amount.
+- Formula "Previous balance X + newly received Y − deductions Z." printed only when it reconciles
+  exactly; zero terms omitted; no movement → "Same as the previous balance…". A mismatch drops the
+  formula and adds a short note.
+- Breakdown "The <received> newly received consists of:" sums to the newly received amount; physical
+  cash only where proven (Cash mode, or a handover whose own cash/transfer totals match); recorded
+  methods (GCash, Maya, banks, Check, Other) kept; unproven amounts shown as "Method not recorded".
+- Message no longer contains "calculated from records, not a new cash count", the opening split
+  sentence, or unknown tenant payment-date explanations; the app's Cash Ledger still shows them.
+  Amount-affecting notes (unknown funding, undated items, reported amounts, other current issues) kept.
+- Dynamic; no names, dates or amounts hardcoded; no IDs.

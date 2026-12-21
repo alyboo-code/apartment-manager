@@ -81,7 +81,7 @@ test('Cash payer review and partial reimbursement preserve expense and Messenger
  await page.evaluate(()=>openCashFact('annotation','expense','repair'));await page.selectOption('#cash-payer','personal');await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);
  await page.evaluate(()=>openCashFact('reimbursement','expense','repair'));await page.locator('#cash-date').fill('2027-01-08');await page.locator('#cash-amount').fill('25');await page.locator('#cash-save').click();await expect(page.locator('#overlay')).not.toHaveClass(/open/);
  await expect.poll(()=>page.evaluate(()=>cashProjection().remaining)).toBe(7501);
- const text=await page.evaluate(()=>cashMonthText(cashProjection()));expect(text).toContain('• January 8 Repaid personal expense (Repairs – Repair): ₱25');expect(text).toContain('Paid with personal funds, to be repaid (not deducted yet):\n• January 7 Repairs – Repair: ₱50');expect(text).toContain('Total funds held: ₱75.01');expect(text).not.toContain('repair');
+ const text=await page.evaluate(()=>cashMonthText(cashProjection()));expect(text).toContain('• January 8 Repaid personal expense (Repairs – Repair): ₱25');expect(text).toContain('Paid with personal funds, to be repaid (not deducted yet):\n• January 7 Repairs – Repair: ₱50');expect(text).toContain('Total apartment funds held: ₱75.01');expect(text).not.toContain('repair');
  await page.evaluate(()=>{window.copiedCash='';copyText=(t)=>window.copiedCash=t;});await page.getByRole('button',{name:'Copy month for Messenger'}).click();expect(await page.evaluate(()=>window.copiedCash)).toBe(text);
  expect((await app.db()).expenses).toEqual(original.expenses);
 });
@@ -208,7 +208,7 @@ test('confirmed opening is the reconciliation start: earlier discrepancies are h
  expect(r.issues.filter(i=>i.scope==='current')).toEqual([]);const before=r.issues.filter(i=>i.scope==='before').map(i=>i.text).join('\n');
  expect(before).toContain('Handover 2026-12-07: received ₱15.00 more than expected');expect(before).toContain('Tenant collection · Room R01 · 2026-12-07 · ₱100.00: recorded on the caretaker handover date');expect(before).toContain('Reported electricity ₱30.00 (Handover 2026-12-07)');
  expect(r.warnings.length).toBe(r.issues.length);expect(before).not.toMatch(/\bp1\b|\bh:/);
- expect(out.text).toContain('Total funds held: ₱550.00\n₱500.00 + ₱200.00 − ₱150.00');expect(out.text).toContain('• December 15 Sent to Mom: ₱100');expect(out.text).not.toContain('December 7');expect(out.text).not.toContain('Note:');
+ expect(out.text).toContain('Total apartment funds held: ₱550.00\nPrevious balance ₱500.00 + newly received ₱200.00 − deductions ₱150.00.\n\nThe ₱200.00 newly received consists of:\n• Bank: ₱200.00');expect(out.text).toContain('• December 15 Sent to Mom: ₱100');expect(out.text).not.toContain('December 7');expect(out.text).not.toContain('Note:');
 });
 test('unresolved items from the opening onward block verification; tracked and caretaker-held funds are shown once',async({app,page})=>{
  const s={bills:[],payments:[{id:'c1',date:'2026-12-03',amount:100,mode:'Cash'},{id:'c2',date:'2026-12-04',amount:40,mode:'Cash'}],expenses:[{id:'e',date:'2026-12-06',amount:30,description:'Supplies'}],mortgages:[]};
@@ -273,7 +273,7 @@ Previous balance (December 19): ₱10,000.50
 Already includes everything received and spent before that date.
 
 Newly received: ₱23,575.00
-Handed over by the caretaker on December 21: ₱23,575.00 (tenants' own payment dates not recorded)
+Received from the caretaker on December 21: ₱23,575.00
 
 December rent:
 • R02 Ana: ₱4,500
@@ -292,17 +292,17 @@ Refundable deposit:
 
 Deductions since opening: none recorded
 
-Total funds held: ₱33,575.50
-₱10,000.50 + ₱23,575.00 · calculated from records, not a new cash count
-Received since December 19 as:
+Total apartment funds held: ₱33,575.50
+Previous balance ₱10,000.50 + newly received ₱23,575.00.
+
+The ₱23,575.00 newly received consists of:
 • Physical cash: ₱15,575.00
 • GCash: ₱8,000.00
-The opening balance's cash/electronic split is not recorded.
 
-Includes ₱2,500 of refundable deposit received since December 19, reserved to be returned (not rental income).
+Includes ₱2,500 reserved for refundable deposits.
 
 *R17 provisionally assigned to December; November history is missing.`);
- expect(out.text).not.toMatch(/uuid|pay-|ho-v|exp-|confirm receiving/);
+ expect(out.text).not.toMatch(/uuid|pay-|ho-v|exp-|confirm receiving|not recorded|cash count|split/);
  // Unknown tenant payment dates stay unknown in the app (never silently confirmed) and never ask to re-confirm the handover.
  const cur=out.r.issues.filter(i=>i.scope==='current').map(i=>i.text);expect(cur).toHaveLength(8);expect(cur.every(t=>t.endsWith("the tenant's own payment date is not recorded"))).toBe(true);expect(out.r.verified).toBe(false);
 });
@@ -319,18 +319,18 @@ test('family update: opening-day boundary, deductions, personal expense and reim
  expect(out.text).toContain('Apartment money update · December 31, 2026');expect(out.text).toContain('• R01 Eve: ₱200 + ₱100 = ₱300 (paid December 10, December 12)');expect(out.text).not.toContain('₱300 +');
  expect(out.text).toContain('Deductions since opening:\n• December 11 Repairs – Fix tap: ₱50\n• December 14 Repaid personal expense (Supplies – Brooms): ₱30\n• December 15 Sent to Mom: ₱100');
  expect(out.text).toContain('Paid with personal funds, to be repaid (not deducted yet):\n• December 13 Supplies – Brooms: ₱50');
- expect(out.text).toContain('Total funds held: ₱1,120.00\n₱1,000.00 + ₱300.00 − ₱180.00 · calculated from records, not a new cash count');
- expect(out.text).toContain('Cash/electronic split of the new receipts is not fully recorded.');expect(out.text).not.toContain('Physical cash');
- expect(out.text).toContain("The opening balance's cash/electronic split is not recorded, nor is how deductions were paid.");
+ expect(out.text).toContain('Total apartment funds held: ₱1,120.00\nPrevious balance ₱1,000.00 + newly received ₱300.00 − deductions ₱180.00.');
+ expect(out.text).toContain('The ₱300.00 newly received consists of:\n• Physical cash: ₱200.00\n• Other method: ₱100.00\n');
+ expect(out.text).not.toMatch(/cash count|split is not recorded/);
  expect(out.text).toContain('Note: 1 expense (₱20) not deducted yet: funding not confirmed. 1 receipt (₱40) without a confirmed date is not included.');
- expect(out.text).not.toContain('Handed over');expect(out.text).not.toContain('provisionally');
+ expect(out.text).not.toContain('from the caretaker');expect(out.text).not.toContain('provisionally');
 });
 test('family update without an opening lists the month and never invents a total',async({app,page})=>{
  await app.authenticate();await app.goto();
  const text=await page.evaluate(()=>{const s={rooms:[],bills:[{id:'b',roomId:'r',roomNumber:'R05',tenantName:'Gil',period:'2026-11',rent:0,electricity:0,water:0,wifi:0,extras:[]}],payments:[{id:'p',billId:'b',date:'2026-11-20',amount:900,mode:'Cash'}],expenses:[],mortgages:[]};
   return cashMonthText(deriveCashLedger(s,[],[],'2026-11'),[],s,'2026-12-21');});
  expect(text).toContain('Apartment money update · November 30, 2026');expect(text).toContain('Opening balance not set for November 2026, so the total held cannot be calculated yet.');
- expect(text).toContain('November rent:\n• R05 Gil: ₱900 (paid November 20)');expect(text).toContain('Received in November 2026: ₱900.00');expect(text).toContain('Deductions in November 2026: none recorded');expect(text).not.toContain('Total funds held');
+ expect(text).toContain('November rent:\n• R05 Gil: ₱900 (paid November 20)');expect(text).toContain('Received in November 2026: ₱900.00');expect(text).toContain('Deductions in November 2026: none recorded');expect(text).not.toMatch(/funds held|consists of/);
 });
 test('family update review cases: undated payments out, owner-received links, deposit refunds, later handovers, mixed methods',async({app,page})=>{
  await app.authenticate();await app.goto();
@@ -354,10 +354,35 @@ test('family update review cases: undated payments out, owner-received links, de
   const t4=cashMonthText(deriveCashLedger(s4,[h4],[{id:'o',kind:'opening',date:'2026-12-01',amount:0}],'2026-12'),[h4],s4,'2026-12-31');
   return {t1,t2,t3,t4};
  });
- expect(out.t1).toContain('Total funds held: ₱1,500.00');expect(out.t1).toContain('Note: 1 payment out (₱300) without a confirmed date is not deducted.');
- expect(out.t2).toContain('Handed over by the caretaker on December 10: ₱500.00\n');expect(out.t2).not.toContain('not recorded)');
+ expect(out.t1).toContain('Total apartment funds held: ₱1,500.00\nPrevious balance ₱1,000.00 + newly received ₱500.00.\n');expect(out.t1).toContain('Note: 1 payment out (₱300) without a confirmed date is not deducted.');
+ expect(out.t2).toContain('Received from the caretaker on December 10: ₱500.00\n');expect(out.t2).not.toContain('not recorded');
  expect(out.t2).toContain('• R04 Hal: ₱900 via GCash + ₱500 = ₱1,400 (paid December 4, December 10)');
- expect(out.t3).toContain('Includes ₱2,500 of refundable deposit received since December 1, reserved to be returned (not rental income).');expect(out.t3).toContain('₱2,000 of deposits was returned since December 1 (in deductions above).');
- expect(out.t3).toContain('• December 7 Refundable deposit returned: ₱2,000');expect(out.t3).toContain('Total funds held: ₱5,500.00');
- expect(out.t4).not.toContain('Handed over');expect(out.t4).toContain('• R04 Hal: ₱500 (paid December 10)');
+ expect(out.t3).toContain('Includes ₱2,500 reserved for refundable deposits.');expect(out.t3).toContain('₱2,000 of deposits was returned since December 1 (in deductions above).');
+ expect(out.t3).toContain('• December 7 Refundable deposit returned: ₱2,000');expect(out.t3).toContain('Total apartment funds held: ₱5,500.00\nPrevious balance ₱5,000.00 + newly received ₱2,500.00 − deductions ₱2,000.00.');
+ expect(out.t4).not.toContain('from the caretaker');expect(out.t4).toContain('• R04 Hal: ₱500 (paid December 10)');
+});
+test('family update ending: formula adapts to movements, breakdown is new receipts only, unproven methods are not guessed, mismatch warns',async({app,page})=>{
+ await app.authenticate();await app.goto();
+ const out=await page.evaluate(()=>{
+  const bill={id:'b',roomId:'r',roomNumber:'R04',tenantName:'Hal',period:'2026-12',rent:0,electricity:0,water:0,wifi:0,extras:[]},o=d=>({id:'o',kind:'opening',date:'2026-12-01',amount:d});
+  // Deductions only: no "+ newly received ₱0.00" term and no breakdown.
+  const s1={rooms:[],bills:[bill],payments:[],mortgages:[],expenses:[{id:'e',date:'2026-12-05',amount:300,description:'Paint',category:'Repairs'}]};
+  const t1=cashMonthText(deriveCashLedger(s1,[],[o(1000),{id:'a',kind:'annotation',sourceType:'expense',sourceId:'e',payer:'apartment'}],'2026-12'),[],s1,'2026-12-31');
+  // No movement at all.
+  const s2={rooms:[],bills:[],payments:[],expenses:[],mortgages:[]};
+  const t2=cashMonthText(deriveCashLedger(s2,[],[o(800)],'2026-12'),[],s2,'2026-12-31');
+  // Handover-mode receipt whose handover totals do not prove cash: method stays unrecorded; Maya and Check are kept as recorded.
+  const s3={rooms:[],bills:[bill],expenses:[],mortgages:[],payments:[{id:'c',billId:'b',date:'2026-12-10',amount:500,mode:'Caretaker handover'},{id:'m',billId:'b',date:'2026-12-11',amount:200,mode:'Maya'},{id:'k',billId:'b',date:'2026-12-12',amount:300,mode:'Check'},{id:'q',billId:'b',date:'2026-12-13',amount:50,mode:'Cash'}]};
+  const h3={id:'h',supersedes:null,date:'2026-12-10',from:'2026-12-01',to:'2026-12-10',payments:[{id:'c',amount:500,by:'caretaker',kind:'rent'}],expenses:[],collections:[],deductions:[],prior:0,cash:300,transfer:200};
+  const r3=deriveCashLedger(s3,[h3],[o(0)],'2026-12'),t3=cashMonthText(r3,[h3],s3,'2026-12-31');
+  // A total that does not equal the listed movements drops the formula and keeps a short warning.
+  const t4=cashMonthText({...r3,tracked:r3.tracked+100},[h3],s3,'2026-12-31');
+  return {t1,t2,t3,t4};
+ });
+ expect(out.t1).toContain('Total apartment funds held: ₱700.00\nPrevious balance ₱1,000.00 − deductions ₱300.00.');expect(out.t1).not.toMatch(/newly received ₱|consists of/);
+ expect(out.t2).toContain('Total apartment funds held: ₱800.00\nSame as the previous balance; nothing received or deducted since.');expect(out.t2).not.toContain('Note:');
+ expect(out.t3).toContain('Previous balance ₱0.00 + newly received ₱1,050.00.\n\nThe ₱1,050.00 newly received consists of:\n• Physical cash: ₱50.00\n• Maya: ₱200.00\n• Check: ₱300.00\n• Method not recorded: ₱500.00');
+ expect(out.t3).not.toMatch(/Physical cash: ₱550|not a new cash count|split is not recorded/);
+ expect(out.t4).toContain('Total apartment funds held: ₱1,051.00\n\nThe ₱1,050.00 newly received');expect(out.t4).not.toContain('Previous balance ₱0.00 +');
+ expect(out.t4).toContain('Note: The total does not match the items listed above; it is being checked.');
 });
