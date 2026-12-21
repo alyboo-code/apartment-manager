@@ -3464,11 +3464,13 @@ function cashMonthText(r, handovers, source, today) {
   const month = p => MONTHS[+p.slice(5) - 1];
   const money = cashMoney, peso = c => c % 100 ? fmt(c / 100) : '₱' + (c / 100).toLocaleString('en-PH');
   const sum = list => list.reduce((n, x) => n + (x.cash || 0), 0);
-  const last = calendarDate(r.month, 31) || calendarDate(r.month, 30) || calendarDate(r.month, 29) || calendarDate(r.month, 28);
+  const last = calendarDate(r.month, 31), UNKNOWN = 'caretaker handover date; tenant payment date not recorded';
   const asOf = validCalendarDate(today) && today.slice(0, 7) === r.month ? today : last;
   const rows = r.opening ? (r.interval || []) : r.rows;
   const linkOf = new Map(), handoverOf = new Map();
-  handovers.forEach(h => h.payments.forEach(l => { linkOf.set(l.id, l); handoverOf.set(l.id, h); }));
+  // Only money the caretaker actually handed over, in handovers dated by the end of the viewed month.
+  handovers.forEach(h => h.payments.forEach(l => { linkOf.set(l.id, l);
+    const hd = validCalendarDate(h.date) ? h.date : h.to; if (l.by === 'caretaker' && validCalendarDate(hd) && hd <= last) handoverOf.set(l.id, h); }));
   const pay = id => source.payments.find(p => p.id === id) || {};
   const billOf = p => source.bills.find(b => b.id === p.billId) || null;
   // Handover-mode receipts count as physical cash only when the handover's own cash/transfer totals prove it.
@@ -3483,7 +3485,7 @@ function cashMonthText(r, handovers, source, today) {
   // Receipts: every positive cash inflow once. Handover cash itself is a transfer and never appears here.
   const receipts = rows.filter(x => (x.sourceType === 'payment' || x.flow === 'in') && x.cash > 0).map(x => {
     const p = x.sourceType === 'payment' ? pay(x.sourceId) : {}, b = billOf(p), a = b ? arrangementOf(b) : null, link = linkOf.get(x.sourceId);
-    let room = b ? b.roomNumber : null, name = b && b.tenantName ? String(b.tenantName).trim() : '';
+    let room = b ? b.roomNumber : x.sourceType === 'reported' ? x.label : null, name = b && b.tenantName ? String(b.tenantName).trim() : '';
     if (!b && x.classification === 'deposit') { // deposit with no bill: the room's own deposit record, only when exactly one matches
       const m = (source.rooms || []).filter(rm => Math.round(+rm.deposit * 100) === x.amount && rm.depositDate === p.date);
       if (m.length === 1) { room = m[0].number; name = m[0].tenant || ''; }
@@ -3494,22 +3496,22 @@ function cashMonthText(r, handovers, source, today) {
     // Provisional: the previous month was billed for other rooms but this room has no bill for it, so older debt is unknown.
     if (group === 'period') { const prev = prevPer(b.period), rm = (source.rooms || []).find(q => q.id === b.roomId);
       if (source.bills.some(o => o.period === prev) && !source.bills.some(o => o.roomId === b.roomId && o.period === prev) && !(rm && rm.moveIn && rm.moveIn.slice(0, 7) >= b.period)) provisional = prev; }
-    return { x, p, b, room: room || 'Room not linked', name: group === 'transient' ? '' : name, kind, group, provisional, channel: x.sourceType === 'payment' ? channel(x, p) : null, handover: handoverOf.get(x.sourceId) || null };
+    return { x, p, b, room: room || 'Receipt (no room linked)', unlinked: !room, name: group === 'transient' ? '' : name, kind, group, provisional, channel: x.sourceType === 'payment' ? channel(x, p) : null, handover: handoverOf.get(x.sourceId) || null };
   });
   const received = sum(receipts.map(y => y.x));
   const span = r.opening ? 'since opening' : 'in ' + perLabel(r.month);
   lines.push('', `${r.opening ? 'Newly received' : 'Received in ' + perLabel(r.month)}: ${money(received)}`);
   const viaHandover = new Map();
-  receipts.filter(y => y.handover && validCalendarDate(y.handover.date || y.handover.to)).forEach(y => { const k = validCalendarDate(y.handover.date) ? y.handover.date : y.handover.to; viaHandover.set(k, (viaHandover.get(k) || []).concat(y)); });
-  [...viaHandover.keys()].sort().forEach(k => { const g = viaHandover.get(k), unknown = g.some(y => y.x.dateProvenance !== 'explicit annotation' && y.x.date === k);
-    lines.push(`Handed over by the caretaker on ${day(k)}: ${money(sum(g.map(y => y.x)))}${unknown ? ' (tenants\' own payment dates not recorded)' : ''}`); });
+  receipts.filter(y => y.handover).forEach(y => { const k = validCalendarDate(y.handover.date) ? y.handover.date : y.handover.to; viaHandover.set(k, (viaHandover.get(k) || []).concat(y)); });
+  [...viaHandover.keys()].sort().forEach(k => { const g = viaHandover.get(k), unknown = g.filter(y => y.x.dateProvenance === UNKNOWN).length;
+    lines.push(`Handed over by the caretaker on ${day(k)}: ${money(sum(g.map(y => y.x)))}${unknown === g.length ? ' (tenants\' own payment dates not recorded)' : unknown ? ` (${unknown} tenant payment date${unknown === 1 ? '' : 's'} not recorded)` : ''}`); });
   const marks = [];
-  const item = list => { const byRoom = new Map(); list.forEach(y => { const k = y.room + '|' + y.name; byRoom.set(k, (byRoom.get(k) || []).concat(y)); });
+  const item = list => { const byRoom = new Map(); list.forEach(y => { const k = y.unlinked || y.x.sourceType === 'reported' ? y.x.id : y.room + '|' + y.name; byRoom.set(k, (byRoom.get(k) || []).concat(y)); });
     const natural = (a, b) => a[0].room.localeCompare(b[0].room, undefined, { numeric: true });
-    return [...byRoom.values()].sort(natural).map(g => { const amounts = g.map(y => y.x.cash), total = amounts.reduce((n, c) => n + c, 0);
-      const via = [...new Set(g.map(y => y.channel).filter(c => c && c !== 'cash'))], prov = g.find(y => y.provisional), direct = g.filter(y => !y.handover);
-      if (prov && !marks.some(m => m.room === g[0].room)) marks.push({ room: g[0].room, period: prov.b.period, prev: prov.provisional });
-      return `• ${g[0].room}${g[0].name ? ' ' + g[0].name : ''}: ${amounts.length > 1 ? amounts.map(peso).join(' + ') + ' = ' : ''}${peso(total)}${via.length ? ' via ' + via.join('/') : ''}${prov ? '*' : ''}${direct.length ? ' (paid ' + [...new Set(direct.map(y => day(y.x.date)))].join(', ') + ')' : ''}`; }); };
+    return [...byRoom.values()].sort(natural).map(g => { const total = sum(g.map(y => y.x)), prov = g.find(y => y.provisional);
+      const amt = y => peso(y.x.cash) + (y.channel && y.channel !== 'cash' ? ' via ' + y.channel : ''), dated = g.filter(y => y.x.dateProvenance !== UNKNOWN);
+      if (prov && !marks.some(m => m.room === g[0].room && m.period === prov.b.period)) marks.push({ room: g[0].room, period: prov.b.period, prev: prov.provisional });
+      return `• ${g[0].room}${g[0].name ? ' ' + g[0].name : ''}: ${g.length > 1 ? g.map(amt).join(' + ') + ' = ' + peso(total) : amt(g[0])}${prov ? '*' : ''}${dated.length ? ' (paid ' + [...new Set(dated.map(y => day(y.x.date)))].join(', ') + ')' : ''}`; }); };
   const kindWord = list => list.every(y => y.kind === 'rent') ? 'rent' : list.every(y => y.kind === 'electricity') ? 'electricity' : 'bills';
   const periods = [...new Set(receipts.filter(y => y.group === 'period').map(y => y.b.period))].sort((a, b) => (a === r.month ? -1 : b === r.month ? 1 : (a > r.month) - (b > r.month) || b.localeCompare(a)));
   for (const p of periods) { const list = receipts.filter(y => y.group === 'period' && y.b.period === p);
@@ -3536,18 +3538,24 @@ function cashMonthText(r, handovers, source, today) {
     if (receipts.length && known) lines.push(`Received since ${day(r.opening.date)} as:`, ...[...split].map(([k, v]) => `• ${k}: ${money(v)}`));
     else if (receipts.length) lines.push('Cash/electronic split of the new receipts is not fully recorded.');
     lines.push(`The opening balance's cash/electronic split is not recorded${out ? ', nor is how deductions were paid' : ''}.`);
-    const reserved = sum(receipts.filter(y => y.group === 'deposit').map(y => y.x)) + sum(deducted.filter(x => /^Refundable deposit/.test(x.label)));
-    if (reserved > 0) lines.push('', `Includes ${peso(reserved)} reserved for refundable deposit${receipts.filter(y => y.group === 'deposit').length > 1 ? 's' : ''} (to be returned, not rental income).`);
+    // Deposits received since the opening are reported gross; refunds (possibly of older deposits) are stated separately, never netted.
+    const deps = receipts.filter(y => y.group === 'deposit'), reserved = sum(deps.map(y => y.x)), refunded = -sum(deducted.filter(x => /^Refundable deposit/.test(x.label)));
+    if (reserved > 0 || refunded > 0) lines.push('');
+    if (reserved > 0) lines.push(`Includes ${peso(reserved)} of refundable deposit${deps.length > 1 ? 's' : ''} received since ${day(r.opening.date)}, reserved to be returned (not rental income).`);
+    if (refunded > 0) lines.push(`${peso(refunded)} of deposits was returned since ${day(r.opening.date)} (in deductions above).`);
     if (r.caretakerHeld) lines.push(`Includes ${peso(r.caretakerHeld)} collected but still with the caretaker (not yet handed over).`);
   }
   // Brief note: only uncertainty that can change the amount above.
   const cur = (r.issues || []).filter(i => i.scope === 'current' && !/^Historical collection date|^Opening balance unknown/.test(i.key));
-  const notes = [];
-  if (pending.length) notes.push(`${pending.length === 1 ? '1 expense' : pending.length + ' expenses'} (${peso(pending.reduce((n, x) => n + (x.amount || 0), 0))}) not deducted yet: funding not confirmed.`);
+  const notes = [], amt = list => peso(list.reduce((n, x) => n + (x.amount || 0), 0)), cnt = (n, one, many) => n === 1 ? '1 ' + one : n + ' ' + many;
+  const unfunded = pending.filter(x => x.sourceType !== 'reimbursement'), badRepay = pending.filter(x => x.sourceType === 'reimbursement');
+  if (unfunded.length) notes.push(`${cnt(unfunded.length, 'expense', 'expenses')} (${amt(unfunded)}) not deducted yet: funding not confirmed.`);
+  if (badRepay.length) notes.push(`${cnt(badRepay.length, 'repayment', 'repayments')} (${amt(badRepay)}) under review, not deducted.`);
   if (r.reportedUnverified) notes.push(`${peso(r.reportedUnverified)} reported by the caretaker is not in the records and not included.`);
-  const undated = r.undated.filter(x => x.sourceType === 'payment' && x.amount !== null);
-  if (undated.length) notes.push(`${undated.length === 1 ? '1 receipt' : undated.length + ' receipts'} without a confirmed date ${undated.length === 1 ? 'is' : 'are'} not included.`);
-  const other = cur.filter(i => !/^Funding unknown|^Unreconciled reported collection|^Unconfirmed actual date/.test(i.key)).length;
+  const undatedIn = r.undated.filter(x => x.sourceType === 'payment' && x.amount !== null), undatedOut = r.undated.filter(x => x.sourceType !== 'payment' && x.amount !== null);
+  if (undatedIn.length) notes.push(`${cnt(undatedIn.length, 'receipt', 'receipts')} (${amt(undatedIn)}) without a confirmed date ${undatedIn.length === 1 ? 'is' : 'are'} not included.`);
+  if (undatedOut.length) notes.push(`${cnt(undatedOut.length, 'payment out', 'payments out')} (${amt(undatedOut)}) without a confirmed date ${undatedOut.length === 1 ? 'is' : 'are'} not deducted.`);
+  const other = cur.filter(i => !/^Funding unknown|^Unreconciled reported collection|^Unconfirmed actual date|^Invalid reimbursement allocation/.test(i.key)).length;
   if (other) notes.push(`${other === 1 ? '1 item is' : other + ' items are'} still being checked and may change ${r.opening ? 'this total' : 'these figures'}.`);
   if (marks.length || notes.length) lines.push('');
   marks.forEach(m => lines.push(`*${m.room} provisionally assigned to ${month(m.period)}; ${month(m.prev)} history is missing.`));

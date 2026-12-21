@@ -1015,3 +1015,8 @@ received, total funds held and cash/GCash receipt split; copy button text equals
 no IDs. Differences from the example, by design: tenant names shown where bills record them; R17 shown
 with its stored room label; total physical cash not stated because the opening balance has no
 recorded split (reported instead).
+Review rework: full suite 191/191. New test covers the reviewer's cases: undated apartment expense
+(₱300) noted as not deducted; app handover with an owner-received GCash link (only the caretaker ₱500
+shown as handed over, recorded dates shown); deposit received ₱2,500 and older deposit refund ₱2,000
+stated separately (total 5,000 + 2,500 − 2,000 = 5,500); handover dated after the month ignored; mixed
+methods marked per amount. Real data unchanged after rework (same totals, split and groups; no IDs).

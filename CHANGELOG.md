@@ -579,3 +579,7 @@ when proven; reserved deposits; brief amount-relevant note. Without an opening i
 gives no total. deriveCashLedger additionally returns interval rows and row classification; the
 imported-date warning now says the recorded date is the handover date and the tenant's own payment
 date is not recorded. No amount, verification rule, schema or record change.
+Review rework: undated payments out and invalid repayments noted; handover line counts only caretaker
+links in handovers up to the month end, unknown tenant dates decided by provenance, recorded dates shown;
+deposits received reported gross with refunds stated separately; electronic method per amount; unlinked
+and reported receipts listed separately; footnote per room and month.

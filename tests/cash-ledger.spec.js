@@ -299,7 +299,7 @@ Received since December 19 as:
 • GCash: ₱8,000.00
 The opening balance's cash/electronic split is not recorded.
 
-Includes ₱2,500 reserved for refundable deposit (to be returned, not rental income).
+Includes ₱2,500 of refundable deposit received since December 19, reserved to be returned (not rental income).
 
 *R17 provisionally assigned to December; November history is missing.`);
  expect(out.text).not.toMatch(/uuid|pay-|ho-v|exp-|confirm receiving/);
@@ -322,7 +322,7 @@ test('family update: opening-day boundary, deductions, personal expense and reim
  expect(out.text).toContain('Total funds held: ₱1,120.00\n₱1,000.00 + ₱300.00 − ₱180.00 · calculated from records, not a new cash count');
  expect(out.text).toContain('Cash/electronic split of the new receipts is not fully recorded.');expect(out.text).not.toContain('Physical cash');
  expect(out.text).toContain("The opening balance's cash/electronic split is not recorded, nor is how deductions were paid.");
- expect(out.text).toContain('Note: 1 expense (₱20) not deducted yet: funding not confirmed. 1 receipt without a confirmed date is not included.');
+ expect(out.text).toContain('Note: 1 expense (₱20) not deducted yet: funding not confirmed. 1 receipt (₱40) without a confirmed date is not included.');
  expect(out.text).not.toContain('Handed over');expect(out.text).not.toContain('provisionally');
 });
 test('family update without an opening lists the month and never invents a total',async({app,page})=>{
@@ -331,4 +331,33 @@ test('family update without an opening lists the month and never invents a total
   return cashMonthText(deriveCashLedger(s,[],[],'2026-11'),[],s,'2026-12-21');});
  expect(text).toContain('Apartment money update · November 30, 2026');expect(text).toContain('Opening balance not set for November 2026, so the total held cannot be calculated yet.');
  expect(text).toContain('November rent:\n• R05 Gil: ₱900 (paid November 20)');expect(text).toContain('Received in November 2026: ₱900.00');expect(text).toContain('Deductions in November 2026: none recorded');expect(text).not.toContain('Total funds held');
+});
+test('family update review cases: undated payments out, owner-received links, deposit refunds, later handovers, mixed methods',async({app,page})=>{
+ await app.authenticate();await app.goto();
+ const out=await page.evaluate(()=>{
+  const bill={id:'b',roomId:'r',roomNumber:'R04',tenantName:'Hal',period:'2026-12',rent:0,electricity:0,water:0,wifi:0,extras:[]};
+  const base={rooms:[],bills:[bill],mortgages:[]};
+  // 1. An undated expense must be mentioned, never silently dropped.
+  const s1={...base,payments:[{id:'p',billId:'b',date:'2026-12-05',amount:500,mode:'Cash'}],expenses:[{id:'e',amount:300,description:'Paint',category:'Repairs'}]};
+  const t1=cashMonthText(deriveCashLedger(s1,[],[{id:'o',kind:'opening',date:'2026-12-01',amount:1000},{id:'a',kind:'annotation',sourceType:'expense',sourceId:'e',payer:'apartment'}],'2026-12'),[],s1,'2026-12-31');
+  // 2. A handover entered in the app: caretaker link dated on the handover day, owner-received GCash link with its own date.
+  const s2={...base,payments:[{id:'c',billId:'b',date:'2026-12-10',amount:500,mode:'Cash'},{id:'g',billId:'b',date:'2026-12-04',amount:900,mode:'GCash'}],expenses:[]};
+  const h2={id:'h',supersedes:null,date:'2026-12-10',from:'2026-12-01',to:'2026-12-10',payments:[{id:'c',amount:500,by:'caretaker',kind:'rent'},{id:'g',amount:900,by:'owner',kind:'rent'}],expenses:[],collections:[],deductions:[],prior:0,cash:500,transfer:0};
+  const t2=cashMonthText(deriveCashLedger(s2,[h2],[{id:'o',kind:'opening',date:'2026-12-01',amount:0}],'2026-12'),[h2],s2,'2026-12-31');
+  // 3. A new deposit and a refund of an older deposit are both stated, never netted.
+  const s3={...base,bills:[],payments:[{id:'d',date:'2026-12-06',amount:2500,mode:'Cash'}],expenses:[{id:'x',date:'2026-12-07',amount:2000,description:'Deposit back',category:'Deposit'}]};
+  const f3=[{id:'o',kind:'opening',date:'2026-12-01',amount:5000},{id:'a1',kind:'annotation',sourceType:'payment',sourceId:'d',dateStatus:'source',classification:'deposit'},{id:'a2',kind:'annotation',sourceType:'expense',sourceId:'x',dateStatus:'source',classification:'depositRefund',payer:'apartment'}];
+  const t3=cashMonthText(deriveCashLedger(s3,[],f3,'2026-12'),[],s3,'2026-12-31');
+  // 4. A handover dated after the viewed month does not appear in that month's message.
+  const h4={...h2,id:'h4',date:'2027-01-03',from:'2027-01-01',to:'2027-01-03',payments:[{id:'c',amount:500,by:'caretaker',kind:'rent'}]};
+  const s4={...s2,payments:[s2.payments[0]]};
+  const t4=cashMonthText(deriveCashLedger(s4,[h4],[{id:'o',kind:'opening',date:'2026-12-01',amount:0}],'2026-12'),[h4],s4,'2026-12-31');
+  return {t1,t2,t3,t4};
+ });
+ expect(out.t1).toContain('Total funds held: ₱1,500.00');expect(out.t1).toContain('Note: 1 payment out (₱300) without a confirmed date is not deducted.');
+ expect(out.t2).toContain('Handed over by the caretaker on December 10: ₱500.00\n');expect(out.t2).not.toContain('not recorded)');
+ expect(out.t2).toContain('• R04 Hal: ₱900 via GCash + ₱500 = ₱1,400 (paid December 4, December 10)');
+ expect(out.t3).toContain('Includes ₱2,500 of refundable deposit received since December 1, reserved to be returned (not rental income).');expect(out.t3).toContain('₱2,000 of deposits was returned since December 1 (in deductions above).');
+ expect(out.t3).toContain('• December 7 Refundable deposit returned: ₱2,000');expect(out.t3).toContain('Total funds held: ₱5,500.00');
+ expect(out.t4).not.toContain('Handed over');expect(out.t4).toContain('• R04 Hal: ₱500 (paid December 10)');
 });
