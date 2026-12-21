@@ -993,3 +993,25 @@ classified before the opening, 0 current; 3 personal expenses show Reimbursed an
 review list and Messenger contain no IDs; no overflow at 320/390/1366. Billing code untouched.
 Rework: suite 188/188 (new test: duplicate ID and in-period snapshot mismatch stay current; a later
 handover does not reduce caretaker-held for an earlier month). Real data unchanged: verified, 24 before, 0 current.
+
+## 2026-12-21 — TASK-023 Messenger family money update
+Full suite 190/190 (3 new family-update tests; old Messenger assertions rewritten for the new format).
+Worked examples (synthetic names and amounts; no private data in repo):
+1. Opening Dec 19 ₱10,000.50. One current handover Dec 21 (cash 15,575 + transfer 8,000) links eight
+   receipts: Dec rent 4,500 + 3,000 + 8,000 (GCash, room with no November bill while others have one →
+   provisional), Nov rent 1,875, transient 2,500 + 700 and 500 (bill arrangement transient), refundable
+   deposit 2,500 (no bill; room from its own deposit record). A superseded Dec 20 version (cash 99), a
+   Dec 7 receipt and a Dec 11 expense before the opening are excluded. Newly received 23,575.00; total
+   10,000.50 + 23,575.00 = 33,575.50 = ledger tracked; split cash 15,575.00 / GCash 8,000.00 from
+   modes and matching handover totals; opening split "not recorded"; ₱2,500 reserved. Exact text asserted.
+2. Opening Dec 10 ₱1,000: Dec 9 receipt excluded, Dec 10 (boundary) and Dec 12 (mode Other) included;
+   apartment expense 50, reimbursement 30 of a personal 80 (50 still to repay, not deducted), sent to
+   Mom 100; funding-unknown 20 not deducted (note); undated receipt 40 not included (note).
+   Total 1,000 + 300 − 180 = 1,120.00 = tracked. Split reported as not fully recorded.
+3. No opening: month receipts listed, no total.
+Real data (read-only export of the owner's current rows, private): the owner's target example
+reconciles exactly — same receipts, groups, combined transient line, provisional footnote, newly
+received, total funds held and cash/GCash receipt split; copy button text equals the generated text;
+no IDs. Differences from the example, by design: tenant names shown where bills record them; R17 shown
+with its stored room label; total physical cash not stated because the opening balance has no
+recorded split (reported instead).

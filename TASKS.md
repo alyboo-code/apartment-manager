@@ -1339,3 +1339,31 @@ Acceptance:
 - Review list and Messenger show no internal database IDs; history items stay accessible in the app.
 - Billing calculations unchanged. Full suite passes; worked examples in TEST_REPORT.md.
 
+<!-- TASK-023: explicit request 2026-12-21; Risk: High; Execution: Solo -->
+### TASK-023 — Cash Ledger "Copy for Messenger": family money update
+owner: builder (claude2)
+status: review
+Risk: High
+Execution: Solo
+Source: explicit owner request, 2026-12-21 (presentation and date-provenance wording only).
+
+Objective: The copied message leads with the opening balance and date, itemizes receipts since the
+opening by group (this month's rent, earlier months, advance, transient accommodation, refundable
+deposits, other), lists deductions since the opening, and ends with total funds held, the cash/
+electronic split only where records prove it, reserved deposits and a brief amount-relevant note.
+
+Files: index.html (cashMonthText; deriveCashLedger returns interval rows and row classification only;
+historical-date warning and provenance wording); tests/cash-ledger.spec.js;
+tests/cash-ledger-qualification.spec.js; CHANGELOG.md, TEST_REPORT.md, REVIEW.md (reviewer), STATUS.md.
+
+Acceptance:
+- No change to amounts, allocations, verification rules, schema, records, auth or sync. Total equals
+  the ledger's tracked amount; the formula line is printed only when it reconciles exactly.
+- Receipts once each; caretaker handover cash/transfer never added; superseded handovers ignored;
+  movements before the opening never repeated. Billing month from the stored bill link; transient
+  from the bill's stored arrangement; deposits from the deposit classification; provisional marked
+  when the previous month was billed for other rooms but not this room (no move-in that month).
+- Handover receipt date shown separately from tenant payment dates; unknown tenant dates stay unknown
+  (no confirmation implied). Account split only from payment modes and a handover whose own cash/
+  transfer totals match; the opening split is reported as not recorded (no guess).
+- Dynamic for the selected month and opening; no names, dates or amounts hardcoded; no IDs.

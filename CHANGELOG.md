@@ -566,3 +566,16 @@ caretaker-held and reported cards, review list split into current / after this m
 balance lines. No schema, table, event or source-record change.
 Review rework: duplicate-ID warnings undated (always current); historical collection dates scoped by
 the later of recorded and handover date; caretaker-held counts only handovers up to the viewed month.
+
+## 2026-12-21 — TASK-023 Messenger family money update
+cashMonthText rewritten (presentation only): opening balance and date first; receipts since the
+opening grouped by stored bill month (this month, earlier, advance), transient accommodation (bill
+arrangement), refundable deposits (classification) and other; room, tenant name, amounts combined per
+room, electronic method shown, provisional allocations starred with a footnote; handover receipt date
+separate from unknown tenant payment dates; deductions since opening (expenses, repaid personal
+expenses, sent to Mom), personal expenses still to repay listed but not deducted; total funds held =
+ledger tracked amount with reconciling formula, "calculated from records"; cash/electronic split only
+when proven; reserved deposits; brief amount-relevant note. Without an opening it lists the month and
+gives no total. deriveCashLedger additionally returns interval rows and row classification; the
+imported-date warning now says the recorded date is the handover date and the tenant's own payment
+date is not recorded. No amount, verification rule, schema or record change.
