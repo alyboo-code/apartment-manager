@@ -10,6 +10,15 @@ TASK-002 first. Each is Risk High / Solo and lands `approved` (held for human me
 
 ## Last shipped
 
+**TASK-023 — Messenger family money update — released 2026-12-22** (main 403aa74, owner-approved merge).
+"Copy month for Messenger" leads with the opening balance, groups receipts since the opening (this
+month's rent, earlier months, advance, transient, refundable deposits), lists deductions since the
+opening, and ends with total funds held, the receipts' cash/electronic split only where recorded (the
+opening's split is stated as not recorded), reserved deposits and a brief amount-relevant note.
+Presentation only; no record, amount or rule change. Live index.html, sw.js and manifest match the
+release; Copy verified on the live page against a local read-only copy of the owner's rows (no
+production requests). Follow-up (separate): structured cash/electronic fields on the opening balance.
+
 **TASK-022 — Cash Ledger reconciles from the confirmed opening — released 2026-12-18.** Items dated before
 the opening are kept as audit history and no longer block; undated, structural and in-period items still
 do. Tracked remaining from the opening, caretaker-held (not yet handed over) and reported-only amounts

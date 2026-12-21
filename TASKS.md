@@ -1342,7 +1342,7 @@ Acceptance:
 <!-- TASK-023: explicit request 2026-12-21; Risk: High; Execution: Solo -->
 ### TASK-023 — Cash Ledger "Copy for Messenger": family money update
 owner: builder (claude2)
-status: approved
+status: done
 Risk: High
 Execution: Solo
 Source: explicit owner request, 2026-12-21 (presentation and date-provenance wording only).
