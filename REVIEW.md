@@ -2558,3 +2558,8 @@ it as unrecorded; use a distinct internal token or compare modes case-insensitiv
 (2) STATUS.md is listed in the contract's files but was not updated; update it at release.
 Gate: **approved** — held for human merge. Contract is Risk: High and the change is money
 presentation inside the Cash Ledger red-zone surface; when torn, D-032 says choose approved.
+Recheck 85b7745 (fresh reviewer context): both should-fixes resolved. method() now trims the recorded
+mode and treats /^(cash|caretaker handover)$/i as no recorded method, so legacy lowercase "cash" is
+"Method not recorded" (new t5 assertion, ₱70); proven cash still comes only from channel(). STATUS.md
+has the "Awaiting owner merge" entry. No other code change; no new findings. Suite 192/192 (reviewer
+run). Verdict stays APPROVED; gate stays **approved** — held for human merge.

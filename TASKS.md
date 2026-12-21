@@ -628,7 +628,7 @@ this lands **`approved`** (held for human merge), not `done`.
 ### TASK-003 — Make Quick Entry's preview equal the bill it actually saves
 
 owner: codex
-status: review
+status: approved
 source: BQ-003
 priority: P1
 depends-on: none
@@ -1370,7 +1370,7 @@ Acceptance:
 
 ### TASK-024 — Cash Ledger "Copy for Messenger": simpler family wording
 owner: builder (claude2)
-status: review
+status: approved
 Risk: High
 Execution: Solo
 Source: explicit owner request, 2026-12-21 (presentation only; follows TASK-023).
