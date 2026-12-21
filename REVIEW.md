@@ -2512,3 +2512,20 @@ Data note for the owner: the confirmed opening is dated 2026-12-19, so every rec
 Gate: **approved** (red-zone cash arithmetic); the owner's request "Test and review before deployment"
 authorizes the merge after this approval.
 
+## 2026-12-21 — TASK-023 Messenger family money update — APPROVED (after one rework)
+Independent fresh-context reviewer (claude2 subagent; not the builder context) reviewed 71fb445: REWORK.
+Must-fix: undated payments out could vanish from the message; the handover line counted owner-received
+links and hid recorded dates; the reserved-deposit figure netted refunds of older deposits. Should-fix:
+later-month handovers shown, per-amount payment method, unlinked receipts merged, invalid repayment
+wording, footnote per month. Rework 9abf1c6 fixed all; recheck with the original probes: APPROVED.
+Checked: total always equals the ledger's tracked amount, formula only when it reconciles, no double
+counting (handover cash/transfer, reported lines, superseded handovers, pre-opening rows), no IDs,
+deriveCashLedger additions change no amount or verification rule. Suite 191/191 (reviewer run).
+Design decisions accepted: receipt split shown and opening split reported as not recorded; provisional
+rule; deposit room via a unique room deposit record; handover cash proof; unknown-tenant-date items
+blocking verification but omitted from the message note; header date rule.
+Nit: an undated personally funded expense is included in the "payments out not deducted" note.
+Real data (read-only private seed): the owner's example reconciles exactly (opening, newly received,
+total, cash/GCash receipts, reserved deposit, groups, provisional footnote).
+Gate: **approved** — held for human merge (red-zone: deriveCashLedger and money presentation).
+
