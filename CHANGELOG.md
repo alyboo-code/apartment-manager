@@ -660,3 +660,14 @@ signature of every prev/curr/persons/wifi/away input that room was rendered with
 order, via billingRoomRendered()). After the rebuild, the room's edits are restored only if the signature is
 identical (same inputs, same rendered values); otherwise every typed value for that room is dropped and the
 stored bill is shown as stored. Other rooms are unaffected.
+## 2026-12-22 — TASK-027 Loading reads every row past the per-request cap
+selectAllOwned(table, owner) pages through a table with select('*', {count:'exact'}).eq('user_id', owner)
+.order('id').range(...), 1,000 rows per page, until the exact count is reached — the same proven pattern as
+loadCashFacts(). Any inconsistency returns { data: null, error } with code PARTIAL_READ, so loadDB()'s existing
+Hard Rule 4 check refuses the load. loadDB() uses it for the six list tables, loadHandovers() for cash_handovers.
+Because paging orders by id (random UUIDs), loadedOrder() puts lists back into a meaningful order: rooms by
+number (natural), the rest by createdAt. Before this, the order was whatever Postgres returned (roughly
+insertion order, changing after updates); the Dashboard room list is now in room-number order.
+Not changed: Restore (replaceCloudWithDb) still lists ids with one select, so past the cap it would skip
+deleting some absent rows rather than delete more; making Restore complete is a separate decision. Backups
+taken before this release may be partial if a table was over the cap.

@@ -1437,3 +1437,32 @@ Gate: red zone (the Billing grid feeds bill saves; Hard Rule 7 surface) → `app
 Release evidence: owner go-ahead 2026-12-22; main fast-forwarded a12547d → ece2f58 (no force); Pages run
 success; live index.html, sw.js, manifest SHA-256 = ece2f58; the 11 grid-preserve tests pass against the live URL
 (synthetic data, stubbed backend).
+
+### TASK-027 — Loading reads every row past Supabase's per-request cap
+owner: builder (claude2)
+status: review
+Risk: High
+Execution: Solo
+Source: owner-approved audit item 2, 2026-12-22. Done straight after TASK-026 because the production row
+counts could not be read (the database password request timed out twice), so the owner's ">700 rows"
+condition was treated as possibly true.
+
+Objective: loadDB() read each table with one select. Supabase returns at most the project's max rows (1,000 by
+default) per request with no error, so past that the oldest rows silently disappeared: wrong carried balances,
+partial Backups, and a Restore from such a backup would delete the missing rows. Same for cash_handovers.
+
+Files: index.html (new selectAllOwned(), loadedOrder(); loadDB() and loadHandovers() use them);
+tests/paged-load.spec.js; CHANGELOG.md, TEST_REPORT.md, REVIEW.md (reviewer).
+
+Acceptance:
+- Each of rooms, bills, payments, expenses, maintenance, mortgages and cash_handovers is read in pages
+  (order by id, range) driven by an exact count, so any server cap (1,000 or lower) still reads every row.
+- Every page keeps .eq('user_id', owner) (Hard Rule 5).
+- A count that changes mid-read, a short/empty page before the count is reached, overlapping pages or a
+  missing count resolve as { data: null, error } and loadDB() refuses the whole load (Hard Rule 4); the
+  on-screen db is not swapped and the existing read-error screen shows the reason.
+- Loaded lists keep a meaningful order: rooms by room number; other tables by createdAt (ties keep id order).
+- settings (single row) unchanged. replaceCloudWithDb() / bulkReplaceCloud() unchanged (Restore's own id
+  listing still uses one select; out of scope, see CHANGELOG). No write path, schema or auth change.
+
+Gate: red zone (loadDB read path, Hard Rule 4) → `approved`; owner pre-authorized release.

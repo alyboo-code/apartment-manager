@@ -911,16 +911,57 @@ function readFailure(failed) {
   return e;
 }
 
+// Every row one user owns in a table, read in pages. Supabase caps a single request at the project's
+// max rows (1,000 by default) and reports NO error when it cuts the list short, so a plain select
+// silently loses rows once a table grows (and a Backup taken from that is partial). An exact count
+// drives the loop, so a lower server cap still reads everything; a stable order prevents page overlap.
+// Any mismatch (count changed mid-read, short or overlapping pages) resolves as an error, never as a
+// partial list (Hard Rule 4). Resolves like a Supabase query: { data, error }.
+const READ_PAGE = 1000;
+async function selectAllOwned(table, owner) {
+  const fail = message => ({ data: null, error: { message: `${table}: ${message}`, details: null, hint: null, code: 'PARTIAL_READ' } });
+  try {
+    const rows = [], ids = new Set();
+    let expected = null;
+    do {
+      const page = await _sb.from(table).select('*', { count: 'exact' }).eq('user_id', owner)
+        .order('id').range(rows.length, rows.length + READ_PAGE - 1);
+      if (!page || page.error) return { data: null, error: page ? page.error : { message: 'no response' } };
+      if (!Number.isSafeInteger(page.count) || page.count < 0 || !Array.isArray(page.data)) return fail('row count unavailable; retry');
+      if (expected !== null && page.count !== expected) return fail('rows changed while loading; retry');
+      if (!page.data.length && rows.length < page.count) return fail(`loaded ${rows.length} of ${page.count} rows; retry`);
+      expected = page.count;
+      for (const row of page.data) {
+        if (ids.has(row.id)) return fail('overlapping pages; retry');
+        ids.add(row.id); rows.push(row);
+      }
+      if (rows.length > expected) return fail(`loaded ${rows.length} rows but ${expected} exist; retry`);
+    } while (rows.length < expected);
+    return { data: rows, error: null };
+  } catch (e) {
+    return { data: null, error: { message: e && e.message || String(e) } };
+  }
+}
+
+// Paging needs a stable order (by id), but ids are random, so the loaded lists are put back into a
+// meaningful order: rooms by room number, everything else by when it was created (close to the
+// insertion order a plain select used to return). Display lists that sort themselves are unaffected.
+function loadedOrder(table, rows) {
+  if (table === 'rooms') return rows.sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }));
+  const at = r => (Number.isFinite(+r.createdAt) && r.createdAt !== null && r.createdAt !== '' ? +r.createdAt : Infinity);
+  return rows.sort((a, b) => at(a) - at(b) || 0);
+}
+
 async function loadDB() {
   const uid_user = _session.user.id;
 
   const [rooms, bills, payments, expenses, maintenance, mortgages, settings] = await Promise.all([
-    _sb.from('rooms').select('*').eq('user_id', uid_user),
-    _sb.from('bills').select('*').eq('user_id', uid_user),
-    _sb.from('payments').select('*').eq('user_id', uid_user),
-    _sb.from('expenses').select('*').eq('user_id', uid_user),
-    _sb.from('maintenance').select('*').eq('user_id', uid_user),
-    _sb.from('mortgages').select('*').eq('user_id', uid_user),
+    selectAllOwned('rooms', uid_user),
+    selectAllOwned('bills', uid_user),
+    selectAllOwned('payments', uid_user),
+    selectAllOwned('expenses', uid_user),
+    selectAllOwned('maintenance', uid_user),
+    selectAllOwned('mortgages', uid_user),
     _sb.from('settings').select('*').eq('user_id', uid_user).maybeSingle(),
   ]);
 
@@ -940,12 +981,12 @@ async function loadDB() {
   // same lie in a smaller box: every bill for every tenant vanishes from the UI
   // while the app still looks healthy.
   const next = newDB();
-  next.rooms       = rooms.data       || [];
-  next.bills       = bills.data       || [];
-  next.payments    = payments.data    || [];
-  next.expenses    = expenses.data    || [];
-  next.maintenance = maintenance.data || [];
-  next.mortgages   = mortgages.data   || [];
+  next.rooms       = loadedOrder('rooms', rooms.data       || []);
+  next.bills       = loadedOrder('bills', bills.data       || []);
+  next.payments    = loadedOrder('payments', payments.data    || []);
+  next.expenses    = loadedOrder('expenses', expenses.data    || []);
+  next.maintenance = loadedOrder('maintenance', maintenance.data || []);
+  next.mortgages   = loadedOrder('mortgages', mortgages.data   || []);
   // A null settings row is a legitimate empty read (a brand-new account), so
   // defaults are correct HERE — but only because a settings *error* threw above.
   // Falling back on failure would silently reset the electric rate to 17 and bill
@@ -5492,7 +5533,7 @@ async function loadHandovers() {
   const seq = ++_hoSeq;
   _hoState = { owner, status: 'loading', rows: _hoState.owner === owner ? _hoState.rows : [] };
   let res;
-  try { res = await _sb.from('cash_handovers').select('*').eq('user_id', owner); } catch (e) { res = { error: { message: e && e.message || String(e) } }; }
+  try { res = await selectAllOwned('cash_handovers', owner); } catch (e) { res = { error: { message: e && e.message || String(e) } }; }
   if (!_session || _session.user.id !== owner || seq !== _hoSeq) return;
   // Hard Rule 4: a failed read is shown as an error, never as an empty history.
   _hoState = res.error ? { owner, status: 'error', rows: [], message: res.error.message } : { owner, status: 'ready', rows: Array.isArray(res.data) ? res.data : [] };

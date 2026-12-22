@@ -43,6 +43,9 @@ permanent data loss") was met by BQ-001 (TASK-001, merged) and the Phase 1 write
 - ~~**Saving one room re-renders the whole Billing grid.**~~ **RESOLVED by TASK-025** (released 2026-12-22,
   main ece2f58): `renderBilling()` keeps other rooms' unsaved input on a same-month re-render unless the
   stored bill changed underneath it. Found during TASK-005 review.
+- **Quick Entry moves the cursor 100 ms after opening.** openQuickEntry() focuses the first empty reading box
+  on a timer; if typing has already started (slow device, or tests under load) the digits can land in another
+  room's box. Causes the quick-entry-total.spec.js flake (~2-3 in 40). Found 2026-12-22. Not scheduled.
 - **A few UI tests can fail under parallel load.** Seen during the 2026-12-21 reviews with three
   workers: two bill-sheet layout tests (a different one each run) and once `phase1.spec.js` "billing
   preview and quick entry use the same snapshot arithmetic". Each passes alone and on reruns (the

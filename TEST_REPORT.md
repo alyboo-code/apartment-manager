@@ -1137,3 +1137,19 @@ arrives (reading 280, persons 1, WiFi 0, water 150, total 10,660); back on Billi
 off / previous 230. Save All with 101 = 200 → 101 saved 200; 102 stored as reading 280, persons 1, water 150,
 WiFi 0 (aa4871d showed persons 4 and would save water 600, total 11,110). Fails on aa4871d (persons "4"),
 passes now.
+## 2026-12-22 — TASK-027 Loading reads every row past the per-request cap
+Full suite 227/227 except the known Quick Entry flake (see below), 3 workers; 6 new in tests/paged-load.spec.js,
+all 6 fail against main (677c69f) and pass now. Server cap modelled with __TEST__.readCap.
+- 2,500 extra bills (2,502 total), cap 1,000: all 2,502 loaded, ids unique, oldest and newest present, the
+  June 2026 seed bill found. Same with cap 400. On main: 1,000 (resp. 400) bills loaded, silently.
+- 1,500 bills: bills read in ≥ 2 pages; every select on the seven list tables carries user_id = user-1.
+- A bill inserted between page 1 and page 2: loadDB() throws isReadFailure for ['bills'], detail "rows changed
+  while loading; retry"; db.bills keeps its previous length.
+- A payments page with no rows but count 5: refused, detail "loaded 0 of 5 rows".
+- 1,201 cash handovers, cap 1,000: _hoState ready with 1,201 rows.
+- Initially phase1.spec.js "current tenants, history…" failed: id-ordered paging changed db.rooms order
+  (getOccupancy lists followed it). Fixed with loadedOrder(); passes.
+Known flake, pre-existing: quick-entry-total.spec.js fails ~2-3 of 40 repeats on main and on this branch
+(₱3,407,810.00 / ₱5,010.00). Cause found: openQuickEntry() focuses the first empty reading box 100 ms after
+opening; under load that timer fires while Playwright is typing and the digits land in another box. Not changed
+here; recorded in ROADMAP Known issues.
