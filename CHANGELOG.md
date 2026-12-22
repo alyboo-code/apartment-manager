@@ -660,3 +660,9 @@ signature of every prev/curr/persons/wifi/away input that room was rendered with
 order, via billingRoomRendered()). After the rebuild, the room's edits are restored only if the signature is
 identical (same inputs, same rendered values); otherwise every typed value for that room is dropped and the
 stored bill is shown as stored. Other rooms are unaffected.
+## 2026-12-22 — TASK-026 "Today" dates use the Manila calendar
+New manilaDate(d) formats a date in Asia/Manila; manilaToday() uses it. Replaced all 11 "today" defaults
+built from toISOString() (UTC): quickAddWifi, mortgage modal, settlement modal and confirmSettlement fallback,
+payment modal, expense modal, maintenance modal, maintenance resolvedDate (save and quick resolve), the backup
+file name, and the CSV import fallback date. The handover "Saved <date>" label now shows the Manila day of
+createdAt. addDaysIso() is pure date arithmetic and stays in UTC. Existing records are untouched.

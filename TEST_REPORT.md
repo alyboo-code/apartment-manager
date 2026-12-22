@@ -1137,3 +1137,14 @@ arrives (reading 280, persons 1, WiFi 0, water 150, total 10,660); back on Billi
 off / previous 230. Save All with 101 = 200 → 101 saved 200; 102 stored as reading 280, persons 1, water 150,
 WiFi 0 (aa4871d showed persons 4 and would save water 600, total 11,110). Fails on aa4871d (persons "4"),
 passes now.
+## 2026-12-22 — TASK-026 "Today" dates use the Manila calendar
+Full suite 229/229 with 3 workers (8 new in tests/manila-dates.spec.js). Against main (677c69f) 7 of the 8 fail;
+the late-evening guard passes on both, as intended.
+Worked cases (clock fixed at 2026-12-01 06:30 +08:00 = 2026-11-30 22:30Z; device time zone Asia/Manila and UTC):
+- Payment, expense, mortgage, maintenance and settlement forms: before 2026-11-30, now 2026-12-01.
+- Payment of 1,000 on bill-2 recorded then: stored date 2026-12-01, so it falls in December.
+- Quick-resolve of repair mnt-1: resolvedDate 2026-12-01.
+- 2026-11-30 23:30 +08:00: payment form still 2026-11-30.
+- manilaDate(2026-11-30T17:00Z) = 2026-12-01; manilaDate(2026-11-30T15:59Z) = 2026-11-30.
+Pre-existing flake (not caused by this task): quick-entry-total "grand total … keeping a credit negative"
+sometimes shows ₱3,407,810.00 for room 101. It failed 2 of 40 repeats on main and 2 of 40 with this change.

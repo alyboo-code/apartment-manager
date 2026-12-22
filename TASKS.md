@@ -1437,3 +1437,28 @@ Gate: red zone (the Billing grid feeds bill saves; Hard Rule 7 surface) → `app
 Release evidence: owner go-ahead 2026-12-22; main fast-forwarded a12547d → ece2f58 (no force); Pages run
 success; live index.html, sw.js, manifest SHA-256 = ece2f58; the 11 grid-preserve tests pass against the live URL
 (synthetic data, stubbed backend).
+
+### TASK-026 — "Today" dates use the Manila calendar, not UTC
+owner: builder (claude2)
+status: review
+Risk: High
+Execution: Solo
+Source: owner-approved audit item 1, 2026-12-22.
+
+Objective: 11 places took "today" from new Date().toISOString().slice(0, 10), the UTC date. Before 08:00
+in Manila that is yesterday, so payments, expenses, mortgage entries, maintenance (and its resolved date),
+move-out settlements, imported rows without a date and the backup file name got the previous day; on the
+1st they landed in the previous month (expenses, net income, payments list, cash ledger).
+
+Files: index.html (manilaDate() helper; manilaToday() now uses it; the 11 call sites; the handover
+"Saved <date>" label); tests/manila-dates.spec.js; CHANGELOG.md, TEST_REPORT.md, REVIEW.md (reviewer).
+
+Acceptance:
+- At 06:30 Manila on 1 Dec 2026 (UTC 30 Nov 22:30), with the device in Asia/Manila or in UTC, the payment,
+  expense, mortgage, maintenance and settlement forms default to 2026-12-01; a payment recorded then is
+  dated 2026-12-01; resolving a repair stamps 2026-12-01.
+- At 23:30 Manila the date does not move forward.
+- addDaysIso() (pure date arithmetic) is unchanged; no amounts, rules, schema or write paths change.
+- Existing records are not modified.
+
+Gate: red zone (payment record dates) → `approved`; owner pre-authorized release together with audit item 3.

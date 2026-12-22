@@ -1484,9 +1484,12 @@ function escAttr(s) { return esc(s); }
 const validPeriod = p => typeof p === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(p);
 const moneyValue = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 const dayValue = n => Number.isInteger(n) && n >= 1 && n <= 31;
-function manilaToday() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+// The calendar date (YYYY-MM-DD) in Manila. Never use toISOString() for a "today" date: that is the UTC
+// date, which is yesterday for every record made before 8 a.m. in the Philippines.
+function manilaDate(d) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }
+function manilaToday() { return manilaDate(new Date()); }
 function calendarDate(period, day, offset = 0) {
   const [y, m] = period.split('-').map(Number);
   const d = new Date(Date.UTC(y, m - 1 + offset, 1));
@@ -2901,7 +2904,7 @@ function renderPayments() {
 function quickAddWifi() {
   const p = getPer('exp-m', 'exp-y');
   const { y, m } = perParts(p);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = manilaToday();
   // Check if WiFi expense already exists this month
   const already = getExpenses(p).find(e => e.category === 'WiFi (Building)');
   if (already) {
@@ -3116,7 +3119,7 @@ function saveMortgageGoal() {
 
 function openMortgageModal(id = null) {
   const m = id ? db.mortgages.find(x => x.id === id) : null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = manilaToday();
   const TYPES = ['Principal', 'Interest', 'Fees', 'Other'];
   openModal(`
     <div class="modal-hdr">
@@ -3994,7 +3997,7 @@ function openSettlementModal(roomId) {
   const advance = +r.advance || 0;
   const held = deposit + advance;
   const net = held - totalOwed;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = manilaToday();
 
   openModal(`
     <div class="modal-hdr">
@@ -4032,7 +4035,7 @@ function confirmSettlement(roomId) {
   const r = getRoom(roomId);
   if (!r) return;
   if (managementOf(r)) { toast('Use History in Manage arrangement. Financial settlement needs the reviewed receipt workflow.','t-err'); return; }
-  const date = document.getElementById('settle-date').value || new Date().toISOString().slice(0, 10);
+  const date = document.getElementById('settle-date').value || manilaToday();
   const applyEl = document.getElementById('settle-apply');
   const apply = applyEl ? applyEl.checked : false;
 
@@ -4155,7 +4158,7 @@ function executeTransfer(sourceRoomId) {
 function openPaymentModal(billId = null, editId = null) {
   const editPay = editId ? db.payments.find(x => x.id === editId) : null;
   if (editPay) billId = editPay.billId; // the bill is fixed when editing
-  const today = new Date().toISOString().slice(0, 10);
+  const today = manilaToday();
   const activeBills = db.bills.filter(b => b.balance > 0).sort((a, b) => b.period.localeCompare(a.period));
   // When editing, make sure the payment's bill is selectable even if it's now fully paid
   const editBill = editPay ? db.bills.find(b => b.id === editPay.billId) : null;
@@ -4245,7 +4248,7 @@ function submitPayment(editId) {
 // EXPENSE MODAL
 function openExpenseModal(id = null) {
   const e = id ? db.expenses.find(x => x.id === id) : null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = manilaToday();
   openModal(`
     <div class="modal-hdr">
       <span class="modal-title">${e ? 'Edit Expense' : 'Add Expense'}</span>
@@ -4796,7 +4799,7 @@ function deleteMaintenance(id) {
 function openMaintenanceModal(id = null) {
   const rec = id ? db.maintenance.find(m => m.id === id) : null;
   const v = (f, fb = '') => rec ? (rec[f] !== undefined ? rec[f] : fb) : fb;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = manilaToday();
   const roomOpts = [
     `<option value="">— Building / Common Area —</option>`,
     ...db.rooms.filter(r => isCurrentRoom(r))
@@ -4884,7 +4887,7 @@ function submitMaintenance(id) {
     reportedBy:   document.getElementById('mt-reporter').value.trim(),
     assignedTo:   document.getElementById('mt-assigned').value.trim(),
     status,
-    resolvedDate: status === 'done' && !resolvedDate ? new Date().toISOString().slice(0,10) : resolvedDate,
+    resolvedDate: status === 'done' && !resolvedDate ? manilaToday() : resolvedDate,
     cost:         +document.getElementById('mt-cost').value || 0,
     notes:        document.getElementById('mt-notes').value.trim(),
   }, id || null);
@@ -4978,7 +4981,7 @@ function quickResolveMaintenance(id) {
   const m = db.maintenance.find(x => x.id === id);
   if (!m) return;
   m.status = 'done';
-  m.resolvedDate = m.resolvedDate || new Date().toISOString().slice(0, 10);
+  m.resolvedDate = m.resolvedDate || manilaToday();
   persistUpsert('maintenance', m);
   renderMaintenance();
   renderDashboard();
@@ -5015,7 +5018,7 @@ function downloadBackup() {
   const blob = new Blob([data], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `apartment-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `apartment-backup-${manilaToday()}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
   db.settings.lastBackup = Date.now();
@@ -5316,7 +5319,7 @@ function confirmExpenseImport() {
   valid.forEach(r => {
     const cat = EXP_CATS.includes(r[2] ? r[2].trim() : '') ? r[2].trim() : 'Other';
     const amt = +r[3].replace(/[₱,]/g,'') || 0;
-    const dt  = parseDate(r[0]) || new Date().toISOString().slice(0,10);
+    const dt  = parseDate(r[0]) || manilaToday();
     addExpense({ date: dt, description: r[1].trim(), category: cat, amount: amt });
     added++;
   });
@@ -5561,7 +5564,7 @@ function renderHandovers() {
         <td><span>${fmt(hoRound(t.expenses + t.deductions))}${t.salary ? `<br><small>incl. salary ${fmt(t.salary)}</small>` : ''}${t.deductions ? `<br><small>incl. other deductions ${fmt(t.deductions)}</small>` : ''}${h.prior ? `<br><small>handed over earlier ${fmt(h.prior)}</small>` : ''}</span></td><td>${fmt(t.expected)}</td>
         <td><span>${fmt(t.actual)}<br><small>cash ${fmt(h.cash)} · transfer ${fmt(h.transfer)}</small></span></td><td>${handoverCancelled(h) ? 'Cancelled' : hoDiffText(t.discrepancy)}</td>
         <td>${esc(h.note)}${handoverChanged(h) ? '<br><small style="color:var(--err)">⚠ A payment or expense changed after this handover</small>' : ''}${prev.length ? `<details><summary><small>Corrected · ${prev.length} earlier version${prev.length > 1 ? 's' : ''}</small></summary>${prev.map(v => { const vt = handoverTotals(v);
-            return `<small>Saved ${esc(new Date(v.createdAt).toISOString().slice(0,10))}: expected ${fmt(vt.expected)}, received ${fmt(vt.actual)}, ${hoDiffText(vt.discrepancy)}</small><br>`; }).join('')}</details>` : ''}</td>
+            return `<small>Saved ${esc(manilaDate(new Date(v.createdAt)))}: expected ${fmt(vt.expected)}, received ${fmt(vt.actual)}, ${hoDiffText(vt.discrepancy)}</small><br>`; }).join('')}</details>` : ''}</td>
         <td><button type="button" class="btn btn-out btn-sm" data-ho="${escAttr(h.id)}" onclick="openHandoverDetails(this.dataset.ho)">Details</button> <button type="button" class="btn btn-out btn-sm" data-ho="${escAttr(h.id)}" onclick="openHandoverModal(this.dataset.ho)">Correct</button></td></tr>`; }).join('') +
     `</tbody></table></div><div class="tbl-wrap"><table id="tbl-handover-months"><thead><tr><th>Month</th><th>Handovers</th><th>Collected by caretaker</th><th>Paid to you directly</th><th>Expenses &amp; deductions</th><th>Expected</th><th>Received</th><th>Difference</th></tr></thead><tbody>` +
     Object.keys(months).sort().reverse().map(k => { const m = months[k];
