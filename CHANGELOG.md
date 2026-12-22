@@ -698,3 +698,9 @@ flex row instead of a labelled stacked card. Overdue rows beyond the first OVERD
 and are hidden on phones until toggleOverdueRows() expands the card. Desktop CSS untouched; the toggle is hidden
 above 640 px. Also: the overdue list escaped nothing (room.number, room.tenant went into innerHTML raw); now esc().
 The SMS link escapes the phone number and has an aria-label.
+## 2026-12-22 — TASK-030 rework: long names no longer push rows off the screen
+Review must-fix: the Dashboard tables kept auto table layout on phones, so a long unwrapped tenant name set the
+table's minimum width and rows ran past the card (49 px sideways scroll at 360). Inside the phone block
+#tbl-dash-rooms and #dash-overdue table are now display:block; width:100%. Should-fix: the tenant cell is now a
+flex row with the name in span.dr-name (ellipsis) and the Moved Out badge beside it (flex:none), so the badge is
+never cut off. Room Status, On hold, No bill and overdue rows all use span.dr-name; cell text is unchanged.

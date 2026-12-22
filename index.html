@@ -391,6 +391,9 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   /* Dashboard on phones: one compact row per room instead of a full card (TASK-030).
      Line 1: room, tenant, status (or days late). Line 2: balance (or note) and actions.
      Overdue rows add the bill month and put their three actions on their own line. */
+  /* Block tables: an auto-layout table would size itself to the longest unwrapped tenant
+     name and push the rows past the screen edge. */
+  #tbl-dash-rooms, #dash-overdue table { display: block; width: 100%; }
   #tbl-dash-rooms tbody tr, #dash-overdue tbody tr {
     display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem;
     padding: .5rem .75rem; margin-bottom: .5rem;
@@ -398,7 +401,9 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   #tbl-dash-rooms td, #dash-overdue td { display: block; padding: 0; border: none; text-align: left; }
   #tbl-dash-rooms td::before, #dash-overdue td::before { content: none; }
   #tbl-dash-rooms .dr-room, #dash-overdue .dr-room { order: 1; flex: none; font-size: 1rem; }
-  #tbl-dash-rooms .dr-tenant, #dash-overdue .dr-tenant { order: 2; flex: 1 1 50%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--g700); }
+  #tbl-dash-rooms .dr-tenant, #dash-overdue .dr-tenant { order: 2; flex: 1 1 50%; min-width: 0; display: flex; align-items: center; gap: .375rem; white-space: nowrap; color: var(--g700); }
+  .dr-tenant .dr-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .dr-tenant .badge { flex: none; }
   #tbl-dash-rooms .dr-status, #dash-overdue .od-days { order: 3; flex: none; text-align: right; }
   #tbl-dash-rooms .dr-due, #tbl-dash-rooms .dr-paid, #dash-overdue .od-due { display: none; }
   #tbl-dash-rooms .dr-bal, #dash-overdue .dr-bal { order: 4; flex: 1 0 45%; text-align: left !important; }
@@ -2125,7 +2130,7 @@ function renderOverdueAlerts() {
             ${overdue.map(({ bill, room, due, daysLate }, i) => `
               <tr class="${i >= OVERDUE_PHONE_ROWS ? 'od-extra' : ''}">
                 <td class="dr-room"><strong>${esc(room.number)}</strong></td>
-                <td class="dr-tenant">${esc(room.tenant)}</td>
+                <td class="dr-tenant"><span class="dr-name">${esc(room.tenant)}</span></td>
                 <td class="od-month">${perLabel(bill.period)}</td>
                 <td class="od-due">${due.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
                 <td class="od-days">${daysLate} days</td>
@@ -2282,12 +2287,12 @@ function renderDashboard() {
   tbody.innerHTML = rooms.map(r => {
     const b = getBill(r.id, p);
     const isPast = !isCurrentRoom(r);
-    if (!b && billingHeld(r, p)) return `<tr class="dr-note-row"><td class="dr-room">${esc(r.number)}</td><td class="dr-tenant">${esc(r.tenant)}</td><td colspan="4" class="dr-note" style="color:var(--g500)">On hold: arrangement terms not configured</td><td class="dr-act"><button class="btn btn-out btn-sm" onclick="openManagementModal('${r.id}')">Manage</button></td></tr>`;
-    if (!b) return `<tr class="dr-note-row"><td class="dr-room">${esc(r.number)}</td><td class="dr-tenant">${esc(r.tenant)}</td><td colspan="4" class="dr-note" style="color:var(--g500)">No bill generated</td><td class="dr-act"><button class="btn btn-p btn-sm" onclick="goGenerateBill('${r.id}')">Generate</button></td></tr>`;
+    if (!b && billingHeld(r, p)) return `<tr class="dr-note-row"><td class="dr-room">${esc(r.number)}</td><td class="dr-tenant"><span class="dr-name">${esc(r.tenant)}</span></td><td colspan="4" class="dr-note" style="color:var(--g500)">On hold: arrangement terms not configured</td><td class="dr-act"><button class="btn btn-out btn-sm" onclick="openManagementModal('${r.id}')">Manage</button></td></tr>`;
+    if (!b) return `<tr class="dr-note-row"><td class="dr-room">${esc(r.number)}</td><td class="dr-tenant"><span class="dr-name">${esc(r.tenant)}</span></td><td colspan="4" class="dr-note" style="color:var(--g500)">No bill generated</td><td class="dr-act"><button class="btn btn-p btn-sm" onclick="goGenerateBill('${r.id}')">Generate</button></td></tr>`;
     const who = billRoomLabel(b);
     return `<tr>
       <td class="dr-room"><strong>${esc(who.number)}</strong></td>
-      <td class="dr-tenant">${esc(who.tenant)}${isPast ? ' <span class="badge b-moved">Moved Out</span>' : ''}</td>
+      <td class="dr-tenant"><span class="dr-name">${esc(who.tenant)}</span>${isPast ? ' <span class="badge b-moved">Moved Out</span>' : ''}</td>
       <td class="dr-due">${fmt(b.totalDue)}</td>
       <td class="dr-paid">${fmt(b.paidAmount)}</td>
       <td class="dr-bal"><strong>${fmt(b.balance)}</strong></td>

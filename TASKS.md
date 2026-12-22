@@ -1529,7 +1529,7 @@ payment-prefill specs (13 tests) pass against the live URL (synthetic data, stub
 
 ### TASK-030 — Compact Dashboard on phones
 owner: builder (claude2)
-status: codex
+status: review
 Risk: Low
 Execution: Solo
 Source: owner-approved audit item 4, 2026-12-22.

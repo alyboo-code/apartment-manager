@@ -1197,3 +1197,11 @@ UI verification @ 360, 390, 1280 (Playwright full-page screenshots dash-360.png,
 scratch folder, viewed). First render at 360 showed the three overdue actions squeezing the tenant name to one letter
 and overlapping the balance; fixed by switching from a 3-column grid to wrapping rows with actions on their own line.
 Pending human: real-device check.
+## 2026-12-22 — TASK-030 rework
+New test (360 and 390): tenant "Maria Concepcion Dela Cruz-Villanueva y Santos" on room 101 (overdue), a moved-out
+room with a long name, and a No-bill room with a long name. Expect no page sideways scroll, every visible row's
+right edge ≤ viewport width, and the Moved Out badge > 30 px wide and inside the screen. On a125cf5 it fails at 360
+(row right edge 381 px > 360); now passes. tests/phone-dashboard.spec.js 8/8; full suite 249/249 with 3 workers.
+UI verification @ 360 (dash-long-360.png in the scratch folder, viewed): long names end in "…" on one line, the
+Moved Out badge shows beside "Tenant …", rows stay inside their cards. 200% text not re-measured by the builder
+(reviewer's injected equivalent fix measured 200 px vs 232 px on main). Pending human: real-device check.

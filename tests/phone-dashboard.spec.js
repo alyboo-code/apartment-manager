@@ -63,6 +63,28 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
       await expect(page.locator('#dash-overdue tbody tr:visible')).toHaveCount(5);
     });
 
+    test('long tenant names stay inside the screen and the Moved Out badge stays visible', async ({ app, page }) => {
+      const d = fourteenRooms(); const long = 'Maria Concepcion Dela Cruz-Villanueva y Santos';
+      d.rooms[0].tenant = long; d.rooms[1].tenant = long + ' II'; d.rooms[1].status = 'moved-out';
+      d.rooms[2].tenant = long + ' III'; d.bills = d.bills.filter(b => b.roomId !== 'room-3' || b.period !== '2026-11'); // "No bill generated" row
+      await page.clock.setFixedTime(new Date('2026-12-22T10:00:00+08:00'));
+      await app.seed(d); await app.authenticate(); await app.goto();
+      await expect(page.locator('#app-root')).toBeVisible();
+      await page.evaluate(() => { document.getElementById('dash-m').value = 10; document.getElementById('dash-y').value = 2026; renderDashboard(); });
+      await expect(page.locator('#dash-rooms')).toContainText('No bill generated');
+      const r = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth - innerWidth,
+        rowRight: Math.max(...[...document.querySelectorAll('#dash-rooms tr, #dash-overdue tbody tr')].filter(x => x.offsetParent).map(x => x.getBoundingClientRect().right)),
+        badge: (() => { const b = document.querySelector('#dash-rooms .dr-tenant .b-moved'); if (!b) return null; const q = b.getBoundingClientRect(); return { w: q.width, right: q.right }; })(),
+      }));
+      expect(r.scroll).toBeLessThanOrEqual(0);
+      expect(r.rowRight).toBeLessThanOrEqual(page.viewportSize().width);
+      expect(r.badge).not.toBeNull();
+      expect(r.badge.w).toBeGreaterThan(30);
+      expect(r.badge.right).toBeLessThanOrEqual(page.viewportSize().width);
+      await shot(page, `dash-long-${w}`);
+    });
+
     test('Pay on a compact row opens the payment for that bill', async ({ app, page }) => {
       await boot(app, page);
       await page.locator('#dash-rooms tr').nth(2).getByRole('button', { name: /Pay/ }).click();
