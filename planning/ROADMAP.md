@@ -46,6 +46,9 @@ permanent data loss") was met by BQ-001 (TASK-001, merged) and the Phase 1 write
 - **Quick Entry moves the cursor 100 ms after opening.** openQuickEntry() focuses the first empty reading box
   on a timer; if typing has already started (slow device, or tests under load) the digits can land in another
   room's box. Causes the quick-entry-total.spec.js flake (~2-3 in 40). Found 2026-12-22. Not scheduled.
+- **At 200% text on a phone, pages are wider than the screen.** Measured 2026-12-22 at 360 px: Dashboard 511 px,
+  Billing 476 px wide, so content needs sideways scrolling and toasts are clipped (the error banner pins itself to
+  the visible width). WCAG reflow. Not scheduled.
 - **A few UI tests can fail under parallel load.** Seen during the 2026-12-21 reviews with three
   workers: two bill-sheet layout tests (a different one each run) and once `phase1.spec.js` "billing
   preview and quick entry use the same snapshot arithmetic". Each passes alone and on reruns (the

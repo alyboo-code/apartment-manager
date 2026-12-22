@@ -1195,3 +1195,14 @@ the lost-on-reload warning. 360×740 phone: banner within the viewport, buttons 
 UI verification: error banner @ 360×740, Playwright screenshot (scratch error-banner-360.png) viewed: bottom bar,
 readable, two full-width buttons. Contrast: #991b1b on #fee2e2 ≈ 7.6:1; white on --err #dc2626 ≈ 4.8:1.
 Pending human: real-device look (iOS Safari, Android Chrome).
+## 2026-12-22 — TASK-029 review rework
+Full suite 250/250 with 3 workers (9 in tests/error-banner.spec.js). New cases: expenses table rejecting
+writes, 1 expense → hardError; after an error the banner says "1 change was NOT saved (the server refused it).
+Tap Dismiss, then the red "NOT saved" warning" and neither "waiting to save" nor "Everything you saved".
+ErrorEvent "Script error." with no error object → no banner; Promise.reject(undefined) → banner, detail "No
+details". 360×740 phone at 200% text on Billing with 1 pending change and unsaved input: banner top ≥ 0, bottom
+≤ viewport, left/right within the visible width, content scrolls, Dismiss reachable. Screenshots viewed
+(scratch error-banner-360.png, error-banner-360-200pct.png): normal fits with a visible "Technical details"
+marker; 200% fits the visible width and scrolls.
+Pre-existing, not caused by this task: at 200% text on a 360 px phone the pages themselves are wider than the
+screen (Dashboard 511 px, Billing 476 px) and existing toasts are clipped. Recorded in ROADMAP Known issues.

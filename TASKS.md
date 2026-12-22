@@ -1529,7 +1529,7 @@ payment-prefill specs (13 tests) pass against the live URL (synthetic data, stub
 
 ### TASK-029 — A visible banner when a script error escapes
 owner: builder (claude2)
-status: codex
+status: review
 Risk: Low
 Execution: Solo
 Source: owner-approved audit item 5, 2026-12-22.
@@ -1552,9 +1552,12 @@ Acceptance:
 - No banner during normal use (whole suite run once with a check that logs any banner: none appeared).
 - An uncaught error or unhandled rejection shows the banner; Dismiss hides it; a later error shows it again
   with the error count. ResizeObserver loop notices are ignored.
-- Message: with queued changes, "N changes are still waiting to save… kept on this device and will sync after
-  you reload"; without, "Everything you saved before this is safe…"; with unsaved Billing-grid input, a warning
+- Message (review rework): pending queued changes → "N changes are still waiting to save… kept on this device
+  and will be sent when the connection allows, also after a reload"; changes the server refused or outdated →
+  "N changes were NOT saved (the server refused them). Tap Dismiss, then the red NOT saved warning…"; none → "Everything you saved before this is safe…"; with unsaved Billing-grid input, a warning
   that it would be lost on reload.
 - Never writes data, never reloads by itself. At 360 px: inside the viewport, buttons ≥ 44 px, no horizontal scroll.
+  At 200% text on a phone the banner stays inside the visible screen and scrolls inside itself (review rework).
+- A detail-less cross-origin "Script error." is logged only.
 
 Gate: UI only, reversible, no Hard Rule surface → `done`.

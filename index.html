@@ -389,16 +389,17 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   main .tbl-wrap td[data-label='']::before { content: ''; }
 }
 /* APP ERROR BANNER: shown only when a script error escapes; bottom bar = thumb reach, no layout shift */
-.app-error { position: fixed; left: .75rem; right: .75rem; bottom: calc(.75rem + env(safe-area-inset-bottom, 0px)); z-index: 2000; max-width: 40rem; margin: 0 auto; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; border-radius: var(--r); box-shadow: 0 4px 16px rgba(0,0,0,.18); padding: .875rem 1rem; font-size: .875rem; line-height: 1.4; }
+.app-error { position: fixed; left: .75rem; right: .75rem; bottom: calc(.75rem + env(safe-area-inset-bottom, 0px)); z-index: 2000; max-width: 40rem; margin: 0 auto; max-height: calc(100vh - 1.5rem); max-height: calc(100dvh - 1.5rem - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; border-radius: var(--r); box-shadow: 0 4px 16px rgba(0,0,0,.18); padding: .875rem 1rem; font-size: .875rem; line-height: 1.4; }
 .app-error[hidden] { display: none; }
 .app-error strong { display: block; font-size: .9375rem; margin-bottom: .25rem; }
 .app-error p { margin-bottom: .625rem; }
 .app-error .app-error-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 .app-error .btn { min-height: 2.75rem; flex: 1 1 8rem; justify-content: center; }
+.app-error .btn-sec { background: #fff; border: 1px solid #fca5a5; }
 .app-error .btn:focus-visible { outline: 2px solid #991b1b; outline-offset: 2px; }
 .app-error details { margin-top: .5rem; font-size: .75rem; color: #7f1d1d; }
 .app-error details code { white-space: pre-wrap; overflow-wrap: anywhere; }
-.app-error summary { cursor: pointer; padding: .625rem 0; min-height: 2.75rem; display: flex; align-items: center; }
+.app-error summary { cursor: pointer; display: list-item; padding: .625rem 0; min-height: 2.75rem; line-height: 1.5rem; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.108.2" integrity="sha384-JWEyvHh+lRf0sN/WWY+QTQwX+CyWqmNg4tkc8GQzAMEtR2wGNrCJlvnu1lHD1kDm" crossorigin="anonymous"></script>
 </head>
@@ -458,7 +459,7 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
 
 <!-- APP ERROR BANNER (showAppError) -->
 <div id="app-error" class="app-error" role="alert" hidden>
-  <strong>Something went wrong on this screen.</strong>
+  <strong id="app-error-title">Something went wrong on this screen.</strong>
   <p id="app-error-msg"></p>
   <div class="app-error-actions">
     <button type="button" class="btn btn-err" onclick="location.reload()">Reload app</button>
@@ -787,34 +788,61 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
 // by reloading; unsaved Billing-grid input would be. Read-only: never writes, never reloads by itself.
 let _appErrorCount = 0;
 function appErrorSummary() {
-  let queued = 0, typed = false;
-  try { queued = ownOutbox().length; } catch (_) {}
+  let pending = 0, refused = 0, typed = false;
+  // Pending ops retry and will save; refused (server rejection) or outdated ops will NOT save by reloading.
+  try { ownOutbox().forEach(op => { if (op.hardError || op.outdated) refused++; else pending++; }); } catch (_) {}
   try { typed = billingGridDirty(); } catch (_) {}
+  const n = (k, one, many) => `${k} ${k > 1 ? many : one}`;
   const parts = [];
-  parts.push(queued
-    ? `${queued} change${queued > 1 ? 's are' : ' is'} still waiting to save. ${queued > 1 ? 'They are' : 'It is'} kept on this device and will sync after you reload.`
-    : 'Everything you saved before this is safe. If you just entered something, check that it is there after you reload.');
-  if (typed) parts.push('Readings typed on the Billing screen but not yet saved will be lost on reload, so save them first if the screen still works.');
+  if (refused) parts.push(`${n(refused, 'change was', 'changes were')} NOT saved (the server refused ${refused > 1 ? 'them' : 'it'}). Tap Dismiss, then the red "NOT saved" warning at the top, to review ${refused > 1 ? 'them' : 'it'} before reloading.`);
+  if (pending) parts.push(`${n(pending, 'change is', 'changes are')} still waiting to save. ${pending > 1 ? 'They are' : 'It is'} kept on this device and will be sent when the connection allows, also after a reload.`);
+  if (!refused && !pending) parts.push('Everything you saved before this is safe. If you just entered something, check that it is there after you reload.');
+  if (typed) parts.push('Readings typed on the Billing screen but not yet saved will be lost on reload: tap Dismiss and save them first if the screen still works.');
   return parts.join(' ');
+}
+function appErrorText(x) {
+  try {
+    if (x === undefined || x === null || x === '') return 'No details';
+    if (x instanceof Error || (typeof x === 'object' && 'message' in x)) {
+      const stack = x.stack ? String(x.stack).split('\n').slice(0, 3).join('\n') : '';
+      return stack.includes(String(x.message)) ? stack : [String(x.message), stack].filter(Boolean).join('\n');
+    }
+    return String(x);
+  } catch (_) { return 'Unreadable error'; }
 }
 function showAppError(detail) {
   if (/ResizeObserver loop/i.test(detail || '')) return; // benign browser notice, not an app failure
   _appErrorCount++;
   const box = document.getElementById('app-error');
   if (!box) return;
+  document.getElementById('app-error-title').textContent = 'Something went wrong on this screen' + (_appErrorCount > 1 ? ` (${_appErrorCount} errors).` : '.');
   document.getElementById('app-error-msg').textContent = appErrorSummary();
-  document.getElementById('app-error-detail').textContent = (_appErrorCount > 1 ? `(${_appErrorCount} errors) ` : '') + (detail || 'Unknown error');
+  document.getElementById('app-error-detail').textContent = detail || 'No details';
   box.hidden = false;
+  fitAppError();
 }
+// Fixed elements follow the layout viewport, which a page wider than the screen (large text on a phone)
+// stretches; keep the banner within what is actually visible.
+function fitAppError() {
+  const box = document.getElementById('app-error'), vv = window.visualViewport;
+  if (!box || box.hidden) return;
+  const narrower = vv && vv.width < window.innerWidth - 1;
+  // Only when the page is wider than the screen: pin the banner to the visible width; otherwise the CSS applies.
+  Object.assign(box.style, narrower
+    ? { left: `${Math.round(vv.offsetLeft) + 12}px`, right: 'auto', margin: '0', width: `${Math.max(200, Math.floor(vv.width) - 24)}px`, maxWidth: 'none' }
+    : { left: '', right: '', margin: '', width: '', maxWidth: '' });
+}
+if (window.visualViewport) window.visualViewport.addEventListener('resize', fitAppError);
 function dismissAppError() { const box = document.getElementById('app-error'); if (box) box.hidden = true; }
 window.addEventListener('error', e => {
   console.error('App error:', e.error || e.message);
-  showAppError(e.error && e.error.stack ? String(e.error.stack).split('\n').slice(0, 3).join('\n') : String(e.message || ''));
+  // A cross-origin "Script error." carries no detail and usually comes from a browser extension: log only.
+  if (!e.error && /^script error\.?$/i.test(String(e.message || '').trim())) return;
+  showAppError(appErrorText(e.error || e.message));
 });
 window.addEventListener('unhandledrejection', e => {
-  const r = e.reason;
-  console.error('Unhandled rejection:', r);
-  showAppError(r && r.message ? r.message : String(r));
+  console.error('Unhandled rejection:', e.reason);
+  showAppError(appErrorText(e.reason));
 });
 
 // ======================== CONSTANTS ========================
