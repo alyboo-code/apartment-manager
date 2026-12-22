@@ -594,3 +594,13 @@ count" and the opening-split sentence (the app's Cash Ledger still shows verific
 review list). No calculation, allocation, date-confirmation, schema or record change.
 Review should-fixes: breakdown method check is case-insensitive, so a legacy lowercase "cash" mode is
 "Method not recorded", never physical cash; STATUS.md records the held branch.
+## 2026-12-21 — TASK-003 Quick Entry preview equals the saved bill (rebuilt on today's code)
+Checked existing work first: the July branch task-003 (7e8a192/13f5d8a, approved then) patched an older
+qeCalc() that recomputed totals itself. Since then (Phase 1, TASK-012) qeCalc() calls computeBill() with
+the same arguments as saveQuickEntry(), so per-room preview == saved totalDue (carry-in, extras, away,
+Phase 1 terms) by construction; the July diff is obsolete and would conflict. task-003 left untouched.
+Remaining defect fixed (criterion 3): qeGrand() summed the formatted text, dropping a credit's minus
+sign (₱-4,840.00 counted as +4,840) and mis-reading text mid-edit. qeCalc() now stores the exact total
+in data-total, clears it for '—' rows, and shows '—' (no stale total) when computeBill() returns null;
+qeGrand() sums data-total values. computeBill() and saveQuickEntry() unchanged. A grand total that sums
+to exactly 0 now shows ₱0.00 instead of '—'.

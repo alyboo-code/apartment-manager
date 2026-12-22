@@ -1039,3 +1039,20 @@ Real data (read-only local copy of the owner's rows, private, not in repo): tota
 wording present.
 Review should-fix recheck: full suite 192/192. Added assertion: a payment with legacy mode "cash"
 (₱70) appears as "Method not recorded: ₱70.00" and no "Physical cash" line.
+## 2026-12-21 — TASK-003 Quick Entry preview equals the saved bill
+Full suite 196/196 (4 new in tests/quick-entry-total.spec.js). Period June 2026, electricity 17/kWh,
+water 150/person, WiFi 300 (default seed). Preview equality uses computeBill() with saveQuickEntry()'s
+own arguments; away handled by computeBill()'s saved-state fallback (legacy) / arrangement flag (Phase 1).
+(a) Carry-in + extra: room 101 June bill carryIn 1,000, extras [Repair 250]; prev 100, curr 200:
+    rent 5,000 + electricity 100 × 17 = 1,700 + water 2 × 150 = 300 + WiFi 300 + carry-in 1,000
+    + extras 250 = 8,550. Preview ₱8,550.00; saved totalDue 8,550 (rent 5,000, elec 1,700, water 300,
+    WiFi 300, carryIn 1,000).
+(b) Away: room 102 June bill water 0, WiFi 0; prev 200, curr 280: rent 4,500 + 80 × 17 = 1,360 + water 0
+    + WiFi 0 = 5,860. Preview ₱5,860.00 (breakdown 💧0); saved totalDue 5,860, water 0.
+(c) Credit: room 102 May balance −10,000 (overpaid). Room 101 curr 200 → 7,300. Room 102 curr 230 →
+    4,500 + 30 × 17 = 510 + 150 + 0 − 10,000 = −4,840. Grand ₱2,460.00 = 7,300 − 4,840 = sum of saved
+    totals. On origin/main the grand shows ₱12,140.00 (minus sign lost) and once ₱3,407,810.00 in
+    repeated runs; the fixed spec passed 20/20 repeated runs.
+(d) A reading below the previous one ('—') and a cleared reading drop out of the grand total.
+Rooms with no carry-in/extras/away: per-room figures unchanged (computeBill untouched); existing
+billing-math tests pass.

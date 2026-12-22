@@ -627,7 +627,7 @@ this lands **`approved`** (held for human merge), not `done`.
 
 ### TASK-003 — Make Quick Entry's preview equal the bill it actually saves
 
-owner: codex
+owner: builder (claude2)
 status: review
 source: BQ-003
 priority: P1

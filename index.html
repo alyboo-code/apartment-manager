@@ -4635,14 +4635,18 @@ function qeCalc(roomId) {
   const brkEl   = document.getElementById('qe-brk-' + roomId);
   const warnEl  = document.getElementById('qe-warn-' + roomId);
 
+  // data-total carries the exact figure qeGrand() sums; '—' rows carry none.
+  delete totalEl.dataset.total;
   if (!curr) { totalEl.textContent = '—'; brkEl.textContent = ''; warnEl.textContent = ''; qeGrand(); return; }
   if (curr < prev) { totalEl.textContent = '—'; brkEl.textContent = ''; warnEl.textContent = '⚠ < prev'; qeGrand(); return; }
 
+  // Same call and arguments as saveQuickEntry(), so the preview is the totalDue that gets saved.
   const calc=computeBill(roomId,p,prev,curr,persons,wifiOn);
-  if (!calc) return;
+  if (!calc) { totalEl.textContent = '—'; brkEl.textContent = ''; warnEl.textContent = ''; qeGrand(); return; }
   const {kWh,electricity:elec,water,wifi:wifiAmt,prevBalance:prevBal,totalDue:total}=calc;
 
   totalEl.textContent = fmt(total);
+  totalEl.dataset.total = String(total);
   brkEl.textContent = caretaker
     ? `${fmtKwh(kWh)}kWh ⚡${elec}${prevBal ? ' +bal ' + prevBal : ''}`
     : `${fmtKwh(kWh)}kWh ⚡${elec} 💧${water}${wifiAmt ? ' 📶' + wifiAmt : ''}${prevBal ? ' +bal ' + prevBal : ''}`;
@@ -4653,12 +4657,14 @@ function qeCalc(roomId) {
 function qeGrand() {
   const grandEl = document.getElementById('qe-grand');
   if (!grandEl) return;
-  let sum = 0;
+  // Sum the exact per-room totals (not the formatted text, which loses a credit's minus sign).
+  let sum = 0, any = false;
   document.querySelectorAll('[id^=qe-total-]').forEach(el => {
-    const v = parseFloat(el.textContent.replace(/[^0-9.]/g, ''));
-    if (!isNaN(v)) sum += v;
+    if (el.dataset.total === undefined) return;
+    const v = +el.dataset.total;
+    if (Number.isFinite(v)) { sum += v; any = true; }
   });
-  grandEl.textContent = sum ? fmt(sum) : '—';
+  grandEl.textContent = any ? fmt(sum) : '—';
 }
 
 function qeNext(e, idx) {
