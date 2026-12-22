@@ -3264,3 +3264,55 @@ Tests: full suite at 3 workers: 247/247 passed (quick-entry flake did not occur)
 Verdict: **REWORK** → status: codex. Gate when re-approved: **done** confirmed — CSS/markup/read-only listeners,
 no change to persistUpsert()/persistDelete(), the outbox, classifyWriteError(), loadDB(), user_id scoping,
 billing arithmetic, auth, schema or _headers; reversible by revert.
+
+## 2026-12-22 — TASK-029 recheck (rework 4528280) — APPROVED
+Reviewer: claude2, independent fresh context (did not build). Rechecked `git diff 951608f..4528280` and the whole
+`b818831..4528280`. Static server on 4173 served index.html SHA-256 42d16c7a… = worktree.
+Previous must-fixes:
+1. Refused changes no longer told they will sync: FIXED. appErrorSummary() counts hardError or outdated ops as
+   refused and the rest as pending. Rendered with a mixed queue (1 outdated + 1 refused expense, 1 offline
+   payment): "2 changes were NOT saved (the server refused them). Tap Dismiss, then the red "NOT saved" warning at
+   the top, to review them before reloading. 1 change is still waiting to save. It is kept on this device and will
+   be sent when the connection allows, also after a reload." Header badge at the same time: "⚠ 2 changes NOT saved
+   · 1 pending" — consistent. Outdated ops are stale-client server refusals, so "the server refused" is accurate;
+   pending ops do replay after reload (init → syncLocalBackup → flushOutbox), so "also after a reload" is true.
+   New spec test covers the refused-only case.
+2. 200% text: FIXED for the reported case. max-height (vh fallback, dvh − margins − safe area) + overflow-y:auto.
+   Desktop-emulated 360×740 at 200%: box 24–716 px, heading at 53 px, content scrolls, Dismiss reachable by
+   scrolling the box; 390×844: 24–820, heading at 53. Screenshots viewed.
+Should-fix/nits from the first review: "Script error." without error object is logged only (test); Billing
+warning now says "tap Dismiss and save them first"; error count in the title ("(2 errors)."); appErrorText()
+puts the message before the stack, returns "No details" for empty reasons and never throws (try → "Unreadable
+error"); Dismiss is white with a red border; summary is list-item (▶ marker visible) at 44 px. Toast overlap
+left as a nit — acceptable.
+New code review: fitAppError() only sets inline left/width when visualViewport.width < innerWidth, else clears
+them; text still via textContent; no writes, no auto-reload; listeners still at the top of the main script.
+Should-fix (new, non-blocking):
+- With mobile emulation (isMobile, 360×740, 200% text) the page is wider than the screen (pre-existing, now in
+  ROADMAP Known issues), so Chrome enlarges the layout viewport to 624×1283. fitAppError() pins the width to the
+  visible screen, but the box stays anchored to the layout viewport's bottom: on first show it spans y 567–1259
+  while the visible area is 0–740, so only the heading is on screen; one swipe up brings the whole banner,
+  including Reload and Dismiss, into view (verified: Dismiss inside visualViewport after a 600 px wheel). The
+  new spec's "bottom ≤ innerHeight" check measures the layout viewport, so it cannot catch this. Suggest also
+  positioning by visualViewport (top = offsetTop + height − box height) and listening to visualViewport
+  'scroll'. Not blocking: the heading and role="alert" announce the failure, and everything is reachable; the
+  root cause is the logged page-reflow issue.
+Nits: after text size returns to 100% without a visualViewport resize, fitAppError()'s inline left/width stay
+until the next show/resize (at 360 they equal the CSS values, harmless). Dismiss fill #fff vs banner 1.22:1 and
+border #fca5a5 1.55:1 (non-text; the label identifies the button).
+UI verification report:
+- 360×740: banner 12–348, bottom 728, heading at 464; buttons 147×44; summary 44 px list-item; scrollWidth 360.
+- 390×844: 12–378, bottom 832; buttons 162×44. 1280×800: centred 320–960, bottom 788; buttons 299×44.
+- 200% text (desktop emulation): see must-fix 2 above; buttons 88 px. 200% with mobile emulation: see should-fix.
+- Contrast: message #991b1b on #fee2e2 6.80:1; details/summary #7f1d1d 8.2:1; Reload white on #dc2626 4.83:1;
+  Dismiss #374151 on #fff 10.31:1; focus outline #991b1b 6.8:1. All AA.
+- Keyboard: Tab order Reload app → Dismiss → Technical details at all five sizes.
+- Screenshots viewed: scratch recheck29-360, -1280, -360-z200, -mixed, -m360-z200, -m360-billing-b.
+- Real-device check (iOS Safari, Android Chrome) still pending human.
+Tests: full suite at 3 workers: 249/250; the one failure was phase1.spec.js "billing preview and quick entry use
+the same snapshot arithmetic…", a known parallel-load flake listed in ROADMAP Known issues before this task. It
+passed on rerun of the file (21/21) and 27 of 28 isolated repeats (failure message not captured on the one miss).
+Temporary reviewer specs deleted; git status clean before commit.
+Verdict: **APPROVED** → status: approved. Gate: **done** — CSS, markup and read-only listeners; no change to
+persistUpsert()/persistDelete(), the outbox, classifyWriteError(), loadDB(), user_id scoping, billing arithmetic,
+auth, schema or _headers; reversible by revert. Status set to approved for the builder's pre-authorized release.
