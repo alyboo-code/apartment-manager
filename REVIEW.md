@@ -2804,3 +2804,55 @@ TASKS, CHANGELOG or TEST_REPORT change; REVIEW prefix intact and the appended en
 markers. Doc tools clean in both worktrees (no drift; 29/29 pointers). Suite 210/210 at 3 workers
 (server on 4173 hash-matched). No new findings. A: APPROVED. B: APPROVED. Gate stays **approved** — held
 for human merge.
+
+## 2026-12-22 — TASK-025 Billing grid re-render keeps other rooms' unsaved input — REWORK
+Independent fresh-context reviewer (claude2 subagent; not the builder context) reviewed b8e46b2 against
+base a12547d. index.html diff: renderBilling(discardRooms) + billingGridEdits()/restoreBillingEdits() and
+_billingRenderedKey (session user id + period); saveSingleBill → [roomId], generateAllBills → attempted
+rooms, resetBill → [roomId]. computeBill(), saveBill(), persistUpsert()/persistDelete(), the outbox,
+loadDB(), refreshFromCloud(), schema and auth are unchanged (Hard Rules 3-6 untouched). Every
+renderBilling() caller checked: bill-m/bill-y onchange, showTab, renderAll (via refreshFromCloud and
+doLogin), saveDueCorrection, fixBillBalance, resetBill, deletePayment and its undo, the electricity
+recompute, saveCharges, savePayment, saveQuickEntry, saveSingleBill, generateAllBills.
+Acceptance: criteria 1-5 and 7 hold (new spec plus code reading). generateAllBills discarding every
+attempted room is right even when saveBill() returns false: saveBill() writes db before persisting, so
+the rebuilt card shows the typed values as stored; a session change mid-loop returns before any render.
+Held rooms render no inputs and caretaker cards drop persons/WiFi/away, so restore skips them; a
+disappearing room is skipped (getElementById null). Cross-user: the key carries _session.user.id, and
+restore only copies values typed in this tab; the spec's user-switch case passes. Criterion 6 holds while
+the Billing tab is active, but billingGridDirty() is false on any other tab, and that gap is must-fix 2.
+Must-fix:
+(1) saveQuickEntry() calls renderBilling() with no discard list, so stale grid input is restored over the
+bills Quick Entry just saved, and the next Save All or Save Bill writes the stale value back (Hard Rule 7
+blast radius: the wrong bill is stored). Reviewer probe (temporary spec, deleted): July, grid room 102
+curr typed 260; Quick Entry room 102 = 270, saved (stored 270); grid then shows 260 under the saved bill's
+"unpaid" badge; typing room 101 = 200 and Save All stores room 102 = 260. Before this change the grid
+showed 270 and Save All re-saved 270.
+(2) Switching tabs now keeps grid input (CHANGELOG notes this), but refreshFromCloud() is not held while
+Billing is hidden. If another device saves the same room, returning to Billing restores the old typed
+value over the newly loaded bill. Probe: room 102 typed 260, switch to Dashboard, a bill with curr 280
+arrives in db (as a refresh would deliver), back to Billing: the grid shows 260 on a saved card, and Save
+All would overwrite the other device's 280. Before, the tab switch discarded the typed value.
+Suggested fix for both: in billingGridEdits() also record each input's rendered default, and in
+restoreBillingEdits() restore an edit only when the rebuilt input's defaultValue/defaultChecked equals the
+default it was typed against (the stored data underneath did not change). Keep the explicit discard lists
+and pass the rooms saveQuickEntry() saved. Add specs for both scenarios.
+Should-fix: (1) billingGridEdits() compares value with defaultValue without the sanitizing probe that
+billingGridDirty() uses. A non-numeric attribute (for example persons rendered as "undefined" or "null")
+records a phantom edit, and restore then runs updateBillRow(), which replaces a saved bill's stored summary
+with a recomputed preview. Share one comparison helper. (2) generateAllBills() pushes a room to attempted
+before computeBill() can return null (not saved, db unchanged), so that room's typed input is discarded.
+Push only when computeBill() returns a bill. (3) The contract lists planning/ROADMAP.md and STATUS.md, but
+the branch does not touch them. Close the ROADMAP Known Issue ("Saving one room re-renders the whole
+Billing grid") when this lands.
+Nits: TEST_REPORT says the full suite is 216/216, but it is 217 tests in 23 files. doLogout() leaves the
+grid DOM in place, so the same user signing back in for the same month gets the typed input back.
+Refresh hold (TASK-005): kept input stays dirty, so a background refresh stays held while Billing is open
+until those rooms are saved or reverted, or the month or tab changes. That is a real unsaved edit, not a
+permanent freeze, and it is acceptable.
+Tests (reviewer run; the static server on 4173 served this worktree's index.html, SHA-256 matched):
+`npx playwright test --workers=3`: 217/217 passed. The new spec against a12547d's index.html (swapped in
+temporarily, then restored; hash and git status verified clean): 4 failed (Save Bill, Save All skip,
+Reset, payment re-render) and 3 passed, which matches TEST_REPORT.
+Verdict: **REWORK** → status: codex. Gate when approved: **approved**, held for human merge. The Billing
+grid inputs feed bill saves (Hard Rule 7 surface; Risk: High), and D-032 says choose approved.
