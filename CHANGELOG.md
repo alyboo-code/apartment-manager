@@ -601,3 +601,8 @@ badge via statusBadge(), and derives Total Billed / Collected / Balance and per-
 same rows; printBillSheet() prints that DOM. Its filter is the BQ-004 predicate in the Phase 1 form
 (billEligible replaces roomStatus === 'active'). No index.html change was needed; this task adds
 tests/billsheet-moved-out.spec.js pinning the BQ-004 worked case on screen and under print media.
+Review rework: renderBillSheet() now marks a row as a past tenancy with isCurrentRoom(r), the check
+Dashboard uses. A Phase 1 history record (management.history true, legacy status still active) gets the
+Moved Out badge (b-moved); legacy rooms keep statusBadge() (Moved Out / Inactive) exactly as before; a
+current Phase 1 room no longer gets a grey occupancy label because of a stale legacy status. Display only;
+filter, totals and print path unchanged.

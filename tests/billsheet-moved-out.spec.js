@@ -29,3 +29,31 @@ test('moved-out tenant with a saved June bill is on the June Bill Sheet with its
   // Read-only: the report writes nothing except its own display preferences.
   expect((await app.writeLog()).filter(w => !(w.table === 'settings'))).toEqual([]);
 });
+
+const managed = history => ({ version: 1, occupancy: 'occupied', stay: 'regular', away: false, history, terms: [], depositDeadline: '' });
+async function openJune(app, page, data) {
+  await app.seed(data); await app.authenticate(); await app.goto();
+  await expect(page.locator('#app-root')).toBeVisible();
+  await page.evaluate(() => showTab('billsheet', navBtn('billsheet')));
+  await page.selectOption('#bs-y', '2026'); await page.selectOption('#bs-m', '5');
+}
+const rowOf = (page, n) => page.locator('#bs-table tbody tr').filter({ has: page.locator('td[data-bs-column="room"] strong', { hasText: new RegExp('^' + n + '$') }) });
+
+test('a Phase 1 history record (status still "active") with a saved bill is marked Moved Out and counted', async ({ app, page }) => {
+  const data = seedRows();
+  data.rooms[1].management = managed(true); // ticked "History record (no longer current)"; legacy status untouched
+  await openJune(app, page, data);
+  await expect(rowOf(page, '102').locator('.badge.b-moved')).toHaveText('Moved Out');
+  await expect(rowOf(page, '101').locator('td[data-bs-column="room"] .badge')).toHaveCount(0);
+  const foot = page.locator('#bs-table tfoot');
+  await expect(foot.locator('[data-bs-column="totalDue"]')).toHaveText('₱11,460.00');
+  await expect(foot.locator('[data-bs-column="balance"]')).toHaveText('₱5,160.00');
+});
+
+test('a current Phase 1 room whose legacy status is not active gets no past-tenant mark', async ({ app, page }) => {
+  const data = seedRows();
+  data.rooms[1].management = managed(false); data.rooms[1].status = 'inactive'; data.rooms[1].active = false;
+  await openJune(app, page, data);
+  await expect(rowOf(page, '102')).toHaveCount(1);
+  await expect(rowOf(page, '102').locator('td[data-bs-column="room"] .badge')).toHaveCount(0);
+});
