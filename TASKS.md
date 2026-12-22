@@ -1440,7 +1440,7 @@ success; live index.html, sw.js, manifest SHA-256 = ece2f58; the 11 grid-preserv
 
 ### TASK-026 — "Today" dates use the Manila calendar, not UTC
 owner: builder (claude2)
-status: approved
+status: done
 Risk: High
 Execution: Solo
 Source: owner-approved audit item 1, 2026-12-22.
@@ -1462,10 +1462,13 @@ Acceptance:
 - Existing records are not modified.
 
 Gate: red zone (payment record dates) → `approved`; owner pre-authorized release together with audit item 3.
+Release evidence: released together with TASK-028 2026-12-22 (owner pre-authorized); main fast-forwarded 677c69f →
+5c5f991 (no force); Pages run success; live index.html, sw.js, manifest SHA-256 = 5c5f991; manila-dates and
+payment-prefill specs (13 tests) pass against the live URL (synthetic data, stubbed backend).
 
 ### TASK-028 — New payments start at the bill's remaining balance
 owner: builder (claude2)
-status: approved
+status: done
 Risk: High
 Execution: Solo
 Source: owner-approved audit item 3, 2026-12-22. Built on TASK-026 (released together, owner instruction).
@@ -1488,3 +1491,6 @@ Acceptance:
   Record Payment.
 
 Gate: red zone surface (payment entry) → `approved`; owner pre-authorized release together with TASK-026.
+Release evidence: released together with TASK-026 2026-12-22 (owner pre-authorized); main fast-forwarded 677c69f →
+5c5f991 (no force); Pages run success; live index.html, sw.js, manifest SHA-256 = 5c5f991; manila-dates and
+payment-prefill specs (13 tests) pass against the live URL (synthetic data, stubbed backend).
