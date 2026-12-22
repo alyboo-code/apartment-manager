@@ -3555,3 +3555,27 @@ Tests: billing-carry 12/12 within the full suite; full suite at 3 workers 270/27
 counter-example spec (8 cases) deleted; worktree clean before commit.
 Verdict: **REWORK** → status: codex (one must-fix, small and contained to getOverdueBills()). Gate when approved:
 **approved**, held for the owner's merge (Hard Rule 7 red zone).
+
+## 2026-12-22 — TASK-031 recheck 2 (rework 8fa5ecd) — APPROVED
+Reviewer: independent, fresh context (claude2). Branch task-031-billing-carry @ 8fa5ecd. Diff 5f271e2..8fa5ecd: only
+getOverdueBills() in index.html, plus 2 tests, CHANGELOG and TEST_REPORT. Ports 4173 and 4174 served index.html
+byte-identical to the worktree (sha256 7aa92028…). No UI change.
+Recheck must-fix 1: FIXED. The walk back now follows `cur` through every carried legacy month with a balance,
+undated ones included, and sets `from` only to months that have a due date. It still stops at a missing month, a
+month with no balance, a Phase 1 bill, or a month not carried into `cur`. The entry is dropped only when no month
+in the chain has a due date, the same as main for a single undated bill. A Phase 1 chain end is still listed only
+through a dated legacy month (the start value is null for an arrangement bill).
+Both of my scenarios are now tests, with the expected numbers:
+- May undated, 8 Jul → jun from apr, 64 days, ₱4,500.
+- May and June undated, 20 Jul → jun from apr, 76 days, ₱4,500.
+The earlier test with April undated (from may, 45 days) still passes.
+The hand-lowered carry limitation is recorded in TEST_REPORT.md.
+Still open, not blocking: the reminder names only the chain end's month; days late can be overstated. Owner
+release condition from the first review stands: repair the existing production carry mismatches found by the
+health check before or with the merge. The new carry rule stops at those mismatches instead of moving them.
+Hard Rules 3–6: unchanged (single-row persistUpsert with user_id; no change to loadDB(), the outbox,
+classifyWriteError(), scoping, the schema or _headers). Worked examples are in TEST_REPORT.md for every rule
+(Hard Rule 7).
+Tests: full suite at 3 workers 272/272 (billing-carry 14/14 included), no flakes. Worktree clean before commit.
+Verdict: **APPROVED** → status: approved. Gate: **approved**, held for the owner's merge. This is red zone:
+Hard Rule 7 bill and payment arithmetic, plus multi-row bill writes from recalcBill(). main is NOT merged.
