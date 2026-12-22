@@ -3,7 +3,7 @@
 A single-file web app for managing apartment rentals: rooms, tenants, monthly
 billing (electricity / water / WiFi), payments, expenses, mortgage tracking,
 maintenance, and printable bills/receipts. Data lives in **Supabase**
-(Postgres + Auth); the app is a single static HTML file hosted on **Netlify**.
+(Postgres + Auth); the app is a single static HTML file hosted on **GitHub Pages**.
 
 ---
 
@@ -21,7 +21,7 @@ copies. Ignore them. **Only edit `index.html` in this folder.**
 ```
 Browser (index.html)  ──►  Supabase  (Postgres tables + Auth)
         │
-        └── hosted on Netlify (static file)
+        └── hosted on GitHub Pages (static file, served from main)
 ```
 
 - Every change saves to Supabase **per row** (not the whole database).
@@ -57,12 +57,12 @@ longer hides as "saved offline").
 
 ---
 
-## Deploying to Netlify
+## Deploying (GitHub Pages)
 
-1. The file is already named `index.html` (Netlify serves that as the homepage).
-2. Netlify dashboard → your site → **Deploys** → drag `index.html` onto the
-   drop zone.
-3. Wait ~30s, then hard-refresh the live site (Cmd+Shift+R).
+1. `main` is production: GitHub Pages builds the repository root on every push to `main`.
+2. Follow the release gate in `CLAUDE.md` (red-zone changes are held for the owner's merge).
+3. After the push, check the "pages build and deployment" run, then hard-refresh
+   https://alyboo-code.github.io/apartment-manager/ and confirm the live files match the commit.
 
 The live site and your local file both use the **same Supabase cloud**, so
 deploying never affects your data.
@@ -87,7 +87,7 @@ A downloaded backup is what saved 16 rooms after a data-loss scare in June 2026.
 
 ## Operations & hardening checklist
 
-Things to set up in the **Supabase / Netlify dashboards** (one-time):
+Things to set up in the **Supabase / GitHub dashboards** (one-time):
 
 ### Automated backups (do this)
 - **Free plan:** Supabase does NOT keep automated backups. Your safety net is
@@ -102,10 +102,9 @@ Things to set up in the **Supabase / Netlify dashboards** (one-time):
   (hCaptcha or Cloudflare Turnstile) to stop bots and password-guessing.
 
 ### Security headers (already in the repo)
-- `_headers` adds a Content-Security-Policy + clickjacking/MIME protections.
-  It applies automatically **when you deploy the folder/repo** to Netlify
-  (not when you drag a single file). Setting up Netlify → GitHub auto-deploy
-  makes this automatic.
+- `_headers` defines a Content-Security-Policy + clickjacking/MIME protections in
+  Netlify format. **GitHub Pages does not apply it**, so production currently
+  serves none of these headers (known issue in `planning/ROADMAP.md`).
 
 ---
 

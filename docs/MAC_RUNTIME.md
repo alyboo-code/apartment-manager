@@ -198,13 +198,11 @@ Both stem from launchd giving a job a **bare environment** — it does not read 
 Both are baked into the plists' `EnvironmentVariables` (verify with `PlistBuddy -c Print` below) and
 into the two `setup-*.ps1` scripts so a re-install keeps them.
 
-## Deploy target (unverified)
+## Deploy target
 
-`_headers` is a Netlify-format file and the remote is GitHub, but there is no `netlify.toml`, no
-`.github/workflows/`, and no other host config in the repo — so the site-to-repo link could not be
-confirmed from code. Treat a push to `main` as "probably live in ~1 min" and verify in the browser.
-Confirm the Netlify connection before trusting an unattended red-zone deploy. (Also in
-`CLAUDE.md` → Deploy and `STATUS.md`.)
+GitHub Pages serves `main` (legacy build from the repository root), verified at the Phase 1 release
+(2026-12-09) and every release since. `_headers` is Netlify-format and is not applied by Pages. See
+`CLAUDE.md` → Deploy for the release verification steps.
 
 ## Re-audit commands
 

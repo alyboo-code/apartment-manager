@@ -105,7 +105,8 @@ Risk: High
 
 ### TASK-018 — Correct an existing bill's rental due date without recalculation
 
-status: approved
+status: done
+release evidence: branch task-018-bill-due-correction and commit 3fbf87b are contained in origin/main (production); status corrected 2026-12-21 from merge evidence.
 owner: builder
 source: explicit human request (2026-12-10); November reconciliation priority
 risk: High
@@ -149,7 +150,8 @@ Risk: High
 
 ### TASK-017 — Queued writes and the legacy backup never cross accounts; consistent sync wording
 
-status: approved
+status: done
+release evidence: branch task-017 and commit b1dd942 are contained in origin/main (production); status corrected 2026-12-21 from merge evidence.
 owner: builder
 source: explicit human request (2026-12-09), TASK-016 re-review should-fix items; final Phase 1 task
 risk: High
@@ -192,7 +194,8 @@ Risk: High
 
 ### TASK-016 — Failed-save recovery: review, copy and discard rejected local writes
 
-status: approved
+status: done
+release evidence: branch task-016 and commit baa9215 are contained in origin/main (production); status corrected 2026-12-21 from merge evidence.
 owner: builder
 source: explicit human request (2026-12-09), TASK-015 review should-fix items 1 and 2
 risk: High
@@ -241,7 +244,8 @@ Risk: High
 
 ### TASK-015 — Server-side stale-client write guard; Room 8 and December 2026 verification
 
-status: approved
+status: done
+release evidence: branch task-015 and commit 2021290 are contained in origin/main (production); status corrected 2026-12-21 from merge evidence.
 owner: builder
 source: explicit human follow-up (2026-12-07)
 risk: High
@@ -280,7 +284,8 @@ Risk: High
 
 ### TASK-014 — Hold unresolved rental due dates; never fall back to legacy billing
 
-status: approved
+status: done
+release evidence: branch task-014 and commit bea51f6 are contained in origin/main (production); status corrected 2026-12-21 from merge evidence.
 owner: builder
 source: explicit human follow-up (2026-12-07), TASK-013 configuration blocker
 risk: High
@@ -327,7 +332,8 @@ Risk: High
 
 ### TASK-013 — Prepare Phase 1 production readiness evidence only
 
-status: approved
+status: done
+release evidence: branch task-013 and commit 5e77765 are contained in origin/main (production); status corrected 2026-12-21 from merge evidence.
 owner: builder
 source: explicit human readiness-only request (2026-12-07)
 risk: High
@@ -369,7 +375,8 @@ Risk: High
 
 ### TASK-012 — Explicit arrangements, occupancy and prospective schedules
 
-status: approved
+status: done
+release evidence: branch task-012 and commit 9866484 are contained in origin/main (production); status corrected 2026-12-21 from merge evidence.
 owner: builder
 source: explicit human Phase1 authorization (2026-12-07)
 risk: High
