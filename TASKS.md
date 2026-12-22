@@ -1407,7 +1407,7 @@ Acceptance:
 
 ### TASK-025 — Billing grid re-render keeps other rooms' unsaved input
 owner: builder (claude2)
-status: codex
+status: review
 Risk: High
 Execution: Solo
 Source: explicit owner request, 2026-12-22 ("choose the one that makes the app stable"); ROADMAP

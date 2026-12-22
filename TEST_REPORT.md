@@ -1130,3 +1130,10 @@ pass now:
 - Grid 102 typed 260, 101 typed 205; switch to Dashboard; a July bill for 102 at 280 arrives (as a refresh
   would deliver it); back on Billing → 102 shows 280, 101 keeps 205 (b8e46b2 showed 260).
 - Room 102 persons undefined (rendered "undefined", sanitized empty) → no edit recorded, grid clean.
+## 2026-12-22 — TASK-025 recheck rework (per-room restore)
+Full suite 221/221 with 3 workers (11 in tests/billing-grid-preserve.spec.js). New test (reviewer's scenario):
+July, room 102 typed reading 260, persons 4, WiFi on, previous 231; Dashboard; another device's July bill
+arrives (reading 280, persons 1, WiFi 0, water 150, total 10,660); back on Billing → 102 shows 280 / 1 / WiFi
+off / previous 230. Save All with 101 = 200 → 101 saved 200; 102 stored as reading 280, persons 1, water 150,
+WiFi 0 (aa4871d showed persons 4 and would save water 600, total 11,110). Fails on aa4871d (persons "4"),
+passes now.

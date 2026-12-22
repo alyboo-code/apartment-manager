@@ -654,3 +654,9 @@ sanitized comparison), so a non-numeric rendered value is never an edit; generat
 saveQuickEntry() discard a room only when computeBill() returned a bill for it. Minor, accepted: after
 sign-out and sign-in as the same user, typed input on unchanged data can come back (own data, guarded by the
 rendered-value check). ROADMAP known issue closed and STATUS updated.
+## 2026-12-22 — TASK-025 recheck rework (per-room restore)
+restoreBillingEdits() now decides per room, not per input. billingGridEdits() groups a room's edits with a
+signature of every prev/curr/persons/wifi/away input that room was rendered with (id + rendered value, DOM
+order, via billingRoomRendered()). After the rebuild, the room's edits are restored only if the signature is
+identical (same inputs, same rendered values); otherwise every typed value for that room is dropped and the
+stored bill is shown as stored. Other rooms are unaffected.

@@ -140,3 +140,32 @@ test('an input rendered with a non-numeric value is not treated as an edit', asy
   expect(await page.evaluate(() => billingGridEdits([]).length)).toBe(0);
   expect(await page.evaluate(() => billingGridDirty())).toBe(false);
 });
+
+test('when a room\'s bill changes underneath, none of that room\'s older typed values come back', async ({ app, page }) => {
+  await openJuly(app, page);
+  await expect(page.locator('#persons-room-2')).toHaveValue('1');
+  await page.locator('#curr-room-2').fill('260');
+  await page.locator('#persons-room-2').fill('4');
+  await page.locator('#wifi-room-2').check();
+  await page.locator('#prev-room-2').fill('231');
+  await page.evaluate(() => showTab('dashboard', navBtn('dashboard')));
+  // Another device's July bill for 102: reading 280, persons 1, no WiFi (as a refresh would deliver it).
+  const other = await page.evaluate(() => {
+    const june = getBill('room-2', '2026-06');
+    const b = { ...june, id: 'bill-other-device', period: '2026-07', prevReading: 230, currReading: 280, kWh: 50,
+      persons: 1, wifi: 0, electricity: 850, water: 150, totalDue: 10660, balance: 10660, paidAmount: 0 };
+    db.bills.push(b); return { ...b };
+  });
+  await page.evaluate(() => showTab('billing', navBtn('billing')));
+  await expect(page.locator('#curr-room-2')).toHaveValue('280');
+  await expect(page.locator('#persons-room-2')).toHaveValue('1');
+  await expect(page.locator('#wifi-room-2')).not.toBeChecked();
+  await expect(page.locator('#prev-room-2')).toHaveValue('230');
+  // Save All with a reading for 101 re-saves 102 from what is shown: the other device's values.
+  await page.locator('#curr-room-1').fill('200');
+  await page.evaluate(() => generateAllBills());
+  await expect.poll(() => julyBill(page, 'room-1')).toEqual({ curr: 200, persons: 2 });
+  const b = await page.evaluate(() => { const x = getBill('room-2', '2026-07'); return { curr: x.currReading, persons: x.persons, water: x.water, wifi: x.wifi }; });
+  expect(b).toEqual({ curr: 280, persons: 1, water: 150, wifi: 0 });
+  expect(other.persons).toBe(1);
+});

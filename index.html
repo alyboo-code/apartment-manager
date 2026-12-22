@@ -2373,9 +2373,11 @@ function renderTenants() {
 // Save Bill, Save All, Reset, payments and charges all rebuild every room card; without this, one
 // room's save wiped readings typed into the others. Rooms an action just saved or cleared are
 // passed as discardRooms, so they show their stored state. A different month starts clean.
-// An edit is put back only if the rebuilt input was rendered with the same value as before, so a
-// bill that changed underneath it (Quick Entry, another device's refresh) is never overwritten.
+// A room's edits are put back only if every one of its inputs was rebuilt with exactly the values it
+// was rendered with before, so a bill that changed underneath (Quick Entry, another device's refresh,
+// any other path) is never mixed with older typed values: the whole room then shows the stored bill.
 let _billingRenderedKey = null;
+const BILLING_INPUT_RE = /^(prev|curr|persons|wifi|away)-(.+)$/;
 function billingInputChanged(i) {
   if (i.type === 'checkbox' || i.type === 'radio') return i.checked !== i.defaultChecked;
   if (i.value === i.defaultValue) return false;
@@ -2384,26 +2386,38 @@ function billingInputChanged(i) {
   const probe = document.createElement('input'); probe.type = i.type; probe.value = i.defaultValue;
   return i.value !== probe.value;
 }
-function billingGridEdits(discardRooms) {
-  const edits = [];
+// What a room's grid inputs were rendered with: id + rendered value of each, in DOM order.
+function billingRoomRendered() {
+  const byRoom = {};
   document.querySelectorAll('#billing-content input[id]').forEach(i => {
-    const m = /^(prev|curr|persons|wifi|away)-(.+)$/.exec(i.id);
-    if (!m || discardRooms.includes(m[2]) || !billingInputChanged(i)) return;
-    if (i.type === 'checkbox') edits.push({ id: i.id, room: m[2], checked: i.checked, rendered: i.defaultChecked });
-    else edits.push({ id: i.id, room: m[2], value: i.value, rendered: i.defaultValue });
+    const m = BILLING_INPUT_RE.exec(i.id);
+    if (!m) return;
+    (byRoom[m[2]] = byRoom[m[2]] || []).push(i.id + '=' + (i.type === 'checkbox' ? i.defaultChecked : i.defaultValue));
   });
-  return edits;
+  return byRoom;
+}
+function billingGridEdits(discardRooms) {
+  const rendered = billingRoomRendered();
+  const byRoom = {};
+  document.querySelectorAll('#billing-content input[id]').forEach(i => {
+    const m = BILLING_INPUT_RE.exec(i.id);
+    if (!m || discardRooms.includes(m[2]) || !billingInputChanged(i)) return;
+    const room = byRoom[m[2]] = byRoom[m[2]] || { room: m[2], rendered: rendered[m[2]].join('|'), inputs: [] };
+    room.inputs.push(i.type === 'checkbox' ? { id: i.id, checked: i.checked } : { id: i.id, value: i.value });
+  });
+  return Object.values(byRoom);
 }
 function restoreBillingEdits(edits) {
-  const rooms = new Set();
+  if (!edits.length) return;
+  const rendered = billingRoomRendered();
   edits.forEach(e => {
-    const el = document.getElementById(e.id);
-    if (!el) return;
-    if ('checked' in e) { if (el.defaultChecked !== e.rendered) return; el.checked = e.checked; }
-    else { if (el.defaultValue !== e.rendered) return; el.value = e.value; }
-    rooms.add(e.room);
+    if ((rendered[e.room] || []).join('|') !== e.rendered) return; // the stored bill changed: show it as stored
+    e.inputs.forEach(x => {
+      const el = document.getElementById(x.id);
+      if ('checked' in x) el.checked = x.checked; else el.value = x.value;
+    });
+    if (document.getElementById('curr-' + e.room)) updateBillRow(e.room);
   });
-  rooms.forEach(r => { if (document.getElementById('curr-' + r)) updateBillRow(r); });
 }
 
 function renderBilling(discardRooms) {
