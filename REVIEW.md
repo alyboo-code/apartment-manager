@@ -2610,3 +2610,10 @@ assertion in billing-math.spec.js and named "32 tests"; the new quick-entry-tota
 acceptable substitute, but note the deviation in the contract or CHANGELOG.
 Gate: **approved** — held for human merge. Risk: High, Hard Rule 7 (the bill-total preview and roll-up
 the landlord acts on); the contract itself requires approved, not done.
+Recheck 3ba7950 (fresh reviewer context): all three should-fixes resolved. (1) qeCalc() breakdown appends
+" +carry N" / " +extras N" from computeBill()'s own carryIn/extras (caretaker and regular forms); empty
+for plain rooms, so their breakdown is unchanged; totals, data-total and qeGrand() untouched; test (a)
+asserts "100kWh ⚡1700 💧300 📶300 +carry 1000 +extras 250". (2) Unexplained ₱3,407,810.00 removed from
+TEST_REPORT. (3) Spec-file and suite-count deviation recorded in TEST_REPORT. No new findings (a negative
+carry-in would read "+carry -500", same style as the existing "+bal"). Suite 196/196 (reviewer run,
+--workers=3, server hash verified). Verdict stays APPROVED; gate stays **approved** — held for human merge.
