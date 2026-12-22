@@ -26,8 +26,7 @@ not an overdue component claim. Baseline guard prevents unreconciled carry for e
 > The current milestone: why this sprint of Codex tasks exists.
 
 **Milestone:** Fix the billing-correctness defects the code audit surfaced (BQ-002…BQ-006)
-**Status:** in-progress — 2026-12-21: BQ-001/BQ-002 done; TASK-003…TASK-006 built, independently
-reviewed and approved, held for the owner's merge (STATUS.md → Awaiting owner merge).
+**Status:** done — 2026-12-21: BQ-001…BQ-006 shipped (TASK-001…TASK-006; main 5b7b0ce).
 **Source:** `planning/BUILD_QUEUE.md` → BQ-002, BQ-003, BQ-004, BQ-005, BQ-006
 
 ## Goal

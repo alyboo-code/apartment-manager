@@ -3,27 +3,20 @@
 > Where the project is right now. The first thing any agent reads.
 
 **Milestone:** Fix the billing-correctness defects the code audit surfaced (BQ-002…BQ-006)
-**Active task:** none in progress — TASK-003, TASK-004, TASK-005 and TASK-006 are independently
-reviewed and `approved`, held for the owner's merge (see "Awaiting owner merge").
-**Owner:** Human (held merges)
-**Blockers:** none. Updated 2026-12-21; TASK-002 is done.
-
-## Awaiting owner merge
-
-Each branch starts from main a22d08f and is independently reviewed (fresh context), Risk High,
-gate `approved` (D-032). Not pushed, not deployed. Code changes do not overlap; the append-only docs
-(CHANGELOG, TEST_REPORT, REVIEW) and TASKS status lines are merged in an integration branch.
-
-- **TASK-005** (BQ-005) — background refresh keeps unsaved Billing readings: `task-005-billing-refresh`.
-- **TASK-004** (BQ-004) — Bill Sheet marks Phase 1 history records Moved Out (rest shipped in TASK-008):
-  `task-004-billsheet-moved-out`.
-- **TASK-003** (BQ-003) — Quick Entry grand total sums exact saved totals (credit sign kept); per-room
-  preview already matched: `task-003-quick-entry-total`. The July `task-003` branch is obsolete, kept.
-- **TASK-006** (BQ-006) — Dashboard/Billing/Bill Sheet open on the month being billed: `task-006-period-defaults`.
-- **Planning-doc cleanup** — `docs-planning-cleanup`. Land it only through `integrate-billing-fixes`
-  (which merges all five): on its own its TASKS.md would still show TASK-003…006 as unreviewed.
+**Active task:** none — BQ-002…BQ-006 are all shipped (TASK-003…TASK-006 released 2026-12-21).
+**Owner:** Human (next priorities)
+**Blockers:** none. Updated 2026-12-21.
 
 ## Last shipped
+
+**TASK-003, TASK-004, TASK-005, TASK-006 and the planning-doc cleanup — released 2026-12-21**
+(main 5b7b0ce = `integrate-billing-fixes`, owner-approved merge; each task independently reviewed).
+Quick Entry grand total keeps credits negative and the breakdown names carry-in/extras (TASK-003);
+Bill Sheet marks Phase 1 history records Moved Out (TASK-004); a background refresh no longer
+discards unsaved Billing readings (TASK-005); Dashboard/Billing/Bill Sheet open on the month being
+billed before the 25th (TASK-006). Suite 210/210. Pages deployment succeeded; live index.html, sw.js
+and manifest match 5b7b0ce; live smoke clean; all four fixes checked on the live page with synthetic
+data and a stubbed backend (no production requests). No production records changed.
 
 **TASK-024 — Messenger wording simplified — released 2026-12-22** (main 228f464, owner-approved merge).
 "Copy month for Messenger" now says "Received from the caretaker on <date>" and ends with "Total

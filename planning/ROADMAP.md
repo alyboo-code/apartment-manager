@@ -19,10 +19,10 @@ permanent data loss") was met by BQ-001 (TASK-001, merged) and the Phase 1 write
 
 - **BQ-001 — `loadDB()` must not render a failed read as an empty database.** Done (TASK-001).
 - **BQ-002 — "Go to Billing" lands on the wrong month.** Done (TASK-002).
-- **BQ-003 — Quick Entry total disagrees with the saved bill.** TASK-003 approved, held for owner merge.
-- **BQ-004 — Bill Sheet omits moved-out tenants who still owe.** TASK-004 approved, held for owner merge.
-- **BQ-005 — Background refresh discards typed meter readings.** TASK-005 approved, held for owner merge.
-- **BQ-006 — Period selectors default to the current month.** TASK-006 approved, held for owner merge.
+- **BQ-003 — Quick Entry total disagrees with the saved bill.** Done (TASK-003, released 2026-12-21).
+- **BQ-004 — Bill Sheet omits moved-out tenants who still owe.** Done (TASK-004, released 2026-12-21).
+- **BQ-005 — Background refresh discards typed meter readings.** Done (TASK-005, released 2026-12-21).
+- **BQ-006 — Period selectors default to the current month.** Done (TASK-006, released 2026-12-21).
 - **Deferred by the owner:** structured cash/electronic split fields on the Cash Ledger opening balance.
 
 ## Ideas

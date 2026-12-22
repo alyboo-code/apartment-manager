@@ -635,7 +635,7 @@ this lands **`approved`** (held for human merge), not `done`.
 ### TASK-003 — Make Quick Entry's preview equal the bill it actually saves
 
 owner: builder (claude2)
-status: approved
+status: done
 source: BQ-003
 priority: P1
 depends-on: none
@@ -721,7 +721,7 @@ D-032 this lands **`approved`** (held for human merge), not `done`.
 ### TASK-004 — Bill Sheet must include moved-out tenants who have a saved bill for the month
 
 owner: builder (claude2)
-status: approved
+status: done
 source: BQ-004
 priority: P1
 depends-on: none
@@ -792,7 +792,7 @@ lands **`approved`** (held for human merge), not `done`.
 ### TASK-005 — Background refresh must not discard unsaved readings in the Billing grid
 
 owner: builder (claude2)
-status: approved
+status: done
 source: BQ-005
 priority: P1
 depends-on: TASK-001
@@ -869,7 +869,7 @@ Touches the read path (`refreshFromCloud`), Hard Rules 3-4 red zone. Per D-032 t
 ### TASK-006 — Default billing-cycle selectors to last month; leave transactional tabs on current
 
 owner: builder (claude2)
-status: approved
+status: done
 source: BQ-006
 priority: P2
 depends-on: TASK-002
