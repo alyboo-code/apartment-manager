@@ -3244,3 +3244,32 @@ Tests: full suite with the 4174 config, 3 workers: 247/247 passed (quick-entry-t
 The temporary reviewer spec and test-results were deleted; worktree left as committed.
 Verdict: **REWORK** → status: codex. Gate once fixed: **done** — UI/CSS only, no Hard Rule surface (no
 persistence, read path, user_id, write status or arithmetic change; escaping is display-only), reversible.
+
+## 2026-12-22 — TASK-030 Compact Dashboard on phones (recheck) — APPROVED
+Reviewer: independent, fresh context (claude2). Rework 3f7a315, diff 1160467..3f7a315. Server 4174 served
+3f7a315's index.html (SHA-256 9179db0b… matched the worktree).
+Rework read: phone block adds `#tbl-dash-rooms, #dash-overdue table { display: block; width: 100% }`; the tenant
+cell is a flex row with the name in span.dr-name (ellipsis) and the badge `flex: none`; renderDashboard() (all
+three row kinds) and renderOverdueAlerts() wrap the name in span.dr-name. Sorting reads cell textContent, which
+is unchanged; desktop rules untouched (the new rules sit inside the phone media block).
+Must-fix 1 (sideways scroll with long names): fixed. Same edge data as the first review (long names, moved-out,
+credit, no bill with a long name, on hold, 4-digit room, ₱1,234,567.89, 7 overdue):
+- 360: page overflow 0 px (was 49); no Room Status or overdue row extends past its card; rows ≤ 88 px.
+- 390: overflow 0 px (was 19). Expanded overdue (7 rows): 0 px at both widths.
+- 360 at 200% text: the Dashboard tables no longer reach past the screen; the page's scroll width is 592 px on
+  both this branch and main b818831 with this data, set by the pre-existing header/nav and overdue title. On main
+  the Room Status table also reached x=577; on the branch it no longer does. Not worse than main.
+Should-fix (Moved Out badge clipped): fixed. Badge visible beside the ellipsed name at 360 and 390 ("1002
+Jonatha… Moved Out paid"). At 200% it wraps under the name and stays visible (it extends a little past its own
+narrow cell but stays inside the row and screen). Nit, no action needed.
+New test (long names / Moved Out / no bill at 360 and 390) read: asserts no overflow and a visible badge.
+Pre-existing items from the first review (applySort() with note rows, 768 overdue actions, "₱-500.00") and the
+focus nit remain as recorded; not part of this task.
+UI verification report (viewed): recheck30-360.png, recheck30-390.png, recheck30-360-200.png, recheck30-1280.png
+in the session scratchpad. 360/390: compact rows inside cards, 5 overdue + full-width Show all, buttons ≥ 44×44,
+status badges and days late fully visible. 1280: 7-column tables, all 7 overdue rows, no toggle — unchanged.
+Real-device check still pending (human).
+Tests: full suite, 4174 config, 3 workers: 249/249 passed. Temporary reviewer spec and test-results deleted.
+Verdict: **APPROVED** → status: approved. Gate: **done** — UI/CSS and display escaping only; no persistence,
+read path, user_id scoping, write-status or arithmetic change; reversible. The owner pre-authorized the builder's
+release.
