@@ -2609,3 +2609,13 @@ files: app.js, index.html, style.css"; only index.html exists. Fix with Hard Rul
 while its own TASKS.md still shows review/codex; land it only via the integration branch.
 Gate: **approved** — held for human merge. B carries red-zone changes (bill/Quick Entry arithmetic,
 refresh/read path), and A edits CLAUDE.md (AI Dev OS) and release-status records; D-032 says approved.
+Recheck de0dc6b + integration 99ba369 (same reviewer context): must-fix resolved — STATUS "Needs human
+verification" item 1 marked RESOLVED with the GitHub Pages facts; item 2 RESOLVED is backed by
+PROPOSALS.md (PROP-002…006 approved 2026-07-24) and BUILD_QUEUE.md. Should-fixes 1–3 resolved (ROADMAP
+load-flake note; SYSTEM-OVERVIEW Layer 1 = single index.html; STATUS says land the docs branch only via
+integrate-billing-fixes). c6e87d9→de0dc6b touches only STATUS, SYSTEM-OVERVIEW, ROADMAP and REVIEW (append).
+99ba369 merges de0dc6b only: STATUS/SYSTEM-OVERVIEW/ROADMAP identical to de0dc6b; no index.html, tests,
+TASKS, CHANGELOG or TEST_REPORT change; REVIEW prefix intact and the appended entry matches; no conflict
+markers. Doc tools clean in both worktrees (no drift; 29/29 pointers). Suite 210/210 at 3 workers
+(server on 4173 hash-matched). No new findings. A: APPROVED. B: APPROVED. Gate stays **approved** — held
+for human merge.
