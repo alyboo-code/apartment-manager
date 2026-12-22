@@ -81,6 +81,8 @@ Builders cannot grant themselves chained execution or change group risk to bypas
   branch for taskless work, based on main unless an authorized dependency requires another base.
 - Keep commits scoped. Main is production; retain clean-tree, tests, fast-forward and human-held gates.
   Never force-push main. Existing runner safeguards remain binding.
+- After any data edit made outside the app, run tools/Check-DataHealth.ps1 (read-only) and report its
+  verdict; never fix production data without owner approval and a backup (CLAUDE.md, Data edits outside the app).
 - An unresolved requirement/security/authorization question is a specific blocker. Escalate only the
   necessary decision; provider role assignment is not a reason to stop.
 

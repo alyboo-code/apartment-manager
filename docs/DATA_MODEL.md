@@ -222,6 +222,17 @@ they remove a row of the signed-in account.
 
 There is no other sanctioned write path. Adding one is a Hard Rule 3 violation.
 
+## Data health check
+
+tools/health-check.sql (run by tools/Check-DataHealth.ps1) checks the stored data against the rules in
+this file, read-only, in a rolled-back READ ONLY transaction: rows with no or unknown owner; bills whose
+total, paid amount, balance or status disagree; unknown status values; duplicate bills; bills whose
+previous balance no longer matches last month's balance (and whether that can charge a tenant twice);
+the same room number billed twice in a month under two room records; payments with no bill, a
+non-positive amount, a bad date or a likely double entry; and row counts per table. Money compares to
+the centavo. Output labels accounts "account 1, 2…" (most rooms first) and locates findings by room
+number and month only.
+
 ## Row-level security
 
 `supabase-schema.sql` enables RLS on all seven tables and creates an `owner_all_<table>` policy per

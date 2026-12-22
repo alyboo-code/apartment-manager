@@ -178,6 +178,11 @@ Swap any of these for your stack. A Python/Django app would replace several with
 | `library/requirements/features/` | PRDs — one folder per feature, written before building |
 | `library/requirements/issues/` | IRDs — one folder per bug, written before fixing |
 
+### Data checks
+| File | What you write |
+|---|---|
+| `tools/health-check.sql` + `tools/Check-DataHealth.ps1` | Read-only consistency check of the app's data (this app: bill arithmetic, payments, carried balances, ownership, counts). Run after any data edit made outside the app. |
+
 PRDs and IRDs are **immutable implementation contracts**. Changes after work begins = amendment blocks or new revisions. Never rewrite accepted sections.
 
 ---

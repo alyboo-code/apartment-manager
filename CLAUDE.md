@@ -305,6 +305,21 @@ Do not violate a higher-priority rule to satisfy a lower-priority one.
     `Execution:` says in a `TASKS.md` group header — the builder re-verifies both fields fresh at every
     task boundary. See DECISIONS D-023.
 
+## Data edits outside the app
+
+The owner's data is often entered or corrected by AI agents directly in the database (SQL, scripts),
+not through the app. Those edits skip the app's own arithmetic and checks, so after **any** such edit:
+
+1. Run `tools/Check-DataHealth.ps1` (read-only; get the database password only through the secure
+   input with file delivery, pass the file path, delete the file afterwards).
+2. Report the verdict line (HEALTHY / WARNINGS ONLY / ERRORS FOUND) and every new ERROR or WARN.
+3. Never "fix" a finding in production data without the owner's approval, a backup, and a rollback path.
+
+Edits must follow the app's own rules: `totalDue` = rent + electricity + water + wifi + prevBalance +
+carryIn + extras; `paidAmount` = sum of the bill's payments; `balance` = totalDue − paidAmount; status is
+only paid / partial / unpaid; one bill per room per month; every row carries `user_id`. The check's
+output names no tenants and no ids, so it is safe to paste in chat (never commit it: the repo is public).
+
 ## Tooling Gotchas
 
 - PowerShell `Add-Content` can mangle Unicode. Use reliable edit/write tools for files with emoji or

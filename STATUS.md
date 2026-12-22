@@ -11,6 +11,13 @@ dashboard (4, TASK-030). All five approved audit fixes are live; no active task.
 
 ## Last shipped
 
+**Data health check — added 2026-12-22.** tools/Check-DataHealth.ps1 runs a read-only consistency check of
+the production data (bill arithmetic, payments, carried balances, ownership, row counts). First run: largest
+table 153 rows (row-count question closed: nothing near 1,000); ERRORS FOUND — duplicate bills, payments whose
+bill no longer exists, bills with an unknown status written outside the app, and carried balances that may
+charge a tenant twice. Details are kept out of this public repo and were reported to the owner; no data was
+changed. Rule added to CLAUDE.md: run the check after any data edit made outside the app.
+
 **TASK-030 — Compact Dashboard on phones — released 2026-12-22** (main 6461f32). On phones each room is one
 compact row (room, tenant, status, balance, Pay); the overdue list shows the 5 most overdue with Show all. The
 Dashboard at 360 px went from ~9,200 px to ~3,200 px tall. Desktop unchanged. Overdue names are now escaped. Live

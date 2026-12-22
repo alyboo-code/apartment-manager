@@ -267,6 +267,7 @@ The rule: AI handles mechanical work. Humans make commitments.
 | `WORKFLOW.md` | The full task lifecycle protocol |
 | `AI-DEV-OS.md` | Reusability manifest + bootstrap guide |
 | `SYSTEM-OVERVIEW.md` | This file — what it all is |
+| `tools/Check-DataHealth.ps1` | After any data edit outside the app — read-only data health check |
 
 ---
 
