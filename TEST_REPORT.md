@@ -1148,3 +1148,13 @@ Worked cases (clock fixed at 2026-12-01 06:30 +08:00 = 2026-11-30 22:30Z; device
 - manilaDate(2026-11-30T17:00Z) = 2026-12-01; manilaDate(2026-11-30T15:59Z) = 2026-11-30.
 Pre-existing flake (not caused by this task): quick-entry-total "grand total … keeping a credit negative"
 sometimes shows ₱3,407,810.00 for room 101. It failed 2 of 40 repeats on main and 2 of 40 with this change.
+## 2026-12-22 — TASK-028 New payments start at the bill's remaining balance
+Full suite 234/234 with 3 workers (5 new in tests/payment-prefill.spec.js; branch includes TASK-026). Against
+TASK-026's index.html (d63ee25) the 2 prefill tests fail (empty amount); the 3 guard tests pass on both.
+Worked cases (seed: bill-2 June 2026 room 102, totalDue 5,160, unpaid):
+- Pay on bill-2 → amount 5160; Record → one payment of 5,160; bill-2 balance 0, status paid.
+- Overwrite with 2,000 → bill-2 balance 3,160.
+- Payments tab: empty → choose bill-2 → 5160 → choose bill-3 (balance 1,234.50) → 1234.5 → none → empty →
+  bill-2 → type 1000 → choose bill-3 → stays 1000.
+- Edit pay-1 (6,300 on a paid bill) → 6300.
+- bill-2 balance −500 (credit) → empty; bill-1 balance 0 → empty.

@@ -4187,7 +4187,7 @@ function openPaymentModal(billId = null, editId = null) {
     </div>
     <div class="frow">
       <div class="fgrp"><label>Date</label><input type="date" id="pay-date" value="${editPay ? editPay.date : today}"></div>
-      <div class="fgrp"><label>Amount (₱)</label><input type="number" id="pay-amt" value="${editPay ? editPay.amount : ''}" placeholder="0.00"></div>
+      <div class="fgrp"><label>Amount (₱)</label><input type="number" id="pay-amt" value="${editPay ? editPay.amount : payPrefill(selectedBill)}" data-auto="${editPay ? '' : payPrefill(selectedBill)}" oninput="this.dataset.auto=''" placeholder="0.00"></div>
     </div>
     <div class="fgrp">
       <label>Mode of Payment</label>
@@ -4206,11 +4206,23 @@ function openPaymentModal(billId = null, editId = null) {
   `);
 }
 
+// A new payment starts at the bill's remaining balance, because most tenants pay the bill in full; the
+// amount stays editable for partial payments. Nothing is filled for a settled bill or a credit.
+function payPrefill(bill) {
+  const bal = bill ? Math.round((+bill.balance || 0) * 100) / 100 : 0;
+  return bal > 0 ? String(bal) : '';
+}
+
 function updatePaymentInfo() {
   const bid = document.getElementById('pay-bill').value;
   const info = document.getElementById('pay-bill-info');
-  if (!bid) { info.style.display = 'none'; return; }
+  const amt = document.getElementById('pay-amt');
+  // Follow the chosen bill only while the amount is still the one filled in automatically (or empty);
+  // an amount the landlord typed is never overwritten.
+  const followBill = amt && !document.getElementById('pay-bill').disabled && (amt.value === '' || amt.value === amt.dataset.auto);
+  if (!bid) { info.style.display = 'none'; if (followBill) { amt.value = ''; amt.dataset.auto = ''; } return; }
   const bill = db.bills.find(b => b.id === bid);
+  if (followBill) { amt.value = payPrefill(bill); amt.dataset.auto = amt.value; }
   info.style.display = 'block';
   info.innerHTML = `<div style="margin-bottom:.375rem">${dueDateInfo(bill).badge}</div><div><strong>Total Due:</strong> ${fmt(bill.totalDue)} &nbsp; <strong>Paid:</strong> ${fmt(bill.paidAmount)} &nbsp; <strong>Balance:</strong> <span style="color:var(--err);font-weight:700">${fmt(bill.balance)}</span></div>`;
 }

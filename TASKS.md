@@ -1462,3 +1462,29 @@ Acceptance:
 - Existing records are not modified.
 
 Gate: red zone (payment record dates) → `approved`; owner pre-authorized release together with audit item 3.
+
+### TASK-028 — New payments start at the bill's remaining balance
+owner: builder (claude2)
+status: review
+Risk: High
+Execution: Solo
+Source: owner-approved audit item 3, 2026-12-22. Built on TASK-026 (released together, owner instruction).
+depends-on: TASK-026
+
+Objective: the Record Payment form always opened with an empty amount, even from a bill's Pay button, so every
+full payment had to be typed by hand (time, and a typo risk in money records).
+
+Files: index.html (payPrefill(); openPaymentModal() amount default; updatePaymentInfo() follows the chosen
+bill); tests/payment-prefill.spec.js; CHANGELOG.md, TEST_REPORT.md, REVIEW.md (reviewer).
+
+Acceptance:
+- A new payment opened for a bill fills the bill's remaining balance (rounded to centavos); recording it as-is
+  pays the bill in full.
+- Opened without a bill: empty; choosing a bill fills its balance; choosing another bill or none follows,
+  but only while the amount is still the auto-filled one (or empty). An amount the landlord typed is never
+  replaced.
+- Editing a payment shows the stored amount. A bill with zero or negative balance fills nothing.
+- submitPayment(), addPayment(), recalcBill() and validation unchanged; nothing is saved without pressing
+  Record Payment.
+
+Gate: red zone surface (payment entry) → `approved`; owner pre-authorized release together with TASK-026.
