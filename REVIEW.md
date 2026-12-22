@@ -2856,3 +2856,36 @@ temporarily, then restored; hash and git status verified clean): 4 failed (Save 
 Reset, payment re-render) and 3 passed, which matches TEST_REPORT.
 Verdict: **REWORK** → status: codex. Gate when approved: **approved**, held for human merge. The Billing
 grid inputs feed bill saves (Hard Rule 7 surface; Risk: High), and D-032 says choose approved.
+Recheck aa4871d (same reviewer context), diff b8e46b2..aa4871d and the whole a12547d..aa4871d — REWORK.
+Fixed and verified:
+- Must-fix 1: saveQuickEntry() passes the rooms it saved as discardRooms.
+- Must-fix 2: billingGridEdits() records each input's rendered value, and restoreBillingEdits() skips an
+  input whose rebuilt default differs.
+- Should-fix 1: billingInputChanged() is shared with billingGridDirty().
+- Should-fix 2: generateAllBills() and saveQuickEntry() discard a room only when computeBill() returned a
+  bill, and saveBill() still gets the same argument as before.
+- Should-fix 3: the ROADMAP known issue is closed and STATUS is updated. The TEST_REPORT count is
+  corrected.
+- Symmetric paths re-checked: Save Bill, Save All, Quick Entry, Reset, payments and charges, due-date
+  correction, refresh/renderAll and the period selectors. Hard Rules 3-6 are still untouched (no change to
+  computeBill, saveBill, persistence, the outbox or loadDB).
+Must-fix (new, the remainder of must-fix 2):
+(1) restoreBillingEdits() checks each input on its own, not each room. When a room's stored bill changes
+underneath, inputs whose rendered value happens to be unchanged still get the old typed values back. The
+card then mixes the new bill with stale edits, and Save All writes them into the other device's bill.
+Reviewer probe (temporary spec, deleted): July, room 102 rendered persons 1. Typed curr 260 and persons 4,
+then switched to Dashboard. Another device's bill arrived (curr 280, persons 1, water 150, total 10,660).
+Back on Billing: curr 280 (correct) but persons 4 (stale), and billingGridDirty() is true. Typing room 101
+= 200 and Save All rewrote room 102 to persons 4, water 600, total 11,110, a +450 change to the other
+device's bill. The WiFi and away checkboxes and a manually typed previous reading have the same gap.
+Fix: make the check per room. Record every rendered default of the room's prev/curr/persons/wifi/away
+inputs, and restore that room's edits only if all of them, plus the set of inputs present, render the same
+again. Otherwise drop all of that room's edits. Add this probe as a spec (persons edit plus a bill
+arriving while Billing is hidden).
+No other findings.
+Tests (server on 4173 served aa4871d's index.html, SHA-256 matched):
+- Suite at 3 workers: 220/220 passed.
+- The 3 new specs fail on b8e46b2's index.html (swapped in temporarily, then restored; hash matched and
+  git status was clean) and pass on aa4871d.
+Verdict: **REWORK** → status: codex. Gate when approved: **approved**, held for human merge (red zone,
+Hard Rule 7 surface).
