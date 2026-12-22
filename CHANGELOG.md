@@ -729,3 +729,11 @@ arrangement did not block the carry). openPaymentModal(): carried bills are not 
 carried bill selects the chain's latest bill (or nothing if that is settled) and says why (#pay-carried).
 getOverdueBills(): one entry per chain (latest bill's balance; days late and month from the oldest unpaid bill
 in the chain, returned as "from"); renderOverdueAlerts() shows the month range. Editing payments unchanged.
+## 2026-12-22 — TASK-031 rework (review must-fixes)
+New carries(next, balance): the next bill carried a balance when its prevBalance equals it, or covers a positive
+balance (raised by hand), and no Phase 1 arrangement blocked the carry. carriedInto() uses it.
+carryBalanceChange() now moves the change into the next month only when that bill carried this bill's balance
+before the change (old balance = new balance − change), and continues with the next bill's old balance; an
+out-of-order month, a charge added later or an older mismatch stops the carry. getOverdueBills(): entries are
+bills with a balance that are not carried (legacy or Phase 1 chain end); the walk back to "from" passes only
+legacy bills that have a due date; a Phase 1 bill is listed only when it carries an overdue legacy balance.

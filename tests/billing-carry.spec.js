@@ -148,3 +148,67 @@ test('overdue: one entry per carried chain, latest balance, days late from the o
   const left = await page.evaluate(() => getOverdueBills(7).map(x => x.bill.id));
   expect(left).toEqual(['r1-apr', 'r1-may']);
 });
+
+// ---- Review rework: the change moves only into a bill that really carried the old balance ----
+test('out-of-order month: paying April leaves a May that never carried it unchanged', async ({ app, page }) => {
+  const d = seedRows();
+  d.bills = [mk('a', 'room-1', '2026-04', 4120), mk('m', 'room-1', '2026-05', 3000, 0)];
+  await boot(app, page, d);
+  await page.evaluate(() => addPayment({ billId: 'a', date: '2026-07-01', amount: 4120, mode: 'Cash', notes: '' }));
+  const b = await bills(page);
+  expect(b.a).toMatchObject({ balance: 0, status: 'paid' });
+  expect(b.m).toMatchObject({ prevBalance: 0, totalDue: 3000, balance: 3000, status: 'unpaid' });
+});
+
+test('a charge added to April after May was made: April is paid on its own and May keeps its total', async ({ app, page }) => {
+  const d = seedRows();
+  d.bills = [mk('a', 'room-2', '2026-04', 1200), mk('m', 'room-2', '2026-05', 500, 1000)]; // May carried the old 1,000
+  await boot(app, page, d);
+  await page.evaluate(() => openPaymentModal());
+  const values = await page.locator('#pay-bill option').evaluateAll(o => o.map(x => x.value));
+  expect(values).toEqual(expect.arrayContaining(['a', 'm']));
+  await page.evaluate(() => closeModal());
+  await page.evaluate(() => addPayment({ billId: 'a', date: '2026-07-01', amount: 1200, mode: 'Cash', notes: '' }));
+  expect((await bills(page)).m).toMatchObject({ prevBalance: 1000, totalDue: 1500, balance: 1500 });
+});
+
+test('an older payment made before this change can be deleted without charging it twice', async ({ app, page }) => {
+  const d = seedRows();
+  d.bills = [mk('a', 'room-2', '2026-04', 1000, 0, 1000), mk('m', 'room-2', '2026-05', 1500, 1000)]; // May kept the stale 1,000
+  d.payments = [{ id: 'old', user_id: U, billId: 'a', date: '2026-04-30', amount: 1000, mode: 'Cash', notes: '', createdAt: 1 }];
+  await boot(app, page, d);
+  await page.evaluate(() => deletePayment('old'));
+  const b = await bills(page);
+  expect(b.a).toMatchObject({ balance: 1000, status: 'unpaid' });
+  expect(b.m).toMatchObject({ prevBalance: 1000, totalDue: 2500, balance: 2500 });
+});
+
+test('a month with a "Not confirmed" due date does not hide the room from the overdue list', async ({ app, page }) => {
+  const d = chainRows();
+  d.settings.config.phase1Baseline = { version: 1, confirmedFrom: '2026-12', unreconciledPeriods: [], rentalDueCorrections: { apr: null } };
+  await boot(app, page, d);
+  const od = await page.evaluate(() => getOverdueBills(7).map(x => ({ bill: x.bill.id, from: x.from.id, days: x.daysLate, bal: x.bill.balance })));
+  expect(od).toEqual([{ bill: 'jun', from: 'may', days: 45, bal: 4500 }]);
+});
+
+test('Phase 1: a legacy balance carried into an arrangement bill is paid there, then no longer chased', async ({ app, page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-22T22:00:00+08:00'));
+  await app.seed(propertyRows()); await app.authenticate(); await app.goto();
+  await expect(page.locator('#app-root')).toBeVisible();
+  await page.evaluate(() => {
+    const arr = computeBill('R01', '2026-12', 100, 150, 2).arrangement;
+    db.rooms.push({ id: 't-room', number: 'T1', tenant: 'T', status: 'active', active: true });
+    const mk = (id, period, rent, prevBalance, extra) => ({ id, roomId: 't-room', period, rent, electricity: 0, water: 0, wifi: 0,
+      prevBalance, carryIn: 0, extras: [], totalDue: rent + prevBalance, paidAmount: 0, balance: rent + prevBalance, status: 'unpaid', ...extra });
+    db.bills.push(mk('t1', '2026-10', 1000, 0), mk('t2', '2026-11', 500, 1000, { arrangement: { ...arr, carryBlocked: false } }));
+  });
+  let od = await page.evaluate(() => getOverdueBills(7).filter(x => x.room && x.room.id === 't-room').map(x => [x.bill.id, x.from.id, x.bill.balance]));
+  expect(od).toEqual([['t2', 't1', 1500]]);
+  await page.evaluate(() => openPaymentModal('t1'));
+  await expect(page.locator('#pay-bill')).toHaveValue('t2');
+  await expect(page.locator('#pay-amt')).toHaveValue('1500');
+  await page.evaluate(() => submitPayment(''));
+  od = await page.evaluate(() => getOverdueBills(7).filter(x => x.room && x.room.id === 't-room').length);
+  expect(od).toBe(0);
+  expect(await page.evaluate(() => [getBill('t-room', '2026-10').balance, getBill('t-room', '2026-11').balance])).toEqual([1000, 0]);
+});

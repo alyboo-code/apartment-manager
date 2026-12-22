@@ -2028,10 +2028,13 @@ function recalcBill(billId) {
 function carryBalanceChange(bill, delta) {
   const d = money(delta);
   if (!d) return;
-  let prev = bill;
+  let prev = bill, prevOld = money((+bill.balance || 0) - d); // the balance the next bill may have carried
   for (let i = 0; i < 1200; i++) {
     const next = getBill(prev.roomId, nextPer(prev.period));
-    if (!next || arrangementOf(next) || managementOf(getRoom(next.roomId))) return;
+    // Move the change only into a bill that really carried the old balance: an out-of-order month, a charge
+    // added later, or an older mismatch is left alone (the health check reports those).
+    if (!next || arrangementOf(next) || managementOf(getRoom(next.roomId)) || !carries(next, prevOld)) return;
+    prevOld = money(next.balance);
     next.prevBalance = money((+next.prevBalance || 0) + d);
     next.totalDue = money((+next.totalDue || 0) + d);
     next.balance = money((+next.balance || 0) + d);
@@ -2048,10 +2051,15 @@ function carryBalanceChange(bill, delta) {
 function carriedInto(bill) {
   if (!bill || !bill.period) return null;
   const next = getBill(bill.roomId, nextPer(bill.period));
-  if (!next) return null;
+  return next && carries(next, bill.balance) ? next : null;
+}
+// Does "next" carry a previous month's balance of "balance"? Yes when its previous balance equals it, or covers a
+// positive balance (a carry raised by hand). A Phase 1 arrangement that left the previous balance out never does.
+function carries(next, balance) {
   const a = arrangementOf(next);
-  if (a && a.carryBlocked) return null;
-  return (+next.prevBalance || 0) >= money(bill.balance) - 0.005 ? next : null;
+  if (a && a.carryBlocked) return false;
+  const pb = money(next.prevBalance), b = money(balance);
+  return Math.abs(pb - b) <= 0.005 || (b > 0 && pb >= b);
 }
 // The latest bill of a carried chain: where the room's running balance for these months now lives.
 function carryChainEnd(bill) {
@@ -2233,24 +2241,28 @@ function dueDateInfo(bill) {
 }
 
 // One entry per carried chain (TASK-031): "bill" is the chain's latest bill, whose balance is the room's running
-// total, and "from" is the oldest bill in the chain still showing a balance; days late count from "from". A
-// legacy bill carried into another legacy bill is not an entry of its own, so each peso is counted once.
+// total, and "from" is the oldest legacy bill in the chain that still shows a balance and has a due date; days late
+// count from "from". A carried bill is never an entry of its own, so each peso is counted once and a bill settled
+// through a later bill (legacy or Phase 1) is not chased again. A Phase 1 bill is listed only when it carries an
+// overdue legacy balance; otherwise its own notices apply, as before.
 function getOverdueBills(minDays = 7) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return db.bills
-    .filter(b => { if (!(b.balance > 0) || arrangementOf(b)) return false; const n = carriedInto(b); return !n || !!arrangementOf(n); })
+    .filter(b => b.balance > 0 && !carriedInto(b))
     .map(b => {
       let from = b;
       for (let i = 0; i < 1200; i++) {
         const prev = getBill(from.roomId, prevPer(from.period));
-        if (!prev || !(prev.balance > 0) || arrangementOf(prev) || carriedInto(prev) !== from) break;
+        if (!prev || !(prev.balance > 0) || arrangementOf(prev) || !legacyDueDate(prev) || carriedInto(prev) !== from) break;
         from = prev;
       }
+      if (arrangementOf(from)) return null;
       const due = legacyDueDate(from);
       const daysLate = due ? Math.floor((today - due) / 86400000) : 0;
       return { bill: b, from, room: getRoom(b.roomId), due, daysLate };
     })
+    .filter(Boolean)
     .filter(x => x.due && x.room && roomStatus(x.room) === 'active' && x.daysLate >= minDays)
     .sort((a, b) => b.daysLate - a.daysLate);
 }

@@ -1257,3 +1257,18 @@ UI verification (screenshots in the scratch folder, viewed): t31-overdue-360.png
 fits, no sideways scroll at 360 or 1280), t31-pay-360.png (note above the bill details).
 Not verified: production data. Existing mismatched carries found by the health check are not corrected by this
 change (only future payment changes move by the difference). Pending human: real-device check.
+## 2026-12-22 — TASK-031 rework
+tests/billing-carry.spec.js 12/12 (the 5 new tests fail on the first build 5e513f7). Full suite 270/270, 3 workers.
+Worked examples (today 20 Jul 2026 unless stated):
+- Out of order (review must-fix 1): Apr 4,120 unpaid, May 3,000 with prev 0. Pay Apr 4,120 → Apr 0 paid; May stays
+  prev 0, total 3,000, balance 3,000 unpaid (first build: May prev −4,120, total −1,120, paid).
+- Charge added later: Apr 1,200, May 500 + prev 1,000 = 1,500. Payment form lists both. Pay Apr 1,200 → May stays
+  prev 1,000, total 1,500 (first build: May prev −200, total 1,300).
+- Payment made before this change: Apr 1,000 paid by 'old' (balance 0), May prev 1,000 (stale), total 2,500. Delete
+  'old' → Apr 1,000 unpaid; May stays prev 1,000, total 2,500 (first build: May prev 2,000, total 3,500).
+- Not confirmed due date (must-fix 3): chain Apr–Jun with Apr's rental due date Not confirmed → one entry: Jun
+  4,500, from May, 45 days late (first build: room missing from the list).
+- Phase 1 (must-fix 2; 22 Dec 2026): legacy Oct 1,000 → Nov arrangement bill prev 1,000, total 1,500. Overdue: one
+  entry, Nov 1,500 from Oct. Pay on Oct opens Nov with 1,500; Record → Nov 0; room 'T1' leaves the overdue list;
+  Oct still shows 1,000 (settled through Nov) (first build: Oct stayed overdue at 1,000 and could not be paid).
+- Earlier examples still hold (float, chain, hand-adjusted carry, payment form, edit, overdue chain/total).
