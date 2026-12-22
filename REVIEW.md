@@ -2604,3 +2604,11 @@ pin the false-positive guarantee more tightly. The saved-bill render is covered 
 post-save test.
 Gate: **approved**, held for human merge. refreshFromCloud() is the read path (Hard Rules 3-4 red
 zone). The contract is Risk: High and its reviewer notes require approved, not done.
+Recheck dba2e02 (fresh reviewer context): should-fix (2) resolved. billingGridDirty() now runs after the
+outbox flush early-return, and only the order changed. The new test (queued save flushes on refresh while
+the grid holds unsaved input, with no reload and the typed reading kept) passes here and fails against
+192043f index.html. Should-fixes (1) and (3) are deferred to the docs-planning-cleanup branch. The
+CHANGELOG line is now accurate about where the known issue is recorded. That branch did not exist in
+this local repo at recheck time, so the ROADMAP and STATUS entries remain open until it lands. No new
+findings. Suite 198/198 (reviewer run, served index.html hash verified). Verdict stays APPROVED; gate
+stays **approved**, held for human merge.

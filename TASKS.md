@@ -785,7 +785,7 @@ lands **`approved`** (held for human merge), not `done`.
 ### TASK-005 — Background refresh must not discard unsaved readings in the Billing grid
 
 owner: builder (claude2)
-status: review
+status: approved
 source: BQ-005
 priority: P1
 depends-on: TASK-001
