@@ -1051,8 +1051,12 @@ own arguments; away handled by computeBill()'s saved-state fallback (legacy) / a
     + WiFi 0 = 5,860. Preview ₱5,860.00 (breakdown 💧0); saved totalDue 5,860, water 0.
 (c) Credit: room 102 May balance −10,000 (overpaid). Room 101 curr 200 → 7,300. Room 102 curr 230 →
     4,500 + 30 × 17 = 510 + 150 + 0 − 10,000 = −4,840. Grand ₱2,460.00 = 7,300 − 4,840 = sum of saved
-    totals. On origin/main the grand shows ₱12,140.00 (minus sign lost) and once ₱3,407,810.00 in
-    repeated runs; the fixed spec passed 20/20 repeated runs.
+    totals. On origin/main the grand shows ₱12,140.00 (the credit's minus sign is lost by text parsing);
+    the fixed spec passed 20/20 repeated runs.
 (d) A reading below the previous one ('—') and a cleared reading drop out of the grand total.
 Rooms with no carry-in/extras/away: per-room figures unchanged (computeBill untouched); existing
 billing-math tests pass.
+Review should-fix recheck: suite 196/196. Breakdown line now names carry-in and extras (test (a) asserts
+'100kWh ⚡1700 💧300 📶300 +carry 1000 +extras 250'; rent is shown only in the total, as before).
+Contract deviation noted: the tests live in tests/quick-entry-total.spec.js rather than billing-math.spec.js,
+and the suite is now 196 tests (the July contract expected 32).

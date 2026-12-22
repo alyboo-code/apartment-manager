@@ -4644,12 +4644,14 @@ function qeCalc(roomId) {
   const calc=computeBill(roomId,p,prev,curr,persons,wifiOn);
   if (!calc) { totalEl.textContent = '—'; brkEl.textContent = ''; warnEl.textContent = ''; qeGrand(); return; }
   const {kWh,electricity:elec,water,wifi:wifiAmt,prevBalance:prevBal,totalDue:total}=calc;
+  // Carried-in balance and extra charges are part of the saved total, so the breakdown names them too.
+  const extrasAmt=(calc.extras||[]).reduce((n,e)=>n+(+e.amount||0),0), more=`${calc.carryIn ? ' +carry ' + calc.carryIn : ''}${extrasAmt ? ' +extras ' + extrasAmt : ''}`;
 
   totalEl.textContent = fmt(total);
   totalEl.dataset.total = String(total);
   brkEl.textContent = caretaker
-    ? `${fmtKwh(kWh)}kWh ⚡${elec}${prevBal ? ' +bal ' + prevBal : ''}`
-    : `${fmtKwh(kWh)}kWh ⚡${elec} 💧${water}${wifiAmt ? ' 📶' + wifiAmt : ''}${prevBal ? ' +bal ' + prevBal : ''}`;
+    ? `${fmtKwh(kWh)}kWh ⚡${elec}${prevBal ? ' +bal ' + prevBal : ''}${more}`
+    : `${fmtKwh(kWh)}kWh ⚡${elec} 💧${water}${wifiAmt ? ' 📶' + wifiAmt : ''}${prevBal ? ' +bal ' + prevBal : ''}${more}`;
   warnEl.textContent = kWh > 1000 ? '⚠ high' : '';
   qeGrand();
 }

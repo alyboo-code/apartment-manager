@@ -2563,3 +2563,50 @@ mode and treats /^(cash|caretaker handover)$/i as no recorded method, so legacy 
 "Method not recorded" (new t5 assertion, ₱70); proven cash still comes only from channel(). STATUS.md
 has the "Awaiting owner merge" entry. No other code change; no new findings. Suite 192/192 (reviewer
 run). Verdict stays APPROVED; gate stays **approved** — held for human merge.
+
+
+## 2026-12-21 — TASK-003 Quick Entry preview equals the saved bill — APPROVED
+Independent fresh-context reviewer (claude2 subagent; not the builder context) reviewed 015aa98 against
+base a22d08f. Code diff touches only qeCalc() and qeGrand() (preview and roll-up); computeBill(),
+saveQuickEntry(), persistence, reads, auth and schema are unchanged.
+July branch task-003 (7e8a192/13f5d8a): confirmed obsolete. It patched an older qeCalc() that rebuilt
+the total itself (no carryIn/extras, unconditional water). Since TASK-012 (9866484) qeCalc() calls
+computeBill(roomId,p,prev,curr,persons,wifiOn), so applying the July diff would conflict and add nothing.
+Criteria 1-2 (per-room preview == saved totalDue): verified by argument-for-argument comparison with
+saveQuickEntry(). Both use qePrev(), the same curr guards (empty/0 and curr < prev), caretaker → persons 1
+and WiFi off via billingCaretaker(room,p), persons `+value || 1`, the WiFi checkbox, and no away argument.
+Away therefore comes from computeBill()'s saved-state fallback (legacy, existing water === 0) or the
+arrangement's own away flag (Phase 1), identically on both sides. carryIn and extras come from the
+existing bill inside computeBill(). The managed-room-without-snapshot path returns the existing bill
+unchanged on both sides. Held rooms are excluded from the modal, so saveQuickEntry() finds no input and
+skips them. Rooms with no eligible bill now show '—', matching saveBill(null) saving nothing (before,
+`if (!calc) return` left a stale total). The new tests for (a), (b) and (d) also pass against main
+a22d08f, which confirms the per-room equality already held there.
+Criterion 3 (qeGrand == sum of saved totalDue): fixed. Main summed the formatted text with
+/[^0-9.]/g, which drops a credit's minus sign. Now qeCalc() clears data-total on every call before any
+early return and sets it only alongside a displayed total; qeGrand() sums the finite data-total values.
+Rows shown as '—' (empty, below previous, null calc) are exactly the rows saveQuickEntry() does not save.
+Reviewer reproduced the defect: the new credit test fails on main with "₱12,140.00" (expected ₱2,460.00)
+and passes on the branch.
+Worked examples re-derived from seedRows() (June 2026, 17/kWh, water 150, WiFi 300, legacy path):
+(a) room 101 prev 100 (June bill, no May bill), curr 200: 5,000 + 1,700 + 2×150 + 300 + 0 + 1,000 + 250
+= 8,550 ✓. (b) room 102 June water 0 → away: 4,500 + 80×17 = 1,360 + 0 + 0 = 5,860 ✓. (c) May bill
+currReading 200 locks prev; 4,500 + 510 + 150 + 0 (WiFi unchecked, bill wifi 0) − 10,000 = −4,840;
+room 101 = 7,300; grand 2,460 ✓, and the old parse gives 7,300 + 4,840 = 12,140 ✓.
+Criterion 4: the per-room text and breakdown are unchanged for plain rooms. A grand total of positive
+totals is unchanged. The stated change, where a grand total summing to exactly 0 with rows present now
+shows ₱0.00 rather than '—', is accepted. Those rows will be saved, so ₱0.00 is the true figure, and '—'
+now means "nothing to save".
+Tests: suite 196/196 (reviewer run, --workers=2, static server verified serving this worktree by
+sha256). Two --workers=3 runs each had one different bill-sheet.spec.js layout test fail (382, then 523).
+Each passed when rerun alone (3/3), and bill-sheet code is untouched, so these are load flakes, not
+caused by this change.
+Must-fix: none.
+Should-fix: (1) The breakdown line under each Quick Entry total shows kWh, electricity, water, WiFi and
+balance, but not carry-in or extras. A room with a transfer or extra therefore shows components that do
+not add up to its total (presentation only, and older than this change). (2) TEST_REPORT (c) cites an
+unexplained "once ₱3,407,810.00" figure on main; drop it or explain it. (3) The contract asked for the
+assertion in billing-math.spec.js and named "32 tests"; the new quick-entry-total.spec.js file is an
+acceptable substitute, but note the deviation in the contract or CHANGELOG.
+Gate: **approved** — held for human merge. Risk: High, Hard Rule 7 (the bill-total preview and roll-up
+the landlord acts on); the contract itself requires approved, not done.

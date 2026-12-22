@@ -604,3 +604,4 @@ sign (₱-4,840.00 counted as +4,840) and mis-reading text mid-edit. qeCalc() no
 in data-total, clears it for '—' rows, and shows '—' (no stale total) when computeBill() returns null;
 qeGrand() sums data-total values. computeBill() and saveQuickEntry() unchanged. A grand total that sums
 to exactly 0 now shows ₱0.00 instead of '—'.
+Review should-fix: the Quick Entry breakdown line names carry-in (+carry) and extra charges (+extras).

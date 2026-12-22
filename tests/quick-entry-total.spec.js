@@ -21,6 +21,7 @@ test('carry-in and extra charges: preview equals the saved totalDue', async ({ a
   await typeCurr(page, 'room-1', 200);
   // rent 5,000 + electricity (200−100)×17 = 1,700 + water 2×150 = 300 + WiFi 300 + carry-in 1,000 + extra 250 = 8,550
   await expect(page.locator('#qe-total-room-1')).toHaveText('₱8,550.00');
+  await expect(page.locator('#qe-brk-room-1')).toHaveText('100kWh ⚡1700 💧300 📶300 +carry 1000 +extras 250');
   await page.evaluate(() => saveQuickEntry());
   await expect.poll(async () => (await saved(app, 'room-1')).totalDue).toBe(8550);
   const b = await saved(app, 'room-1');
