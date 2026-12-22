@@ -2919,3 +2919,57 @@ Tests (server on 4173 served 3932b3d's index.html, SHA-256 matched):
   and git status was clean): 1 failed, 10 passed.
 Verdict: **APPROVED** → status: approved. Gate: **approved**, held for human merge. The Billing grid feeds
 bill saves (Hard Rule 7 surface; Risk: High), and D-032 holds red-zone work for the owner.
+## 2026-12-22 — TASK-026 "Today" dates use the Manila calendar, not UTC — APPROVED
+Independent fresh-context reviewer (claude2 subagent; not the builder context) reviewed ebdf44c against
+base 677c69f. index.html diff: new manilaDate(d) (Intl, Asia/Manila, en-CA format); manilaToday() now
+calls manilaDate(new Date()) and returns the same value as before. 11 UTC "today" defaults replaced:
+quickAddWifi, openMortgageModal, openSettlementModal, confirmSettlement fallback, openPaymentModal,
+openExpenseModal, openMaintenanceModal, submitMaintenance resolvedDate, quickResolveMaintenance,
+downloadBackup file name, confirmExpenseImport fallback. renderHandovers "Saved <date>" label now uses
+manilaDate(new Date(v.createdAt)).
+Acceptance: all criteria hold.
+- 06:30 Manila on 1 Dec 2026, device in Asia/Manila and in UTC: payment, expense, mortgage, maintenance and
+  settlement forms default to 2026-12-01; a payment recorded then is stored as 2026-12-01; quick-resolve
+  stamps 2026-12-01 (new spec, both time zones).
+- 23:30 Manila stays on 2026-11-30 (spec).
+- addDaysIso() is unchanged (still UTC arithmetic on a date string, which is correct).
+- Existing records: no migration and no rewrite. Only defaults and blank fallbacks change.
+Call sites checked by reading:
+- Backup file name: the landlord's calendar day. Display only.
+- CSV import fallback: used only when parseDate() fails; same default as the expense form.
+- confirmSettlement fallback: used only if settle-date is cleared. It feeds both r.moveOut and the
+  Deposit Applied payment dates, matching the modal default.
+- submitMaintenance / quickResolveMaintenance: set only when resolvedDate is blank; existing dates are kept.
+- Handover "Saved" label: createdAt is a Date.now() millisecond value, so the label is now the Manila day
+  it was saved on. Display only, never persisted. An invalid createdAt throws RangeError, as
+  toISOString() already did, so there is no regression.
+Remaining date logic (whole-file grep for toISOString, slice(0,10), getUTC, T00:00:00, new Date(),
+getMonth/getFullYear/getDate): the only toISOString() left is addDaysIso(), plus the created_at timestamp
+in the handover insert, which is a timestamp, not a date. Month bucketing (getExpenses, payments,
+net-income, cash ledger and maintenance filters) parses date+'T00:00:00' and reads local fields, so it
+always lands in the date string's own month whatever the zone. No UTC/local mix remains for "today".
+Hard Rules 3-6: no amounts or arithmetic, and no change to persistUpsert()/persistDelete(), the outbox,
+classifyWriteError(), loadDB(), user_id scoping, schema or auth. The only change on a write path is the
+default date value handed to the existing addPayment/addExpense/persistUpsert calls.
+Must-fix: none.
+Should-fix (non-blocking, pre-existing, not introduced here): period defaults and "now" logic still use
+device-local time. That covers initPeriodSelectors, the Payments default period, hdr-period,
+renderNotices' 25th boundary and previous month, the billing-cycle default (day 25), dueDateInfo /
+getOverdueBills daysLate, maintenance "open for N days" and mortgage elapsed months. On a phone set to
+Manila these now agree with manilaToday(); before this change they disagreed before 08:00. On a device
+not set to Manila they can still disagree. Example: a UTC device at 06:30 Manila on 1 Dec. The payment is
+dated 2026-12-01, but the Payments tab opens on November, so the new payment is not in the visible month.
+manilaToday() already drove termsFor and the handover/cash-ledger defaults before this task, so this is
+an existing split. Candidate follow-up: derive the "current month" defaults from manilaToday().slice(0,7).
+Nits:
+- The spec does not exercise quickAddWifi, the CSV import fallback, the backup file name,
+  submitMaintenance, the confirmSettlement fallback or the handover label. All were verified by reading.
+- The test "…counted in December" asserts only the stored date, not the December view.
+Tests (server on 4173 served ebdf44c's index.html, SHA-256 3367c5ca… matched):
+- Suite at 3 workers: 229/229 passed (the known quick-entry-total flake did not occur).
+- tests/manila-dates.spec.js: 8/8 pass on ebdf44c. With 677c69f's index.html swapped in (served hash
+  58ec4e6a… matched), 7 failed and 1 passed (the late-evening guard, as intended). The file was then
+  restored with git checkout; the hash matched the commit and git status was clean.
+Verdict: **APPROVED** → status: approved. Gate: **approved**, held for human merge. Payment, expense and
+settlement record dates are red zone (Hard Rule 7 surface; Risk: High), so D-032 holds the change. The
+owner pre-authorized release together with audit item 3.

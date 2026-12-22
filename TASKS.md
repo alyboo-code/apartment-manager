@@ -1440,7 +1440,7 @@ success; live index.html, sw.js, manifest SHA-256 = ece2f58; the 11 grid-preserv
 
 ### TASK-026 — "Today" dates use the Manila calendar, not UTC
 owner: builder (claude2)
-status: review
+status: approved
 Risk: High
 Execution: Solo
 Source: owner-approved audit item 1, 2026-12-22.
