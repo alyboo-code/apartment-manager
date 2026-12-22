@@ -1205,3 +1205,27 @@ right edge ≤ viewport width, and the Moved Out badge > 30 px wide and inside t
 UI verification @ 360 (dash-long-360.png in the scratch folder, viewed): long names end in "…" on one line, the
 Moved Out badge shows beside "Tenant …", rows stay inside their cards. 200% text not re-measured by the builder
 (reviewer's injected equivalent fix measured 200 px vs 232 px on main). Pending human: real-device check.
+## 2026-12-22 — TASK-029 A visible banner when a script error escapes
+Full suite 247/247 with 3 workers (6 new in tests/error-banner.spec.js). Against main (b818831) 4 of the 6 fail
+(no banner); the "no banner in normal use" and "ResizeObserver ignored" tests pass on both, as intended.
+False-alarm check: the whole suite was run once with a temporary fixture hook (not committed) that logged any
+visible banner at the end of every test: none in 239 passing tests (the 2 failures in that run were a test
+hard-wired to port 4173 while the run used 4174, and the known quick-entry flake).
+Cases: uncaught Error → banner, "Everything you saved before this is safe", detail shows the message; Dismiss
+hides; second error → "(2 errors)". Expenses table offline, 2 expenses added → 2 queued; a rejected promise →
+"2 changes are still waiting to save. They are kept on this device…". Billing reading typed, then an error →
+the lost-on-reload warning. 360×740 phone: banner within the viewport, buttons 44 px tall, no horizontal scroll.
+UI verification: error banner @ 360×740, Playwright screenshot (scratch error-banner-360.png) viewed: bottom bar,
+readable, two full-width buttons. Contrast: #991b1b on #fee2e2 ≈ 7.6:1; white on --err #dc2626 ≈ 4.8:1.
+Pending human: real-device look (iOS Safari, Android Chrome).
+## 2026-12-22 — TASK-029 review rework
+Full suite 250/250 with 3 workers (9 in tests/error-banner.spec.js). New cases: expenses table rejecting
+writes, 1 expense → hardError; after an error the banner says "1 change was NOT saved (the server refused it).
+Tap Dismiss, then the red "NOT saved" warning" and neither "waiting to save" nor "Everything you saved".
+ErrorEvent "Script error." with no error object → no banner; Promise.reject(undefined) → banner, detail "No
+details". 360×740 phone at 200% text on Billing with 1 pending change and unsaved input: banner top ≥ 0, bottom
+≤ viewport, left/right within the visible width, content scrolls, Dismiss reachable. Screenshots viewed
+(scratch error-banner-360.png, error-banner-360-200pct.png): normal fits with a visible "Technical details"
+marker; 200% fits the visible width and scrolls.
+Pre-existing, not caused by this task: at 200% text on a 360 px phone the pages themselves are wider than the
+screen (Dashboard 511 px, Billing 476 px) and existing toasts are clipped. Recorded in ROADMAP Known issues.

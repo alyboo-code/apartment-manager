@@ -704,3 +704,17 @@ table's minimum width and rows ran past the card (49 px sideways scroll at 360).
 #tbl-dash-rooms and #dash-overdue table are now display:block; width:100%. Should-fix: the tenant cell is now a
 flex row with the name in span.dr-name (ellipsis) and the Moved Out badge beside it (flex:none), so the badge is
 never cut off. Room Status, On hold, No bill and overdue rows all use span.dr-name; cell text is unchanged.
+## 2026-12-22 — TASK-029 A visible banner when a script error escapes
+New window 'error' and 'unhandledrejection' listeners (registered at the top of the main script so boot errors
+are caught) call showAppError(), which fills #app-error (role="alert", fixed bottom bar) with appErrorSummary():
+the signed-in account's queued change count (ownOutbox) or "everything you saved is safe", plus a warning when
+the Billing grid holds unsaved input (billingGridDirty). Reload app / Dismiss buttons; the first lines of the
+stack under "Technical details". Errors are also logged with console.error. Read-only: no writes, no auto-reload.
+## 2026-12-22 — TASK-029 review rework
+appErrorSummary() separates pending ops (will be sent) from refused/outdated ops (hardError or outdated: NOT
+saved, review them via the red sync warning before reloading), so the banner never promises a refused change
+will sync (Hard Rule 6). The banner has max-height (100dvh minus margins) and scrolls inside itself; when the page
+is wider than the screen (large text on a phone), fitAppError() pins it to the visual viewport width. A
+detail-less cross-origin "Script error." is logged only. The error count moved into the title; appErrorText()
+puts the message before the stack, shows "No details" for empty rejections and never throws. The Billing
+warning says to tap Dismiss first. Dismiss uses a white fill with a red border (visible against the banner).

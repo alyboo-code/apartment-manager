@@ -4,12 +4,17 @@
 
 **Milestone:** Fix the billing-correctness defects the code audit surfaced (BQ-002…BQ-006)
 **Active task:** owner-approved stability fixes from the 2026-12-22 audit. Released: Manila dates (1, TASK-026),
-payment prefill (3, TASK-028), paged loading past 1,000 rows (2, TASK-027). Next: error banner (5), compact
-phone dashboard (4).
+payment prefill (3, TASK-028), paged loading past 1,000 rows (2, TASK-027), error banner (5, TASK-029). Next:
+compact phone dashboard (4, TASK-030, in review recheck).
 **Owner:** Builder / independent reviewer
 **Blockers:** none. Updated 2026-12-22.
 
 ## Last shipped
+
+**TASK-029 — A visible banner when a script error escapes — released 2026-12-22** (main 3687dee). If a script
+error or unhandled rejection escapes, a red bar says something went wrong, whether saved changes are safe, waiting
+or NOT saved, and offers Reload app / Dismiss. It never writes data or reloads by itself. Live files match 3687dee;
+14 banner and smoke checks pass on the live page.
 
 **TASK-027 — Loading reads every row past the 1,000-row cap — released 2026-12-22** (main 593def0, owner
 pre-authorized). Every table is read in pages keyed by id with an exact count; any inconsistency refuses the

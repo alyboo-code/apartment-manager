@@ -1527,6 +1527,46 @@ Release evidence: released together with TASK-026 2026-12-22 (owner pre-authoriz
 5c5f991 (no force); Pages run success; live index.html, sw.js, manifest SHA-256 = 5c5f991; manila-dates and
 payment-prefill specs (13 tests) pass against the live URL (synthetic data, stubbed backend).
 
+### TASK-029 — A visible banner when a script error escapes
+owner: builder (claude2)
+status: done
+Risk: Low
+Execution: Solo
+Source: owner-approved audit item 5, 2026-12-22.
+
+Objective: the app had no window error / unhandledrejection handler. A render that threw left a stale or
+half-drawn screen with no message, so the landlord could not tell whether an entry had saved.
+
+Files: index.html (APP ERROR BANNER script block: showAppError, dismissAppError, appErrorSummary and the two
+window listeners; #app-error markup; .app-error CSS); tests/error-banner.spec.js; CHANGELOG.md, TEST_REPORT.md,
+REVIEW.md (reviewer).
+
+Design brief (ui-design tier 2): goal = tell the user something failed and whether their data is safe; primary
+action Reload app (btn-err), secondary Dismiss (btn-sec), tertiary Technical details (collapsed). Fixed bottom bar
+(thumb reach, no layout shift, safe-area aware), max 40rem wide. Existing tokens only (--r, the .sync-badge.err
+red pair #fee2e2/#991b1b, existing .btn classes). role="alert", visible labels, buttons and summary ≥ 44 px,
+visible focus. States: hidden (default), one error, repeated errors ("(N errors)"), with queued changes, with
+unsaved Billing input. Plain language, no jargon in the main text. Verification: 360 px render + screenshot.
+
+Acceptance:
+- No banner during normal use (whole suite run once with a check that logs any banner: none appeared).
+- An uncaught error or unhandled rejection shows the banner; Dismiss hides it; a later error shows it again
+  with the error count. ResizeObserver loop notices are ignored.
+- Message (review rework): pending queued changes → "N changes are still waiting to save… kept on this device
+  and will be sent when the connection allows, also after a reload"; changes the server refused or outdated →
+  "N changes were NOT saved (the server refused them). Tap Dismiss, then the red NOT saved warning…"; none → "Everything you saved before this is safe…"; with unsaved Billing-grid input, a warning
+  that it would be lost on reload.
+- Never writes data, never reloads by itself. At 360 px: inside the viewport, buttons ≥ 44 px, no horizontal scroll.
+  At 200% text on a phone the banner stays inside the visible screen and scrolls inside itself (review rework).
+- A detail-less cross-origin "Script error." is logged only.
+
+Gate: UI only, reversible, no Hard Rule surface → `done`.
+Release evidence: independent review REWORK (951608f) then recheck APPROVED (3687dee); suite 250/250 builder,
+249/250 reviewer (known phase1 parallel flake, passed on rerun); main fast-forwarded b818831 → 3687dee (no force);
+Pages run success; live index.html, sw.js, manifest = 3687dee; error-banner and smoke specs (14) pass against the live
+URL. Follow-up (reviewer should-fix): at 200% text on a phone the banner can first show only its heading until one
+swipe (fitAppError fixes width, not vertical position).
+
 ### TASK-030 — Compact Dashboard on phones
 owner: builder (claude2)
 status: approved
