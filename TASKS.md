@@ -1440,7 +1440,7 @@ success; live index.html, sw.js, manifest SHA-256 = ece2f58; the 11 grid-preserv
 
 ### TASK-027 — Loading reads every row past Supabase's per-request cap
 owner: builder (claude2)
-status: approved
+status: done
 Risk: High
 Execution: Solo
 Source: owner-approved audit item 2, 2026-12-22. Done straight after TASK-026 because the production row
@@ -1467,6 +1467,9 @@ Acceptance:
   listing still uses one select; out of scope, see CHANGELOG). No write path, schema or auth change.
 
 Gate: red zone (loadDB read path, Hard Rule 4) → `approved`; owner pre-authorized release.
+Release evidence: integrated with main 9db8d2d (merge 593def0; code diff identical to the reviewed 677c69f..14611d3);
+suite 240/241 (the known quick-entry flake, passed on rerun); main fast-forwarded to 593def0 (no force); Pages run
+success; live files = 593def0; paged-load, read-failures, user-scoping and smoke specs (24) pass against the live URL.
 ### TASK-026 — "Today" dates use the Manila calendar, not UTC
 owner: builder (claude2)
 status: done

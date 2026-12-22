@@ -3,14 +3,20 @@
 > Where the project is right now. The first thing any agent reads.
 
 **Milestone:** Fix the billing-correctness defects the code audit surfaced (BQ-002…BQ-006)
-**Active task:** owner-approved stability fixes from the 2026-12-22 audit. Released: Manila dates (1, TASK-026)
-and payment prefill (3, TASK-028). Approved, releasing next: paged loading past 1,000 rows (2, TASK-027).
-Then: error banner (5), compact phone dashboard (4).
-Owner rule: warn the owner before any Restore until (2) is live.
+**Active task:** owner-approved stability fixes from the 2026-12-22 audit. Released: Manila dates (1, TASK-026),
+payment prefill (3, TASK-028), paged loading past 1,000 rows (2, TASK-027). Next: error banner (5), compact
+phone dashboard (4).
 **Owner:** Builder / independent reviewer
 **Blockers:** none. Updated 2026-12-22.
 
 ## Last shipped
+
+**TASK-027 — Loading reads every row past the 1,000-row cap — released 2026-12-22** (main 593def0, owner
+pre-authorized). Every table is read in pages keyed by id with an exact count; any inconsistency refuses the
+load instead of showing partial data. Rooms load in room-number order. Live files match 593def0; 24 data-loading
+and safety checks pass on the live page (synthetic data, no production requests). Production row counts were not
+read (database password request timed out). Backups downloaded before this release may be partial if a table had
+more than 1,000 rows; take a fresh Backup.
 
 **TASK-026 + TASK-028 — Manila dates and payment prefill — released 2026-12-22** (main 5c5f991, owner
 pre-authorized, released together). New payments, expenses, mortgage entries, repairs and settlements default to
