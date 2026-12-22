@@ -1182,3 +1182,16 @@ Worked cases (seed: bill-2 June 2026 room 102, totalDue 5,160, unpaid):
   bill-2 → type 1000 → choose bill-3 → stays 1000.
 - Edit pay-1 (6,300 on a paid bill) → 6300.
 - bill-2 balance −500 (credit) → empty; bill-1 balance 0 → empty.
+## 2026-12-22 — TASK-029 A visible banner when a script error escapes
+Full suite 247/247 with 3 workers (6 new in tests/error-banner.spec.js). Against main (b818831) 4 of the 6 fail
+(no banner); the "no banner in normal use" and "ResizeObserver ignored" tests pass on both, as intended.
+False-alarm check: the whole suite was run once with a temporary fixture hook (not committed) that logged any
+visible banner at the end of every test: none in 239 passing tests (the 2 failures in that run were a test
+hard-wired to port 4173 while the run used 4174, and the known quick-entry flake).
+Cases: uncaught Error → banner, "Everything you saved before this is safe", detail shows the message; Dismiss
+hides; second error → "(2 errors)". Expenses table offline, 2 expenses added → 2 queued; a rejected promise →
+"2 changes are still waiting to save. They are kept on this device…". Billing reading typed, then an error →
+the lost-on-reload warning. 360×740 phone: banner within the viewport, buttons 44 px tall, no horizontal scroll.
+UI verification: error banner @ 360×740, Playwright screenshot (scratch error-banner-360.png) viewed: bottom bar,
+readable, two full-width buttons. Contrast: #991b1b on #fee2e2 ≈ 7.6:1; white on --err #dc2626 ≈ 4.8:1.
+Pending human: real-device look (iOS Safari, Android Chrome).

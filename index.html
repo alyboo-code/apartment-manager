@@ -388,6 +388,17 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   main .tbl-wrap td:not([data-label])::before,
   main .tbl-wrap td[data-label='']::before { content: ''; }
 }
+/* APP ERROR BANNER: shown only when a script error escapes; bottom bar = thumb reach, no layout shift */
+.app-error { position: fixed; left: .75rem; right: .75rem; bottom: calc(.75rem + env(safe-area-inset-bottom, 0px)); z-index: 2000; max-width: 40rem; margin: 0 auto; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; border-radius: var(--r); box-shadow: 0 4px 16px rgba(0,0,0,.18); padding: .875rem 1rem; font-size: .875rem; line-height: 1.4; }
+.app-error[hidden] { display: none; }
+.app-error strong { display: block; font-size: .9375rem; margin-bottom: .25rem; }
+.app-error p { margin-bottom: .625rem; }
+.app-error .app-error-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.app-error .btn { min-height: 2.75rem; flex: 1 1 8rem; justify-content: center; }
+.app-error .btn:focus-visible { outline: 2px solid #991b1b; outline-offset: 2px; }
+.app-error details { margin-top: .5rem; font-size: .75rem; color: #7f1d1d; }
+.app-error details code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-error summary { cursor: pointer; padding: .625rem 0; min-height: 2.75rem; display: flex; align-items: center; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.108.2" integrity="sha384-JWEyvHh+lRf0sN/WWY+QTQwX+CyWqmNg4tkc8GQzAMEtR2wGNrCJlvnu1lHD1kDm" crossorigin="anonymous"></script>
 </head>
@@ -443,6 +454,17 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
       Nothing was loaded, so nothing was changed. Your records are still on the server.
     </p>
   </div>
+</div>
+
+<!-- APP ERROR BANNER (showAppError) -->
+<div id="app-error" class="app-error" role="alert" hidden>
+  <strong>Something went wrong on this screen.</strong>
+  <p id="app-error-msg"></p>
+  <div class="app-error-actions">
+    <button type="button" class="btn btn-err" onclick="location.reload()">Reload app</button>
+    <button type="button" class="btn btn-sec" onclick="dismissAppError()">Dismiss</button>
+  </div>
+  <details><summary>Technical details</summary><code id="app-error-detail"></code></details>
 </div>
 
 <!-- APP ROOT -->
@@ -758,6 +780,43 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
 <div class="toast" id="toast"></div>
 
 <script>
+// ======================== APP ERROR BANNER ========================
+// A script error that escapes (a render that throws, an unhandled promise rejection) used to leave a
+// stale or half-drawn screen with no message, so the landlord could not tell whether an entry saved.
+// Show what is known instead: changes still queued stay on this device (apt_outbox) and are not lost
+// by reloading; unsaved Billing-grid input would be. Read-only: never writes, never reloads by itself.
+let _appErrorCount = 0;
+function appErrorSummary() {
+  let queued = 0, typed = false;
+  try { queued = ownOutbox().length; } catch (_) {}
+  try { typed = billingGridDirty(); } catch (_) {}
+  const parts = [];
+  parts.push(queued
+    ? `${queued} change${queued > 1 ? 's are' : ' is'} still waiting to save. ${queued > 1 ? 'They are' : 'It is'} kept on this device and will sync after you reload.`
+    : 'Everything you saved before this is safe. If you just entered something, check that it is there after you reload.');
+  if (typed) parts.push('Readings typed on the Billing screen but not yet saved will be lost on reload, so save them first if the screen still works.');
+  return parts.join(' ');
+}
+function showAppError(detail) {
+  if (/ResizeObserver loop/i.test(detail || '')) return; // benign browser notice, not an app failure
+  _appErrorCount++;
+  const box = document.getElementById('app-error');
+  if (!box) return;
+  document.getElementById('app-error-msg').textContent = appErrorSummary();
+  document.getElementById('app-error-detail').textContent = (_appErrorCount > 1 ? `(${_appErrorCount} errors) ` : '') + (detail || 'Unknown error');
+  box.hidden = false;
+}
+function dismissAppError() { const box = document.getElementById('app-error'); if (box) box.hidden = true; }
+window.addEventListener('error', e => {
+  console.error('App error:', e.error || e.message);
+  showAppError(e.error && e.error.stack ? String(e.error.stack).split('\n').slice(0, 3).join('\n') : String(e.message || ''));
+});
+window.addEventListener('unhandledrejection', e => {
+  const r = e.reason;
+  console.error('Unhandled rejection:', r);
+  showAppError(r && r.message ? r.message : String(r));
+});
+
 // ======================== CONSTANTS ========================
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const SHORT_M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];

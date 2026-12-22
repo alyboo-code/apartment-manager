@@ -691,3 +691,9 @@ payPrefill(bill) returns the remaining balance (rounded to 2 decimals) as text, 
 openPaymentModal() uses it as the new-payment default (editing still shows the stored amount) and records it in
 data-auto; typing clears data-auto. updatePaymentInfo() refills the amount when the chosen bill changes, only
 while the field is empty or still equals data-auto, so a typed amount is never overwritten. Save path unchanged.
+## 2026-12-22 — TASK-029 A visible banner when a script error escapes
+New window 'error' and 'unhandledrejection' listeners (registered at the top of the main script so boot errors
+are caught) call showAppError(), which fills #app-error (role="alert", fixed bottom bar) with appErrorSummary():
+the signed-in account's queued change count (ownOutbox) or "everything you saved is safe", plus a warning when
+the Billing grid holds unsaved input (billingGridDirty). Reload app / Dismiss buttons; the first lines of the
+stack under "Technical details". Errors are also logged with console.error. Read-only: no writes, no auto-reload.
