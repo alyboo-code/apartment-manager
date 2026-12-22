@@ -1465,7 +1465,7 @@ Gate: red zone (payment record dates) → `approved`; owner pre-authorized relea
 
 ### TASK-028 — New payments start at the bill's remaining balance
 owner: builder (claude2)
-status: review
+status: approved
 Risk: High
 Execution: Solo
 Source: owner-approved audit item 3, 2026-12-22. Built on TASK-026 (released together, owner instruction).
