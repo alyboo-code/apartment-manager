@@ -3,12 +3,19 @@
 > Where the project is right now. The first thing any agent reads.
 
 **Milestone:** Fix the billing-correctness defects the code audit surfaced (BQ-002…BQ-006)
-**Active task:** TASK-025 — Billing grid re-render keeps other rooms' unsaved input (in review; red zone,
-held for human merge once approved).
-**Owner:** Independent reviewer, then Human (merge)
+**Active task:** owner-approved stability fixes from the 2026-12-22 audit, in order: dates in Manila time (1),
+payment amount prefill (3), paged data loading past 1,000 rows (2), error banner (5), compact phone dashboard (4).
+Owner rule: warn the owner before any Restore until (2) is live.
+**Owner:** Builder / independent reviewer
 **Blockers:** none. Updated 2026-12-22.
 
 ## Last shipped
+
+**TASK-025 — Billing grid keeps other rooms' unsaved input — released 2026-12-22** (main ece2f58, owner
+go-ahead). Save Bill, Save All, Reset, Quick Entry and payment/charge re-renders keep readings typed into
+other rooms; a room whose stored bill changed underneath shows the stored bill. Suite 221/221; Pages run
+success; live files match ece2f58; the 11 grid tests pass against the live page (synthetic data, no
+production requests). No production records changed.
 
 **TASK-003, TASK-004, TASK-005, TASK-006 and the planning-doc cleanup — released 2026-12-21**
 (main 5b7b0ce = `integrate-billing-fixes`, owner-approved merge; each task independently reviewed).

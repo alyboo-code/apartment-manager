@@ -1407,7 +1407,7 @@ Acceptance:
 
 ### TASK-025 — Billing grid re-render keeps other rooms' unsaved input
 owner: builder (claude2)
-status: approved
+status: done
 Risk: High
 Execution: Solo
 Source: explicit owner request, 2026-12-22 ("choose the one that makes the app stable"); ROADMAP
@@ -1434,3 +1434,6 @@ Acceptance:
   refreshFromCloud(), schema or auth. Which values are saved is unchanged: saves still read the inputs.
 
 Gate: red zone (the Billing grid feeds bill saves; Hard Rule 7 surface) → `approved`, held for human merge.
+Release evidence: owner go-ahead 2026-12-22; main fast-forwarded a12547d → ece2f58 (no force); Pages run
+success; live index.html, sw.js, manifest SHA-256 = ece2f58; the 11 grid-preserve tests pass against the live URL
+(synthetic data, stubbed backend).
