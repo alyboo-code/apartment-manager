@@ -3406,3 +3406,92 @@ Temporary reviewer specs deleted; git status clean before commit.
 Verdict: **APPROVED** → status: approved. Gate: **done** — CSS, markup and read-only listeners; no change to
 persistUpsert()/persistDelete(), the outbox, classifyWriteError(), loadDB(), user_id scoping, billing arithmetic,
 auth, schema or _headers; reversible by revert. Status set to approved for the builder's pre-authorized release.
+
+## 2026-12-22 — TASK-031 Bills settle to the centavo; a carried balance cannot be paid twice — REWORK
+Reviewer: independent, fresh context (claude2). Branch task-031-billing-carry @ 5e513f7, base main 5653a92.
+Read: TASK-031 contract, CHANGELOG and TEST_REPORT entries, `git diff 5653a92..5e513f7`, money(), billStatus(),
+computeBill(), recalcBill(), carryBalanceChange(), carriedInto(), carryChainEnd(), fixBillBalance(), resetBill(),
+addPayment()/deletePayment() and its undo, submitPayment(), getOverdueBills(), renderOverdueAlerts(),
+buildReminderMsg()/copyAllReminders(), recomputeBillsFrom(), retotalBill()/saveCharges(), executeTransfer(), the
+move-out settlement loop, openPaymentModal(), persistUpsert()/enqueue().
+Counter-examples run in a temporary spec (deleted), today pinned to 20 Jul 2026 22:00 Manila; charges as rent.
+Must-fix:
+1. carryBalanceChange() moves the change into the next month even when the next bill never carried this bill's
+   balance. It only checks that the next bill exists and is legacy, so a payment on an older bill lowers a
+   newer bill that did not include it, and the tenant is credited twice.
+   a) Out-of-order bills (May made before April, or April re-entered after resetBill): this is the builder's own
+      Room 101 overdue fixture. April 4,120 unpaid; May 3,000 with prev 0. Pay April 4,120 → April 0 paid;
+      May prev −4,120, total −1,120, balance −1,120, status paid. Correct (and main): May 3,000 unpaid. So
+      3,000 of real debt disappears and becomes a 1,120 credit. This is a regression on data that was correct.
+   b) A charge added to last month after this month's bill exists (saveCharges() → retotalBill(), which does
+      not carry): April 1,000 → 1,200; May prev stays 1,000 (so April is not "carried" and both bills are
+      listed). Pay April 1,200 → May prev −200, total 1,300. Correct: May 1,500. The tenant is undercharged
+      200. Re-saving last month's readings after this month is billed has the same effect.
+   Fix direction: on each hop, carry only when the next bill carried this bill's balance before the change
+   (next.prevBalance >= old balance − 0.005, which is carriedInto() on the old balance). Otherwise stop. This
+   keeps the builder's hand-adjusted-carry case (May prev 1,200 ≥ 1,000) and the delete/undo round trip, and
+   returns (a) to May 3,000 and (b) to main's behaviour. Add tests for (a) and (b).
+2. Legacy → Phase 1 arrangement chain: once the debt is paid, the older bill stays overdue and cannot be paid.
+   Setup: legacy Oct 1,000 unpaid; Nov arrangement bill (carryBlocked false) prev 1,000, total 1,500; today
+   22 Dec. Pay on Oct is redirected to Nov ("Room T1's October 2026 balance is included in the November 2026
+   bill"), prefilled 1,500. Record → Nov 0 paid. But Oct is still on the overdue card as 1,000, and Copy All
+   Reminders still asks the tenant for it. Oct is no longer in the payment form either (carriedInto(Oct) = Nov),
+   so the landlord cannot clear it. The cause: openPaymentModal() treats Oct as carried, while getOverdueBills()
+   deliberately keeps a legacy bill whose next bill is an arrangement bill. Make the two agree. For example,
+   leave Oct off the list (or cap it at the chain end's balance) once the arrangement bill no longer owes it,
+   or stop redirecting into arrangement bills. Add a test that goes through the form.
+3. Overdue: a "Not confirmed" due date on the oldest month hides the whole chain. getOverdueBills() takes the
+   due date from "from", and an entry with no due date is dropped. Setup: April 1,000 → May prev 1,000, total
+   2,500; phase1Baseline.rentalDueCorrections { apr: null }. Result: room 102 is not listed at all. Main
+   listed May at 2,500, 45 days late. May's own 1,500 is overdue no matter what April's due date is. Fix: walk
+   back only through bills that have a due date, or fall back to the chain end's own due date. Add a test.
+Should-fix / owner decisions:
+- Release condition: production already holds mismatched carries (health check, 2026-12-22). After this
+  change, editing or deleting a payment on such an older bill moves the stale figure by the difference.
+  Example: April was paid 1,000 before this change, and May still has prev 1,000. Deleting that payment gives
+  May prev 2,000, so April is charged twice. Repair or align those rows, and re-run the health check, before
+  merging (or in the same release). TEST_REPORT discloses that existing mismatches are not corrected; this is
+  the consequence.
+- The builder's Phase 1 test pays Oct directly through addPayment(), which the payment form no longer allows;
+  it does not test the user path (see must-fix 2). fixBillBalance() and payment-delete undo have no tests of
+  their own. They share recalcBill(), so the risk is low.
+- Each payment now upserts every later bill of the chain as a whole row. That widens the last-write-wins
+  surface when a second device holds stale copies of those bills. This is the same class of risk as
+  recomputeBillsFrom(); note it, but no change is required.
+- buildReminderMsg(bill) uses the chain end's month and due date ("your June 2026 bill of ₱4,500.00 … was due
+  last Jul 5, 2026"), while the card shows "April 2026 – June 2026, 76 days". The amount is right; consider
+  naming the range in the reminder.
+Nits:
+- money(): −0 → 0, NaN/null/undefined → 0, 1e12 + 0.01 kept; money(2.675) = 2.68. Float halves:
+  money(1.005) = 1. Ties round asymmetrically by sign: money(0.125) = 0.13, but money(−0.125) = −0.12.
+  money('1,000') = 0. Inputs are numeric centavo amounts, so none of these matter in practice.
+- Days late count from the oldest bill that still shows a balance, even when payments on the chain end
+  already exceed that bill's amount (a first-in-first-out reading would call April settled). This is
+  conservative, but it can overstate lateness.
+Pre-existing (not introduced here): resetBill() of a middle month leaves the next bill's prev stale. With the
+gap, propagation stops (correctly), and carriedInto() of the older bill is null, so both the older bill and
+the later bill are listed. computeBill() re-save and retotalBill() (charges, transfers) still never carry
+forward.
+Verified correct:
+- computeBill() re-save after a propagated payment: April paid 1,000 → May recomputes to prev 0, total 1,500,
+  which matches the propagated figure.
+- recomputeBillsFrom() after a propagated payment (rate 10/kWh, 10 kWh each): April total 1,100, balance 100;
+  May prev 100, total 1,700; June prev 1,700, total 3,800. Consistent, with no double apply.
+- Overpayment and credit: April paid 1,500 → April −500; May prev −500, balance 1,000. Correct.
+- Move-out deposit 5,000 over the chain April 1,000 / May 2,500 / June 4,500 → applies 1,000 + 1,500 + 2,000
+  = 4,500, with 500 left. Main would apply 5,000 against a 4,500 debt, so this is an improvement.
+- Writes: payments row, then bills apr, may, jun. Each is a single-row persistUpsert carrying user_id; there
+  is no array or whole-db write. No change to loadDB(), persistUpsert()/persistDelete(), the outbox,
+  classifyWriteError(), user_id scoping, the schema or _headers.
+- Partial propagation: each upsert snapshots the row synchronously. When offline, every row queues in order.
+  When a row is refused, it queues with hardError and the NOT saved badge appears. The in-memory db is
+  consistent, and a refused middle row leaves the cloud inconsistent only until the outbox replay. This is
+  the same exposure as recomputeBillsFrom(), and it is acceptable.
+UI: overdue range and #pay-carried note rendered at 360×740 and 1280×900. The range wraps cleanly; no sideways
+scroll at either width (scrollWidth 360 / 1280). Screenshots viewed: scratch review31-overdue-360, -1280,
+review31-pay-360, -1280.
+Tests: tests/billing-carry.spec.js 7/7 (in the full run). Full suite at 3 workers: 265/265 passed, no flakes.
+The tests are meaningful for the clean-chain cases but miss every counter-example above: all of their chains
+were built with prev = the older balance, except the Room 101 fixture, which is never paid.
+Verdict: **REWORK** → status: codex. Gate when approved: **approved** (held for the owner's merge). This is
+Hard Rule 7 bill and payment arithmetic plus multi-row bill writes, so it never auto-ships.
