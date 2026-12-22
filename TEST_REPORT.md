@@ -1272,3 +1272,10 @@ Worked examples (today 20 Jul 2026 unless stated):
   entry, Nov 1,500 from Oct. Pay on Oct opens Nov with 1,500; Record → Nov 0; room 'T1' leaves the overdue list;
   Oct still shows 1,000 (settled through Nov) (first build: Oct stayed overdue at 1,000 and could not be paid).
 - Earlier examples still hold (float, chain, hand-adjusted carry, payment form, edit, overdue chain/total).
+## 2026-12-22 — TASK-031 rework 2
+tests/billing-carry.spec.js 14/14 (the 2 new tests fail on 00137c4). Full suite 272/272, 3 workers.
+Worked examples (chain Apr 1,000 / May 2,500 / Jun 4,500, nothing paid):
+- May Not confirmed, 8 Jul → one entry: Jun 4,500 from Apr, 64 days late (00137c4: from Jun, 3 days, not listed).
+- May and Jun Not confirmed, 20 Jul → Jun 4,500 from Apr, 76 days late (00137c4: room missing).
+Known (recorded, not changed): a carry lowered by hand (May prev 800 when Apr owed 1,000) still charges 800 twice
+if both are paid, as on main.

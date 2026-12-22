@@ -212,3 +212,18 @@ test('Phase 1: a legacy balance carried into an arrangement bill is paid there, 
   expect(od).toBe(0);
   expect(await page.evaluate(() => [getBill('t-room', '2026-10').balance, getBill('t-room', '2026-11').balance])).toEqual([1000, 0]);
 });
+
+async function undatedOverdue(app, page, when, corrections) {
+  const d = chainRows();
+  d.settings.config.phase1Baseline = { version: 1, confirmedFrom: '2026-12', unreconciledPeriods: [], rentalDueCorrections: corrections };
+  await page.clock.setFixedTime(new Date(when));
+  await app.seed(d); await app.authenticate(); await app.goto();
+  await expect(page.locator('#app-root')).toBeVisible();
+  return page.evaluate(() => getOverdueBills(7).map(x => ({ bill: x.bill.id, from: x.from.id, days: x.daysLate, bal: x.bill.balance })));
+}
+test('an undated May is walked through: on 8 Jul the room is listed from April, 64 days late', async ({ app, page }) => {
+  expect(await undatedOverdue(app, page, '2026-07-08T22:00:00+08:00', { may: null })).toEqual([{ bill: 'jun', from: 'apr', days: 64, bal: 4500 }]);
+});
+test('undated May and June: the room stays listed from April, 76 days late', async ({ app, page }) => {
+  expect(await undatedOverdue(app, page, '2026-07-20T22:00:00+08:00', { may: null, jun: null })).toEqual([{ bill: 'jun', from: 'apr', days: 76, bal: 4500 }]);
+});

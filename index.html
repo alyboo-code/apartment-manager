@@ -2241,7 +2241,8 @@ function dueDateInfo(bill) {
 }
 
 // One entry per carried chain (TASK-031): "bill" is the chain's latest bill, whose balance is the room's running
-// total, and "from" is the oldest legacy bill in the chain that still shows a balance and has a due date; days late
+// total, and "from" is the oldest legacy bill in the chain that still shows a balance and has a due date (undated
+// months are walked through, never stopped at); days late
 // count from "from". A carried bill is never an entry of its own, so each peso is counted once and a bill settled
 // through a later bill (legacy or Phase 1) is not chased again. A Phase 1 bill is listed only when it carries an
 // overdue legacy balance; otherwise its own notices apply, as before.
@@ -2251,13 +2252,15 @@ function getOverdueBills(minDays = 7) {
   return db.bills
     .filter(b => b.balance > 0 && !carriedInto(b))
     .map(b => {
-      let from = b;
+      // Walk back through the carried legacy months (undated ones included); "from" is the oldest dated one.
+      let cur = b, from = !arrangementOf(b) && legacyDueDate(b) ? b : null;
       for (let i = 0; i < 1200; i++) {
-        const prev = getBill(from.roomId, prevPer(from.period));
-        if (!prev || !(prev.balance > 0) || arrangementOf(prev) || !legacyDueDate(prev) || carriedInto(prev) !== from) break;
-        from = prev;
+        const prev = getBill(cur.roomId, prevPer(cur.period));
+        if (!prev || !(prev.balance > 0) || arrangementOf(prev) || carriedInto(prev) !== cur) break;
+        cur = prev;
+        if (legacyDueDate(prev)) from = prev;
       }
-      if (arrangementOf(from)) return null;
+      if (!from) return null;
       const due = legacyDueDate(from);
       const daysLate = due ? Math.floor((today - due) / 86400000) : 0;
       return { bill: b, from, room: getRoom(b.roomId), due, daysLate };

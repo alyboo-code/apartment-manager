@@ -737,3 +737,6 @@ before the change (old balance = new balance − change), and continues with the
 out-of-order month, a charge added later or an older mismatch stops the carry. getOverdueBills(): entries are
 bills with a balance that are not carried (legacy or Phase 1 chain end); the walk back to "from" passes only
 legacy bills that have a due date; a Phase 1 bill is listed only when it carries an overdue legacy balance.
+## 2026-12-22 — TASK-031 rework 2 (recheck must-fix)
+getOverdueBills() walks back through every carried legacy month with a balance, undated ones included, and sets
+"from" to the oldest one that has a due date (it used to stop at the first undated month).
