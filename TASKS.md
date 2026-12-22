@@ -713,8 +713,8 @@ D-032 this lands **`approved`** (held for human merge), not `done`.
 
 ### TASK-004 — Bill Sheet must include moved-out tenants who have a saved bill for the month
 
-owner: codex
-status: codex
+owner: builder (claude2)
+status: review
 source: BQ-004
 priority: P1
 depends-on: none

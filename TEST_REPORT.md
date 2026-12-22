@@ -1039,3 +1039,13 @@ Real data (read-only local copy of the owner's rows, private, not in repo): tota
 wording present.
 Review should-fix recheck: full suite 192/192. Added assertion: a payment with legacy mode "cash"
 (₱70) appears as "Method not recorded: ₱70.00" and no "Physical cash" line.
+## 2026-12-21 — TASK-004 Bill Sheet keeps moved-out tenants with a saved bill
+Full suite 193/193 (1 new: tests/billsheet-moved-out.spec.js). No index.html change.
+Worked case (default seed, June 2026): room 102 marked moved-out (move-out 2026-06-20) with its saved
+June bill: rent 4,500 + electricity 510 (30 kWh × 17) + water 150 + WiFi 0 = total due 5,160, paid 0,
+balance 5,160. Room 101: total due 6,300, paid 6,300, balance 0. Bill Sheet for June: 102 row present
+with the Moved Out badge; Total Billed 6,300 + 5,160 = 11,460.00; Balance 0 + 5,160 = 5,160.00;
+header "2 of 2 rows billed". Under print media with printing-billsheet the 102 row, its badge and
+the balance total stay visible. No data writes other than display preferences.
+Mutation check: changing the filter to active-only rooms makes the spec fail (row count 0), so it
+detects the BQ-004 defect. Existing bill-sheet.spec.js vacancy/history tests still pass.

@@ -594,3 +594,10 @@ count" and the opening-split sentence (the app's Cash Ledger still shows verific
 review list). No calculation, allocation, date-confirmation, schema or record change.
 Review should-fixes: breakdown method check is case-insensitive, so a legacy lowercase "cash" mode is
 "Method not recorded", never physical cash; STATUS.md records the held branch.
+## 2026-12-21 — TASK-004 Bill Sheet keeps moved-out tenants with a saved bill (verified, no code change)
+Checked today's code before building: TASK-008 (804a307) already changed renderBillSheet() to keep every
+room with a saved bill for the period (getBill(r.id, p) || current eligible room), shows the Moved Out
+badge via statusBadge(), and derives Total Billed / Collected / Balance and per-column sums from those
+same rows; printBillSheet() prints that DOM. Its filter is the BQ-004 predicate in the Phase 1 form
+(billEligible replaces roomStatus === 'active'). No index.html change was needed; this task adds
+tests/billsheet-moved-out.spec.js pinning the BQ-004 worked case on screen and under print media.
