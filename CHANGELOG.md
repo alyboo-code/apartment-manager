@@ -594,3 +594,14 @@ count" and the opening-split sentence (the app's Cash Ledger still shows verific
 review list). No calculation, allocation, date-confirmation, schema or record change.
 Review should-fixes: breakdown method check is case-insensitive, so a legacy lowercase "cash" mode is
 "Method not recorded", never physical cash; STATUS.md records the held branch.
+## 2026-12-21 — TASK-005 Background refresh keeps unsaved Billing readings
+refreshFromCloud() gains one early return, after the open-overlay guard: billingGridDirty() is true
+when the Billing tab is active and any #billing-content input differs from the value/checked state it
+was rendered with (number values compared after browser sanitisation, so a normalised attribute is not
+an edit). Saving re-renders the grid, which resets the rendered state and lets refresh resume.
+loadDB(), renderAll(), the write path and the failed-refresh toast are unchanged.
+Observed, not changed (outside the contract): saveSingleBill() re-renders the whole grid, so other
+rooms' unsaved readings are cleared when one room is saved (or skipped by Save All Bills).
+Recorded as a ROADMAP known issue on the planning-doc cleanup branch (docs-planning-cleanup).
+Review should-fix: the guard now sits after the outbox flush, so queued saves still flush on focus
+while the grid holds unsaved input; the flush never re-renders.

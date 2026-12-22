@@ -2563,3 +2563,52 @@ mode and treats /^(cash|caretaker handover)$/i as no recorded method, so legacy 
 "Method not recorded" (new t5 assertion, ₱70); proven cash still comes only from channel(). STATUS.md
 has the "Awaiting owner merge" entry. No other code change; no new findings. Suite 192/192 (reviewer
 run). Verdict stays APPROVED; gate stays **approved** — held for human merge.
+
+## 2026-12-21 — TASK-005 Background refresh keeps unsaved Billing readings — APPROVED
+Independent fresh-context reviewer (claude2 subagent; not the builder context) reviewed 192043f against
+base a22d08f. The code change is one helper, billingGridDirty(), and one early return in
+refreshFromCloud() placed after the open-overlay guard. loadDB(), renderAll(), the write path,
+persistUpsert()/persistDelete(), the outbox and the failed-refresh catch/toast are unchanged; no
+whole-db write is introduced (Hard Rules 3-4 hold).
+Acceptance criteria: (1) held on the active Billing tab when any #billing-content input differs from
+its rendered value/checked state: no loadDB(), no renderAll(); (2) Billing-only, untouched grid and other
+tabs refresh normally under the existing guards; (3) failed-refresh behaviour unchanged, the
+read-failures refreshFromCloud test still passes; (4) Save Bill / Save All Bills re-render the grid via
+renderBilling(), which resets the rendered defaults, so refresh resumes; showTab('billing') and the
+period selectors also re-render; (5) suite passes.
+Edge cases checked: no false positive on a fresh grid. The inputs are all rendered through value/checked
+attributes and nothing assigns .value/.checked afterwards. A browser-sanitised number attribute (for
+example persons rendered as "undefined") is compared through a same-type probe. Held rows and caretaker
+rows render no extra inputs, and the period selects sit outside #billing-content. No false negative:
+updateBillRow() updates text only and never re-renders inputs. A save that fails validation (curr < prev,
+or no reading) keeps the grid dirty, which is correct because nothing was saved. The guard cannot freeze
+refresh beyond the landlord's own action: saving, changing the tab or changing the period clears it, and
+a rejected or offline save still re-renders. Cost per focus is one querySelectorAll over about 5 inputs
+per room, and a probe element is created only for a changed text value; it is negligible.
+Tests: suite 197/197 (reviewer run, local static server serving this worktree, hash verified). Mutation
+check: with base a22d08f index.html swapped in, all 5 new tests fail. Three fail on behaviour (loadDB
+called) and two only on a ReferenceError for the missing helper. The worktree file was then restored
+and its hash verified.
+Must-fix: none.
+Should-fix: (1) CHANGELOG says the observed issue was "Recorded in ROADMAP known issues", but
+planning/ROADMAP.md is unchanged. The issue is that saveSingleBill() and generateAllBills() re-render the
+whole grid, which discards other rooms' unsaved readings, including rooms skipped for curr < prev. Add
+that known issue or correct the CHANGELOG line.
+(2) The dirty check runs before the outbox flush line, so while the grid is dirty, focus and
+visibilitychange no longer replay pending outbox ops. The online handler and each successful write
+still flush. flushOutbox() never re-renders, so placing the dirty check after the flush early-return
+would keep replay without risking the grid.
+(3) STATUS.md has no TASK-005 entry; add one at release.
+Nit: the "fresh grid" test covers only an empty-reading seed. A caretaker room and a held room would
+pin the false-positive guarantee more tightly. The saved-bill render is covered indirectly by the
+post-save test.
+Gate: **approved**, held for human merge. refreshFromCloud() is the read path (Hard Rules 3-4 red
+zone). The contract is Risk: High and its reviewer notes require approved, not done.
+Recheck dba2e02 (fresh reviewer context): should-fix (2) resolved. billingGridDirty() now runs after the
+outbox flush early-return, and only the order changed. The new test (queued save flushes on refresh while
+the grid holds unsaved input, with no reload and the typed reading kept) passes here and fails against
+192043f index.html. Should-fixes (1) and (3) are deferred to the docs-planning-cleanup branch. The
+CHANGELOG line is now accurate about where the known issue is recorded. That branch did not exist in
+this local repo at recheck time, so the ROADMAP and STATUS entries remain open until it lands. No new
+findings. Suite 198/198 (reviewer run, served index.html hash verified). Verdict stays APPROVED; gate
+stays **approved**, held for human merge.

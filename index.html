@@ -6500,6 +6500,21 @@ function renderAll() {
 // first, so a stale refresh can't clobber them). Throttled to avoid churn.
 let _refreshing = false;
 let _lastRefresh = 0;
+// True when the visible Billing grid holds input that differs from what it was rendered with.
+// The grid is inline (not a modal), so the open-overlay guard alone never protected it.
+// Saving re-renders the grid, which resets the rendered defaults and lets refresh resume.
+function billingGridDirty() {
+  const tab = document.getElementById('tab-billing');
+  if (!tab || !tab.classList.contains('active')) return false;
+  return [...tab.querySelectorAll('#billing-content input')].some(i => {
+    if (i.type === 'checkbox' || i.type === 'radio') return i.checked !== i.defaultChecked;
+    if (i.value === i.defaultValue) return false;
+    // Compare against the browser-sanitized rendered value, so an attribute the browser normalised
+    // (for example an empty or non-numeric number value) never counts as an edit.
+    const probe = document.createElement('input'); probe.type = i.type; probe.value = i.defaultValue;
+    return i.value !== probe.value;
+  });
+}
 async function refreshFromCloud() {
   if (_refreshing || _legacyUploading || !_session) return;
   const overlay = document.getElementById('overlay');
@@ -6507,6 +6522,8 @@ async function refreshFromCloud() {
   // Ops refused as outdated never replay, so they must not freeze refresh forever; anything that
   // can still save is flushed first so a stale refresh cannot clobber it.
   if (ownOutbox().some(op => !op.outdated)) { await flushOutbox(); return; }
+  // After the flush (which never re-renders): unsaved Billing-grid input holds the reload itself.
+  if (billingGridDirty()) return;
   if (Date.now() - _lastRefresh < 8000) return;
   _refreshing = true;
   try {
