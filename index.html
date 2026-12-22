@@ -1616,6 +1616,10 @@ function prevPer(p) {
   const { y, m } = perParts(p);
   return m === 0 ? per(y - 1, 11) : per(y, m - 1);
 }
+function nextPer(p) {
+  const { y, m } = perParts(p);
+  return m === 11 ? per(y + 1, 0) : per(y, m + 1);
+}
 
 function fmt(n) {
   return '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1930,6 +1934,11 @@ function elecRateFor(period) {
   return rate;
 }
 
+// Bill money is kept to the centavo, so float tails (0.1 + 0.2 = 0.30000000000000004) can never leave a bill
+// that was paid in full as "partial" (TASK-031).
+function money(x) { return Math.round((+x || 0) * 100) / 100 || 0; }
+function billStatus(balance, paid) { return balance <= 0 ? 'paid' : (+paid || 0) > 0 ? 'partial' : 'unpaid'; }
+
 function computeBill(roomId, period, prevR, currR, persons, wifiOverride, away) {
   const room = getRoom(roomId);
   if (!room) return null;
@@ -1955,10 +1964,10 @@ function computeBill(roomId, period, prevR, currR, persons, wifiOverride, away) 
     const prevBalance = existing ? (+existing.prevBalance||0) : a.carryBlocked ? 0 : previous ? +previous.balance||0 : 0;
     const carryIn = existing ? +existing.carryIn||0 : 0;
     const extras = existing && Array.isArray(existing.extras)?existing.extras:[];
-    const totalDue = rent+electricity+water+wifi+prevBalance+carryIn+extras.reduce((n,e)=>n+(+e.amount||0),0);
-    const paidAmount=existing?+existing.paidAmount||0:0, balance=totalDue-paidAmount;
+    const totalDue = money(rent+electricity+water+wifi+prevBalance+carryIn+extras.reduce((n,e)=>n+(+e.amount||0),0));
+    const paidAmount=existing?+existing.paidAmount||0:0, balance=money(totalDue-paidAmount);
     return {roomId,period,rent,prevReading:+prevR||0,currReading:+currR||0,kWh,electricity,persons:count,water,wifi,
-      prevBalance,carryIn,extras,totalDue,paidAmount,balance,status:balance<=0?'paid':paidAmount>0?'partial':'unpaid',arrangement:a};
+      prevBalance,carryIn,extras,totalDue,paidAmount,balance,status:billStatus(balance,paidAmount),arrangement:a};
   }
   // Existing legacy bill amounts never acquire newly configured room terms.
   const legacyRent = existing ? +existing.rent||0 : +room.rent||0;
@@ -1976,10 +1985,10 @@ function computeBill(roomId, period, prevR, currR, persons, wifiOverride, away) 
   const carryIn     = existing ? (+existing.carryIn || 0) : 0; // transferred/opening balance, preserved across recompute
   const extras      = existing && Array.isArray(existing.extras) ? existing.extras : []; // manual extra charges, preserved
   const extrasTotal = extras.reduce((s, e) => s + (+e.amount || 0), 0);
-  const totalDue    = rent + electricity + water + wifi + prevBalance + carryIn + extrasTotal;
+  const totalDue    = money(rent + electricity + water + wifi + prevBalance + carryIn + extrasTotal);
   const paidAmount  = existing ? existing.paidAmount : 0;
-  const balance     = totalDue - paidAmount;
-  return { roomId, period, rent, prevReading: +prevR || 0, currReading: +currR || 0, kWh, electricity, persons: +persons || 1, water, wifi, prevBalance, carryIn, extras, totalDue, paidAmount, balance, status: balance <= 0 ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid' };
+  const balance     = money(totalDue - paidAmount);
+  return { roomId, period, rent, prevReading: +prevR || 0, currReading: +currR || 0, kWh, electricity, persons: +persons || 1, water, wifi, prevBalance, carryIn, extras, totalDue, paidAmount, balance, status: billStatus(balance, paidAmount) };
 }
 
 function saveBill(billData) {
@@ -2002,11 +2011,53 @@ function saveBill(billData) {
 function recalcBill(billId) {
   const bill = db.bills.find(b => b.id === billId);
   if (!bill) return;
+  const before = +bill.balance || 0;
   const pays = db.payments.filter(p => p.billId === billId);
-  bill.paidAmount = pays.reduce((s, p) => s + (+p.amount || 0), 0);
-  bill.balance = bill.totalDue - bill.paidAmount;
-  bill.status = bill.balance <= 0 ? 'paid' : bill.paidAmount > 0 ? 'partial' : 'unpaid';
+  bill.paidAmount = money(pays.reduce((s, p) => s + (+p.amount || 0), 0));
+  bill.balance = money(bill.totalDue - bill.paidAmount);
+  bill.status = billStatus(bill.balance, bill.paidAmount);
   persistUpsert('bills', bill);
+  carryBalanceChange(bill, bill.balance - before);
+}
+
+// A legacy bill's previous balance is last month's balance at the time the bill was made (computeBill). When a
+// payment later changes an older bill's balance, the same change is carried into the following months, so the
+// tenant is never charged twice (TASK-031). Same scope as recomputeBillsFrom(): legacy bills of rooms without
+// managed terms; Phase 1 arrangement bills keep their frozen previous balance. Only the change is applied, so a
+// hand-adjusted carry keeps its offset. One persistUpsert per changed bill.
+function carryBalanceChange(bill, delta) {
+  const d = money(delta);
+  if (!d) return;
+  let prev = bill;
+  for (let i = 0; i < 1200; i++) {
+    const next = getBill(prev.roomId, nextPer(prev.period));
+    if (!next || arrangementOf(next) || managementOf(getRoom(next.roomId))) return;
+    next.prevBalance = money((+next.prevBalance || 0) + d);
+    next.totalDue = money((+next.totalDue || 0) + d);
+    next.balance = money((+next.balance || 0) + d);
+    next.status = billStatus(next.balance, next.paidAmount);
+    persistUpsert('bills', next);
+    prev = next;
+  }
+}
+
+// The next month's bill that already includes this bill's balance in its previous balance, or null. A bill whose
+// balance was carried is paid through the later bill, never directly, or the amount would be paid twice.
+// "Includes" = the next bill's previous balance covers this bill's balance (it was made from it, or the carry was
+// raised by hand); a Phase 1 arrangement that left the previous balance out (carryBlocked) never carries.
+function carriedInto(bill) {
+  if (!bill || !bill.period) return null;
+  const next = getBill(bill.roomId, nextPer(bill.period));
+  if (!next) return null;
+  const a = arrangementOf(next);
+  if (a && a.carryBlocked) return null;
+  return (+next.prevBalance || 0) >= money(bill.balance) - 0.005 ? next : null;
+}
+// The latest bill of a carried chain: where the room's running balance for these months now lives.
+function carryChainEnd(bill) {
+  let b = bill;
+  for (let i = 0; i < 1200; i++) { const n = carriedInto(b); if (!n) return b; b = n; }
+  return b;
 }
 
 // Re-sync a bill's stored Paid/Balance to match its actual recorded payments.
@@ -2181,15 +2232,24 @@ function dueDateInfo(bill) {
   return { due, daysLate, dateLabel, badge };
 }
 
+// One entry per carried chain (TASK-031): "bill" is the chain's latest bill, whose balance is the room's running
+// total, and "from" is the oldest bill in the chain still showing a balance; days late count from "from". A
+// legacy bill carried into another legacy bill is not an entry of its own, so each peso is counted once.
 function getOverdueBills(minDays = 7) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return db.bills
-    .filter(b => b.balance > 0 && !arrangementOf(b))
+    .filter(b => { if (!(b.balance > 0) || arrangementOf(b)) return false; const n = carriedInto(b); return !n || !!arrangementOf(n); })
     .map(b => {
-      const due = legacyDueDate(b);
+      let from = b;
+      for (let i = 0; i < 1200; i++) {
+        const prev = getBill(from.roomId, prevPer(from.period));
+        if (!prev || !(prev.balance > 0) || arrangementOf(prev) || carriedInto(prev) !== from) break;
+        from = prev;
+      }
+      const due = legacyDueDate(from);
       const daysLate = due ? Math.floor((today - due) / 86400000) : 0;
-      return { bill: b, room: getRoom(b.roomId), due, daysLate };
+      return { bill: b, from, room: getRoom(b.roomId), due, daysLate };
     })
     .filter(x => x.due && x.room && roomStatus(x.room) === 'active' && x.daysLate >= minDays)
     .sort((a, b) => b.daysLate - a.daysLate);
@@ -2214,11 +2274,11 @@ function renderOverdueAlerts() {
         <table>
           <thead><tr><th>Room</th><th>Tenant</th><th>Bill Month</th><th>Due Date</th><th>Days Late</th><th style="text-align:right">Balance</th><th></th></tr></thead>
           <tbody>
-            ${overdue.map(({ bill, room, due, daysLate }, i) => `
+            ${overdue.map(({ bill, from, room, due, daysLate }, i) => `
               <tr class="${i >= OVERDUE_PHONE_ROWS ? 'od-extra' : ''}">
                 <td class="dr-room"><strong>${esc(room.number)}</strong></td>
                 <td class="dr-tenant"><span class="dr-name">${esc(room.tenant)}</span></td>
-                <td class="od-month">${perLabel(bill.period)}</td>
+                <td class="od-month">${from !== bill ? `${perLabel(from.period)} – ${perLabel(bill.period)}` : perLabel(bill.period)}</td>
                 <td class="od-due">${due.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
                 <td class="od-days">${daysLate} days</td>
                 <td class="dr-bal" style="text-align:right;font-weight:700;color:var(--err)">${fmt(bill.balance)}</td>
@@ -2893,13 +2953,13 @@ function recomputeBillsFrom(startPeriod) {
       const prevBalance = (+b.prevBalance || 0) + shift;
       const carryIn     = +b.carryIn || 0;
       const extrasTotal = (Array.isArray(b.extras) ? b.extras : []).reduce((a, e) => a + (+e.amount || 0), 0);
-      const totalDue    = rent + electricity + water + wifi + prevBalance + carryIn + extrasTotal;
+      const totalDue    = money(rent + electricity + water + wifi + prevBalance + carryIn + extrasTotal);
       const paidAmount  = +b.paidAmount || 0;
-      const balance     = totalDue - paidAmount;
+      const balance     = money(totalDue - paidAmount);
       balanceShift.set(b.id, balance - (+b.balance || 0));
       Object.assign(b, {
         kWh, electricity, water, wifi, rent, prevBalance, totalDue, balance,
-        status: balance <= 0 ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid'
+        status: billStatus(balance, paidAmount)
       });
       touched.push(b);
     });
@@ -4245,9 +4305,9 @@ function roomOutstanding(roomId) {
 // Re-total a bill from its stored components (+ carryIn + extras) and refresh balance/status.
 function retotalBill(b) {
   const extrasTotal = (Array.isArray(b.extras) ? b.extras : []).reduce((s, e) => s + (+e.amount || 0), 0);
-  b.totalDue = (+b.rent || 0) + (+b.electricity || 0) + (+b.water || 0) + (+b.wifi || 0) + (+b.prevBalance || 0) + (+b.carryIn || 0) + extrasTotal;
-  b.balance = b.totalDue - (+b.paidAmount || 0);
-  b.status = b.balance <= 0 ? 'paid' : (+b.paidAmount || 0) > 0 ? 'partial' : 'unpaid';
+  b.totalDue = money((+b.rent || 0) + (+b.electricity || 0) + (+b.water || 0) + (+b.wifi || 0) + (+b.prevBalance || 0) + (+b.carryIn || 0) + extrasTotal);
+  b.balance = money(b.totalDue - (+b.paidAmount || 0));
+  b.status = billStatus(b.balance, b.paidAmount);
 }
 
 function openTransferModal(sourceRoomId) {
@@ -4334,7 +4394,18 @@ function openPaymentModal(billId = null, editId = null) {
   const editPay = editId ? db.payments.find(x => x.id === editId) : null;
   if (editPay) billId = editPay.billId; // the bill is fixed when editing
   const today = manilaToday();
-  const activeBills = db.bills.filter(b => b.balance > 0).sort((a, b) => b.period.localeCompare(a.period));
+  // A carried bill is paid through the later bill that includes its balance (TASK-031).
+  let carriedNote = '';
+  if (!editPay && billId) {
+    const asked = db.bills.find(b => b.id === billId);
+    if (asked && carriedInto(asked)) {
+      const end = carryChainEnd(asked), who = billRoomLabel(asked);
+      carriedNote = `Room ${esc(who.number)}'s ${perLabel(asked.period)} balance is included in the ${perLabel(end.period)} bill` +
+        (end.balance > 0 ? ', so the payment goes there.' : ', which has nothing left to pay.');
+      billId = end.balance > 0 ? end.id : null;
+    }
+  }
+  const activeBills = db.bills.filter(b => b.balance > 0 && !carriedInto(b)).sort((a, b) => b.period.localeCompare(a.period));
   // When editing, make sure the payment's bill is selectable even if it's now fully paid
   const editBill = editPay ? db.bills.find(b => b.id === editPay.billId) : null;
   const billOptions = editBill && !activeBills.some(b => b.id === editBill.id) ? [editBill, ...activeBills] : activeBills;
@@ -4357,6 +4428,7 @@ function openPaymentModal(billId = null, editId = null) {
         }).join('')}
       </select>
     </div>
+    ${carriedNote ? `<p id="pay-carried" style="margin:-.25rem 0 .75rem;font-size:.8125rem;color:var(--g700)">ℹ️ ${carriedNote}</p>` : ''}
     <div id="pay-bill-info" style="background:var(--g50);border-radius:var(--r);padding:.75rem;margin-bottom:1rem;font-size:.875rem;display:${selectedBill ? 'block' : 'none'}">
       ${selectedBill ? `<div style="margin-bottom:.375rem">${dueDateInfo(selectedBill).badge}</div><div><strong>Total Due:</strong> ${fmt(selectedBill.totalDue)} &nbsp; <strong>Paid:</strong> ${fmt(selectedBill.paidAmount)} &nbsp; <strong>Balance:</strong> ${fmt(selectedBill.balance)}</div>` : ''}
     </div>

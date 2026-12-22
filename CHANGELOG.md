@@ -718,3 +718,14 @@ is wider than the screen (large text on a phone), fitAppError() pins it to the v
 detail-less cross-origin "Script error." is logged only. The error count moved into the title; appErrorText()
 puts the message before the stack, shows "No details" for empty rejections and never throws. The Billing
 warning says to tap Dismiss first. Dismiss uses a white fill with a red border (visible against the banner).
+## 2026-12-22 — TASK-031 Bills settle to the centavo; a carried balance cannot be paid twice
+New money(x) (round to the centavo) and billStatus(balance, paid). computeBill() (both branches), recalcBill(),
+retotalBill() and recomputeBillsFrom() round totalDue and balance and take status from the rounded balance.
+New nextPer(), carryBalanceChange(), carriedInto(), carryChainEnd(). recalcBill() now passes the change in a
+bill's balance on to the following months' legacy bills of that room (prevBalance, totalDue, balance, status +=
+the change; one persistUpsert per bill; stops at a missing month, an arrangement bill or a managed room).
+carriedInto(bill) = the next month's bill when its prevBalance covers this bill's balance (and a Phase 1
+arrangement did not block the carry). openPaymentModal(): carried bills are not listed for new payments; Pay on a
+carried bill selects the chain's latest bill (or nothing if that is settled) and says why (#pay-carried).
+getOverdueBills(): one entry per chain (latest bill's balance; days late and month from the oldest unpaid bill
+in the chain, returned as "from"); renderOverdueAlerts() shows the month range. Editing payments unchanged.

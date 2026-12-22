@@ -1229,3 +1229,31 @@ details". 360×740 phone at 200% text on Billing with 1 pending change and unsav
 marker; 200% fits the visible width and scrolls.
 Pre-existing, not caused by this task: at 200% text on a 360 px phone the pages themselves are wider than the
 screen (Dashboard 511 px, Billing 476 px) and existing toasts are clipped. Recorded in ROADMAP Known issues.
+## 2026-12-22 — TASK-031 Bills settle to the centavo; a carried balance cannot be paid twice
+tests/billing-carry.spec.js 7/7 (6 of 7 fail on main 5653a92; the arrangement-stop test passes on both, as
+main never carries). Full suite 265/265 with 3 workers.
+Worked examples (room 102; own charges as rent; today 20 Jul 2026):
+- Float: due 0.1 + 0.2 = 0.30000000000000004, pay 0.3 → paid 0.3, balance 0, paid (main: balance 5.6e-17,
+  partial). retotalBill rent 1000.1 + water 0.2 + extras 0.1 + 0.2, paid 1000.6 → total 1000.6, balance 0, paid.
+- Chain: Apr 1,000 unpaid; May 1,500 + prev 1,000 = 2,500; Jun 2,000 + prev 2,500 = 4,500.
+  Pay Apr 1,000 → Apr 0 paid; May prev 0, total 1,500, balance 1,500; Jun prev 1,500, total 3,500, balance
+  3,500 (main: May 2,500 and Jun 4,500 unchanged = the 1,000 charged twice). Three bill upserts (apr, may, jun),
+  each a single row with user_id. Delete that payment → May 2,500, Jun 4,500 again.
+- Hand-adjusted carry: May prev 1,200 (Apr owed 1,000). Pay Apr 400 → Apr 600 partial; May prev 800, total
+  2,300; Jun prev 2,300, total 4,300 (the 200 offset is kept).
+- Phase 1: legacy Oct 1,000 → Nov arrangement bill prev 1,000, total 1,500. Pay Oct 1,000 → Oct 0; Nov stays
+  prev 1,000, balance 1,500 (arrangement snapshots are frozen, as in recomputeBillsFrom).
+- Payment form on the chain: options list Jun, not Apr or May. Pay on Apr → Jun selected, amount 4,500, note
+  "Room 102's April 2026 balance is included in the June 2026 bill, so the payment goes there." Record → Jun 0,
+  paid; Apr still shows 1,000 (settled through Jun). Pay on May afterwards → "...which has nothing left to pay",
+  nothing selected.
+- Edit payment pa (200 → 300) on Apr (Apr paid 200, May prev 800, Jun prev 2,300): edit form opens on Apr, no
+  note; Apr balance 700; May prev 700, balance 2,200; Jun prev 2,200, balance 4,200.
+- Overdue (≥ 7 days): chain Apr–Jun → one entry: Jun balance 4,500, from Apr, 76 days (Apr due 5 May), month
+  "April 2026 – June 2026". Room 101: Apr 4,120 and May 3,000 with May prev 0 (does not cover Apr) → two
+  entries, 76 and 45 days. Card total ₱11,620.00 = 4,500 + 4,120 + 3,000 (main: Apr, May and Jun of room 102
+  all listed, 1,000 + 2,500 + 4,500 for one debt of 4,500). After paying Jun 4,500 → room 102 leaves the list.
+UI verification (screenshots in the scratch folder, viewed): t31-overdue-360.png, t31-overdue-1280.png (range
+fits, no sideways scroll at 360 or 1280), t31-pay-360.png (note above the bill details).
+Not verified: production data. Existing mismatched carries found by the health check are not corrected by this
+change (only future payment changes move by the difference). Pending human: real-device check.

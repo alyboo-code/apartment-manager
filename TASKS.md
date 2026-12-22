@@ -1605,3 +1605,43 @@ suite 258/258; main fast-forwarded to 6461f32 (no force); Pages run success; liv
 6461f32; phone-dashboard, error-banner and smoke specs (22) pass against the live URL. Follow-ups (pre-existing,
 from review): saved Dashboard sort on Balance/Status throws when a No bill / On hold row is present; overdue
 actions past the card edge at 768 px; credit shown as "₱-500.00".
+
+### TASK-031 — Bills settle to the centavo; a carried balance cannot be paid twice
+owner: builder (claude2)
+status: review
+Risk: High
+Execution: Solo
+Source: owner approval 2026-12-22 ("Approve health check + billing follow-ups"); reviewer follow-ups in REVIEW.md
+(TASK-028 should-fix: float status; carried balances). Production health check 2026-12-22 found carried balances
+that no longer match last month's balance after an older bill was paid.
+
+Objective: (1) a bill paid in full can stay "partial" because of float tails (0.1 + 0.2 = 0.30000000000000004).
+(2) A legacy bill's prevBalance is the previous month's balance when the bill was made. If the older bill is then
+paid, the newer bill still includes the old amount, so the tenant is charged twice; the overdue list and the
+payment form also offer both bills, and its total counts the carried amount twice.
+
+Files: index.html (money(), billStatus(), carriedInto(), carryChainEnd(), carryBalanceChange(); computeBill(),
+recalcBill(), retotalBill(), recomputeBillsFrom(), getOverdueBills(), renderOverdueAlerts(), openPaymentModal());
+tests/billing-carry.spec.js; CHANGELOG.md, TEST_REPORT.md (worked examples), REVIEW.md (reviewer).
+
+Acceptance:
+- Money is rounded to the centavo wherever a bill total, paid amount or balance is computed (computeBill both
+  branches, recalcBill, retotalBill, recomputeBillsFrom). Status: paid when the rounded balance <= 0, partial when
+  paid > 0, else unpaid. 0.1 + 0.2 due, 0.3 paid → balance 0, paid.
+- When a payment is added, edited, deleted or undone on a bill, the change in its balance is carried by the same
+  amount into the following months' bills of that room (prevBalance, totalDue, balance, status), one month at a
+  time while the next month's bill exists and is a legacy bill (no arrangement, room not managed) — the same
+  scope as recomputeBillsFrom(). Each changed bill is saved through persistUpsert, one row at a time. An existing
+  offset (hand-adjusted carry) is kept: only the change is applied.
+- A bill whose balance was carried into the next month's bill (next bill exists and, if it has an arrangement,
+  carryBlocked is false) is "carried". New payments are not offered on carried bills: the payment form lists only
+  bills that are not carried; Pay on a carried bill opens the room's latest bill in the chain with a one-line note
+  saying the balance is included there. Editing an existing payment is unchanged.
+- Overdue list: one entry per room — the chain's latest bill (its balance is the room's running total), shown
+  only if that balance > 0; days late and the bill month come from the oldest bill in the carried chain that still
+  has a balance > 0. The card total therefore counts each peso once. Reminders use the same entries.
+- No change to schema, loadDB, persistUpsert/persistDelete, outbox, user scoping, Phase 1 arrangement amounts or
+  Restore.
+- Worked examples in TEST_REPORT.md for every rule above.
+
+Gate: red zone (Hard Rule 7, bill and payment arithmetic) → `approved`, held for the owner's merge.
