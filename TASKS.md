@@ -1569,7 +1569,7 @@ swipe (fitAppError fixes width, not vertical position).
 
 ### TASK-030 — Compact Dashboard on phones
 owner: builder (claude2)
-status: approved
+status: done
 Risk: Low
 Execution: Solo
 Source: owner-approved audit item 4, 2026-12-22.
@@ -1600,3 +1600,8 @@ Acceptance:
 Gate: UI only, reversible, no Hard Rule surface → `done`.
 Review 2026-12-22: REWORK — long tenant names cause horizontal scroll at 360/390 (must-fix); Moved Out badge clipped (should-fix). See REVIEW.md.
 Recheck 2026-12-22 (3f7a315): APPROVED, gate `done`. See REVIEW.md.
+Release evidence: integrated with main c9a991c (merge 6461f32; code diff identical to the reviewed b818831..3bc0454);
+suite 258/258; main fast-forwarded to 6461f32 (no force); Pages run success; live index.html, sw.js, manifest =
+6461f32; phone-dashboard, error-banner and smoke specs (22) pass against the live URL. Follow-ups (pre-existing,
+from review): saved Dashboard sort on Balance/Status throws when a No bill / On hold row is present; overdue
+actions past the card edge at 768 px; credit shown as "₱-500.00".

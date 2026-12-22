@@ -4,12 +4,17 @@
 
 **Milestone:** Fix the billing-correctness defects the code audit surfaced (BQ-002…BQ-006)
 **Active task:** owner-approved stability fixes from the 2026-12-22 audit. Released: Manila dates (1, TASK-026),
-payment prefill (3, TASK-028), paged loading past 1,000 rows (2, TASK-027), error banner (5, TASK-029). Next:
-compact phone dashboard (4, TASK-030, in review recheck).
+payment prefill (3, TASK-028), paged loading past 1,000 rows (2, TASK-027), error banner (5, TASK-029), compact phone
+dashboard (4, TASK-030). All five approved audit fixes are live; no active task.
 **Owner:** Builder / independent reviewer
 **Blockers:** none. Updated 2026-12-22.
 
 ## Last shipped
+
+**TASK-030 — Compact Dashboard on phones — released 2026-12-22** (main 6461f32). On phones each room is one
+compact row (room, tenant, status, balance, Pay); the overdue list shows the 5 most overdue with Show all. The
+Dashboard at 360 px went from ~9,200 px to ~3,200 px tall. Desktop unchanged. Overdue names are now escaped. Live
+files match 6461f32; 22 dashboard, banner and smoke checks pass on the live page. Real-phone check pending (owner).
 
 **TASK-029 — A visible banner when a script error escapes — released 2026-12-22** (main 3687dee). If a script
 error or unhandled rejection escapes, a red bar says something went wrong, whether saved changes are safe, waiting
