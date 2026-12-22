@@ -2889,3 +2889,33 @@ Tests (server on 4173 served aa4871d's index.html, SHA-256 matched):
   git status was clean) and pass on aa4871d.
 Verdict: **REWORK** → status: codex. Gate when approved: **approved**, held for human merge (red zone,
 Hard Rule 7 surface).
+Recheck 2: 3932b3d (same reviewer context). Diffs read: d4ec19c..3932b3d, b8e46b2..3932b3d and the whole
+a12547d..3932b3d. Verdict: APPROVED.
+Must-fix resolved. restoreBillingEdits() now decides per room. billingGridEdits() stores, for each edited
+room, a signature of every prev/curr/persons/wifi/away input that room was rendered with (billingRoomRendered():
+id plus rendered value, in DOM order). After the rebuild, the room's typed values come back only if the
+signature is identical. Otherwise none do: the bill changed underneath, the room turned caretaker or held,
+or the room disappeared. Matching signatures guarantee the same input ids exist, so the restore never
+touches a missing element.
+Paths re-checked:
+- Save Bill, Reset: the room's own edits are discarded.
+- Save All: discards the rooms with a computed bill; rooms it skipped keep their edits.
+- Quick Entry: discards the rooms it saved; any other change shows up through the signature check.
+- Payments, charges, balance re-sync, due-date correction, the electricity recompute and deletePayment
+  undo: they change no input defaults, so edits are kept as intended.
+- refresh/renderAll while Billing is hidden: a changed room is dropped; unchanged rooms keep their edits.
+- Month or user change: starts clean.
+Acceptance: criteria 1-7 hold. Hard Rules 3-6 remain untouched: computeBill(), saveBill(),
+persistUpsert()/persistDelete(), the outbox, loadDB(), refreshFromCloud(), schema and auth are unchanged.
+Saves still read the visible inputs.
+Nit (not blocking): the signature covers rendered input values only, not whether a bill exists. Another
+device's bill could arrive with every input default unchanged; the only realistic case is a bill saved with
+a blank reading (currReading 0 renders as empty). The room would then keep its typed values, and Save All
+would save them over that blank bill. That is the intended re-entry flow for a blank bill, so it is
+acceptable.
+Tests (server on 4173 served 3932b3d's index.html, SHA-256 matched):
+- Suite at 3 workers: 221/221 passed.
+- The new per-room spec fails on aa4871d's index.html (swapped in temporarily, then restored; hash matched
+  and git status was clean): 1 failed, 10 passed.
+Verdict: **APPROVED** → status: approved. Gate: **approved**, held for human merge. The Billing grid feeds
+bill saves (Hard Rule 7 surface; Risk: High), and D-032 holds red-zone work for the owner.
