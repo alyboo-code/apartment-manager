@@ -3495,3 +3495,63 @@ The tests are meaningful for the clean-chain cases but miss every counter-exampl
 were built with prev = the older balance, except the Room 101 fixture, which is never paid.
 Verdict: **REWORK** → status: codex. Gate when approved: **approved** (held for the owner's merge). This is
 Hard Rule 7 bill and payment arithmetic plus multi-row bill writes, so it never auto-ships.
+
+## 2026-12-22 — TASK-031 recheck (rework 00137c4) — REWORK
+Reviewer: independent, fresh context (claude2). Branch task-031-billing-carry @ 00137c4. Diff 9b33589..00137c4:
+carries(), carryBalanceChange(), carriedInto() and getOverdueBills() in index.html; 5 new tests; CHANGELOG and
+TEST_REPORT. Ports 4173 and 4174 served index.html byte-identical to the worktree (sha256 dcdbb39a…). The UI code
+is unchanged since the first review (renderOverdueAlerts and #pay-carried untouched), so it was not re-rendered.
+First-review must-fixes:
+1. FIXED. A carry moves only into a bill that carried the old balance, hop by hop.
+   - April 4,120 with May prev 0 → May stays 3,000.
+   - April raised to 1,200 with May prev 1,000 → May stays prev 1,000.
+   - Deleting a pre-change April payment (May still holding the stale 1,000) → May stays 2,500. The stricter
+     rule stops at the old mismatch and does not move it further, as claimed.
+   Re-checked that changes which should move still move:
+   - May made after April was paid (prev 0); delete that payment → May prev 1,000, total 2,500, one overdue
+     entry 2,500 from April, 76 days.
+   - Three months with May partly paid: pay April 1,000 → May prev 0; June prev 1,000.
+   - Overpay April by 1,500 → May prev −500; delete it → May prev 1,000 again.
+   - A float tail on April (1,000.0000001) still matches May's prev 1,000.
+   - Hand-raised carry (May prev 1,200): pay April 1,000 → May prev 200.
+2. FIXED. Overdue entries are the bills with a balance that are not carried, so they agree with the Pay
+   redirect.
+   - Legacy Oct 1,000 → Nov arrangement 1,500: one entry, Nov from Oct.
+   - Pay 600 on Nov → the entry shows 900. Its reminder uses the arrangement wording at ₱900.00.
+   - carryBlocked true: Oct is listed alone and Nov is not.
+   - An arrangement bill with no legacy month before it is not listed, as before.
+   - The builder's form-path test covers Pay → Record → the room leaves the list.
+3. PARTLY FIXED. The builder said "Not confirmed" months are skipped in the walk back. They are not: the loop
+   stops at the first month whose legacyDueDate() is null. The builder's test passes only because the
+   undated month (April) is the oldest one. With an undated month in the middle or at the chain end, real
+   overdue debt still disappears (chain April 1,000 → May 1,500 + 1,000 → June 2,000 + 2,500, nothing paid):
+   - May Not confirmed, today 8 Jul: the walk from June stops at May, so "from" = June (due 5 Jul, 3 days late).
+     The room is not listed although April is 64 days late. Main lists April (1,000, 64 days). The debt reappears
+     on 12 Jul.
+   - May and June both Not confirmed, today 20 Jul: "from" = June, which has no due date, so the room is
+     dropped completely, with ₱4,500 owed and April 76 days late. Main lists April (1,000, 76 days). The room
+     stays off the list until a later month has a confirmed due date.
+   The owner sets "Not confirmed" per bill (D-053), so consecutive undated months are realistic.
+Must-fix:
+1. In getOverdueBills(), walk back through undated legacy bills instead of stopping at them, and set "from"
+   only to bills that have a due date. For example, keep the walk going on `prev`, and update `from` only when
+   legacyDueDate(prev) is set. When the chain end itself is undated, use the oldest dated bill in the chain.
+   Add tests for both scenarios above: "from" should be April, 64 days on 8 Jul and 76 days on 20 Jul.
+Should-fix / known limitations (not blocking):
+- A hand-lowered carry (May prev 800 while April owed 1,000) is not a carry by the new rule. Paying April 1,000
+  leaves May at prev 800, total 2,300, so the 800 is charged twice. Before the payment, the overdue card lists
+  April 1,000 and May 2,300, which also counts 800 twice. This matches main and errs against the tenant rather
+  than the landlord. It is ambiguous, so record it in the ROADMAP Known issues or the health check rather than
+  guessing.
+- A hand-raised carry that is paid in full and then the payment deleted (April 1,000, May prev 1,200 → 200 →
+  delete) leaves May at prev 200 and lists April 1,000 again on its own. The total is right (2,700) and nothing
+  is counted twice; it is just not re-merged into the chain.
+- Carried from the first review: reminder wording names only the chain end's month; days late can be
+  overstated. Release condition (owner): repair the existing production mismatches before merging. The new rule
+  no longer compounds them, but the old double charges stay until repaired.
+Hard Rules 3–6: unchanged from the first review. Single-row persistUpsert calls with user_id, and no change to
+loadDB(), the outbox, classifyWriteError() or scoping.
+Tests: billing-carry 12/12 within the full suite; full suite at 3 workers 270/270, no flakes. Reviewer
+counter-example spec (8 cases) deleted; worktree clean before commit.
+Verdict: **REWORK** → status: codex (one must-fix, small and contained to getOverdueBills()). Gate when approved:
+**approved**, held for the owner's merge (Hard Rule 7 red zone).

@@ -1608,7 +1608,7 @@ actions past the card edge at 768 px; credit shown as "₱-500.00".
 
 ### TASK-031 — Bills settle to the centavo; a carried balance cannot be paid twice
 owner: builder (claude2)
-status: review
+status: codex
 Risk: High
 Execution: Solo
 Source: owner approval 2026-12-22 ("Approve health check + billing follow-ups"); reviewer follow-ups in REVIEW.md
