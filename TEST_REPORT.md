@@ -1039,3 +1039,15 @@ Real data (read-only local copy of the owner's rows, private, not in repo): tota
 wording present.
 Review should-fix recheck: full suite 192/192. Added assertion: a payment with legacy mode "cash"
 (₱70) appears as "Method not recorded: ₱70.00" and no "Physical cash" line.
+## 2026-12-21 — TASK-006 Billing-cycle selectors open on the month being billed
+Full suite 197/197 (5 new in tests/period-defaults.spec.js, browser clock fixed per test). 3 of the 5
+fail on origin/main (all selectors on the current month), proving they detect the defect.
+Worked cases (date → dash/bill/bs | pay/exp/mort/rep):
+- 2026-12-10 → November 2026 | December 2026.
+- 2026-12-25 → December 2026 | December 2026 (boundary day itself uses the current month).
+- 2027-01-10 → December 2026 (year rolled back) | January 2027.
+- 2025-01-05 → December 2024 | January 2025; year options 2024, 2025, 2026 (2024 added only because
+  it is the defaulted year); month lists still 12 options.
+- Manual change: Billing set to June 2026 stays selected; getPer('bill-m','bill-y') = 2026-06 and the
+  grid renders for June.
+Other tests run on the real date (2026-12-21, before the 25th) with the new defaults and all pass.

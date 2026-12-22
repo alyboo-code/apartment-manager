@@ -5063,7 +5063,12 @@ function initPeriodSels() {
   const now = new Date();
   const cm = now.getMonth();
   const cy = now.getFullYear();
-  const startY = Math.min(2025, earliestDataYear());
+  // Billing-cycle screens open on the month being billed: the previous month until the 25th (the
+  // boundary renderNotices() uses), then the current month. Transaction screens stay on today's month.
+  const cycle = new Set(['dash', 'bill', 'bs']);
+  const prev = new Date(cy, cm - 1, 1), usePrev = now.getDate() < 25;
+  const cycleM = usePrev ? prev.getMonth() : cm, cycleY = usePrev ? prev.getFullYear() : cy;
+  const startY = Math.min(2025, earliestDataYear(), cycleY);
 
   ['dash', 'bill', 'pay', 'exp', 'mort', 'bs', 'rep'].forEach(prefix => {
     const mSel = document.getElementById(prefix + '-m');
@@ -5074,8 +5079,8 @@ function initPeriodSels() {
     for (let y = startY; y <= cy + 1; y++) {
       ySel.innerHTML += `<option value="${y}">${y}</option>`;
     }
-    mSel.value = cm;
-    ySel.value = cy;
+    mSel.value = cycle.has(prefix) ? cycleM : cm;
+    ySel.value = cycle.has(prefix) ? cycleY : cy;
   });
 }
 
