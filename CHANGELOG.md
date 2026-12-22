@@ -634,3 +634,13 @@ before the 25th of the device's month and to the current month from the 25th —
 boundary renderNotices() uses. Payments, Expenses, Mortgage and Reports keep the current month. The
 year list starts no later than the defaulted year (January 2025 → December 2024 is selectable); month
 lists and manual selection are unchanged. Checked today's code first: no existing work on this task.
+## 2026-12-22 — TASK-025 Billing grid re-render keeps other rooms' unsaved input
+renderBilling(discardRooms) now snapshots the grid's changed inputs (prev/curr/persons/wifi/away, compared
+with their rendered defaults) before rebuilding and restores them afterwards, then calls updateBillRow() for
+each affected room so its summary matches. It only does this when the same signed-in user re-renders the
+same month (key = user id + period); a month change or another user starts clean, as before. Rooms an action
+just saved or cleared are discarded so they show stored state: saveSingleBill → [roomId], generateAllBills →
+every room it attempted to save, resetBill → [roomId]. All other renderBilling() callers (payments, charges,
+balance re-sync, due-date correction, Quick Entry, period selectors) keep all edits. Behaviour note: leaving
+the Billing tab and returning in the same month also keeps typed input now. Save paths, computeBill(),
+persistence, the outbox, loadDB() and refreshFromCloud() are unchanged.

@@ -1104,3 +1104,20 @@ Worked cases (date → dash/bill/bs | pay/exp/mort/rep):
 - Manual change: Billing set to June 2026 stays selected; getPer('bill-m','bill-y') = 2026-06 and the
   grid renders for June.
 Other tests run on the real date (2026-12-21, before the 25th) with the new defaults and all pass.
+## 2026-12-22 — TASK-025 Billing grid re-render keeps other rooms' unsaved input
+Full suite 216/216 with 3 workers (7 new in tests/billing-grid-preserve.spec.js). The new spec passed 35/35
+with --repeat-each=5. Against the unfixed index.html (a12547d) 4 of the 7 fail: Save Bill, Save All skip,
+Reset and payment re-render each lose the typed value (expected "260"/"220"/"250"/"4", received ""/""/""/"2").
+Worked cases (period July 2026; seeded June readings give room 101 prev 150, room 102 prev 230;
+electricity 17/kWh, water 150/person, WiFi 300):
+- Room 102 typed curr 260, persons 3, WiFi on; room 101 curr 200 saved. 101's July bill stored curr 200,
+  persons 2 and shows "unpaid"; 102 keeps 260 / 3 / WiFi, kWh 30, TOTAL DUE equal to the value shown before
+  the save; no July bill exists for 102; billingGridDirty() true.
+- Save All with 101 curr 210 and 102 curr 220 (< 230): 101 saved (curr 210); 102 skipped, keeps 220 and the
+  "LOWER than previous" warning.
+- Reset of 101 (after editing it to 999): 101 bill deleted, inputs blank; 102 keeps 250.
+- fixBillBalance on 101: 101 keeps the unsaved persons edit 4; 102 keeps 250.
+- August selected then July again: no typed value carried over; grid clean.
+- Plain re-render with nothing typed: grid clean, 102 prev 230.
+- Session user changed then re-render: typed value not restored.
+No bill amount changes: computeBill() and the save paths are untouched (billing-math and write-path specs pass).

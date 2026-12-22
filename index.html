@@ -1859,7 +1859,7 @@ function resetBill(roomId, period) {
   const billId = bill.id;
   db.bills = db.bills.filter(b => !(b.roomId === roomId && b.period === period));
   persistDelete('bills', billId);
-  renderBilling();
+  renderBilling([roomId]);
   toast('Bill cleared — enter new readings');
 }
 
@@ -2369,8 +2369,37 @@ function renderTenants() {
 }
 
 // ======================== BILLING RENDER ========================
-function renderBilling() {
+// Unsaved Billing-grid input survives a re-render of the same month for the same signed-in user.
+// Save Bill, Save All, Reset, payments and charges all rebuild every room card; without this, one
+// room's save wiped readings typed into the others. Rooms an action just saved or cleared are
+// passed as discardRooms, so they show their stored state. A different month starts clean.
+let _billingRenderedKey = null;
+function billingGridEdits(discardRooms) {
+  const edits = [];
+  document.querySelectorAll('#billing-content input[id]').forEach(i => {
+    const m = /^(prev|curr|persons|wifi|away)-(.+)$/.exec(i.id);
+    if (!m || discardRooms.includes(m[2])) return;
+    if (i.type === 'checkbox') { if (i.checked !== i.defaultChecked) edits.push({ id: i.id, room: m[2], checked: i.checked }); }
+    else if (i.value !== i.defaultValue) edits.push({ id: i.id, room: m[2], value: i.value });
+  });
+  return edits;
+}
+function restoreBillingEdits(edits) {
+  const rooms = new Set();
+  edits.forEach(e => {
+    const el = document.getElementById(e.id);
+    if (!el) return;
+    if ('checked' in e) el.checked = e.checked; else el.value = e.value;
+    rooms.add(e.room);
+  });
+  rooms.forEach(r => { if (document.getElementById('curr-' + r)) updateBillRow(r); });
+}
+
+function renderBilling(discardRooms) {
   const p = getPer('bill-m', 'bill-y');
+  const renderKey = (_session && _session.user ? _session.user.id : '') + '|' + p;
+  const kept = _billingRenderedKey === renderKey ? billingGridEdits(Array.isArray(discardRooms) ? discardRooms : []) : [];
+  _billingRenderedKey = renderKey;
   // Active rooms always show; moved-out or inactive rooms still show for
   // months where they have a saved bill, so past records are never hidden.
   const rooms = db.rooms.filter(r => billEligible(r) || getBill(r.id, p))
@@ -2517,6 +2546,7 @@ function renderBilling() {
   });
 
   content.innerHTML = rows;
+  restoreBillingEdits(kept);
 }
 
 function updateBillRow(roomId) {
@@ -2570,7 +2600,7 @@ async function saveSingleBill(roomId) {
   const owner=_session.user.id;
   const accepted=await saveBill(billData);
   if (!_session || _session.user.id!==owner) return;
-  renderBilling();
+  renderBilling([roomId]);
   renderDashboard();
   if (accepted) toast(`Bill saved for Room ${getRoom(roomId).number}`);
 }
@@ -2581,6 +2611,7 @@ async function generateAllBills() {
   const owner=_session.user.id;
   let saved = 0;
   const skipped = [];
+  const attempted = [];
   for (const r of rooms) {
     if (billingHeld(r, p) || !document.getElementById('curr-' + r.id)) continue;
     const curr = +document.getElementById('curr-' + r.id).value;
@@ -2591,12 +2622,13 @@ async function generateAllBills() {
     const awayEl = document.getElementById('away-' + r.id);
     const away = !!(awayEl && awayEl.checked);
     const wifi = billingCaretaker(r,p) || away ? false : document.getElementById('wifi-' + r.id).checked;
+    attempted.push(r.id);
     if (await saveBill(computeBill(r.id, p, prev, curr, persons, wifi, away))) saved++;
     if (!_session || _session.user.id!==owner) return;
   }
   if (skipped.length) toast(`Skipped Room ${skipped.join(', ')} — current reading lower than previous`, 't-err');
   if (!saved) { if (!skipped.length) toast('Enter at least one current meter reading', 't-err'); return; }
-  renderBilling();
+  renderBilling(attempted);
   renderDashboard();
   toast(`${saved} bill(s) saved for ${perLabel(p)}`);
 }

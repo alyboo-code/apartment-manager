@@ -1404,3 +1404,33 @@ Acceptance:
   sentence, or unknown tenant payment-date explanations; the app's Cash Ledger still shows them.
   Amount-affecting notes (unknown funding, undated items, reported amounts, other current issues) kept.
 - Dynamic; no names, dates or amounts hardcoded; no IDs.
+
+### TASK-025 — Billing grid re-render keeps other rooms' unsaved input
+owner: builder (claude2)
+status: review
+Risk: High
+Execution: Solo
+Source: explicit owner request, 2026-12-22 ("choose the one that makes the app stable"); ROADMAP
+Known Issue "Saving one room re-renders the whole Billing grid" (found in TASK-005 review).
+
+Objective: Save Bill, Save All, Reset, payment/charge/balance actions all call renderBilling(), which
+rebuilt every room card from db and silently discarded readings, persons and WiFi/away toggles typed
+into rooms the action did not save. Keep those unsaved edits across a same-month re-render.
+
+Files: index.html (renderBilling + new billingGridEdits/restoreBillingEdits; renderBilling call sites in
+saveSingleBill, generateAllBills, resetBill); tests/billing-grid-preserve.spec.js; CHANGELOG.md,
+TEST_REPORT.md, REVIEW.md (reviewer), planning/ROADMAP.md, STATUS.md.
+
+Acceptance:
+- Save Bill for room A keeps room B's typed current/previous reading, persons, WiFi and away state;
+  room B's summary is recomputed from them (updateBillRow); room A shows its saved bill.
+- Save All keeps the typed input of rooms it skipped (reading lower than previous) and of rooms it did
+  not save; saved rooms show their stored state.
+- Reset clears the reset room's inputs and keeps other rooms' typed input.
+- Payment / charge / balance re-renders keep every room's typed input, including edits to saved bills.
+- A different month, or a different signed-in user, starts clean (no typed value carried over).
+- Kept input still counts as unsaved: billingGridDirty() stays true, so TASK-005's refresh hold applies.
+- No change to computeBill(), saveBill(), persistUpsert()/persistDelete(), the outbox, loadDB(),
+  refreshFromCloud(), schema or auth. Which values are saved is unchanged: saves still read the inputs.
+
+Gate: red zone (the Billing grid feeds bill saves; Hard Rule 7 surface) → `approved`, held for human merge.
