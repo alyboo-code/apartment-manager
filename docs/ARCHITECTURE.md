@@ -182,7 +182,8 @@ Deletes are hard deletes (`persistDelete()`), scoped by both `id` and `user_id`.
 - **Server-side RLS:** `supabase-schema.sql` enables row-level security on all seven tables and
   installs an `owner_all_<table>` policy with both `using (user_id = auth.uid())` and a matching
   `with check`. Second layer — Hard Rule 5 requires the client filter regardless.
-- **CSP:** `_headers` sets a Netlify CSP with an explicit `connect-src` allowlist (`self`,
+- **CSP:** `_headers` defines a Netlify-format CSP — **not applied by GitHub Pages, the current host**,
+  so production has no CSP today (ROADMAP known issue) — with an explicit `connect-src` allowlist (`self`,
   `*.supabase.co`, `wss://*.supabase.co`, `cdn.jsdelivr.net`), plus `frame-ancestors 'none'` and
   `X-Frame-Options: DENY`. A new external origin must be added there or it is blocked in production
   while working fine locally.

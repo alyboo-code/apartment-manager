@@ -3,10 +3,24 @@
 > Where the project is right now. The first thing any agent reads.
 
 **Milestone:** Fix the billing-correctness defects the code audit surfaced (BQ-002…BQ-006)
-**Active task:** TASK-002 — Fix "Go to Billing": correct target month, room, and nav highlight
-**Owner:** Codex
-**Blockers:** none. TASK-002…TASK-006 are Ready (`status: codex`) in priority order; `/go` builds
-TASK-002 first. Each is Risk High / Solo and lands `approved` (held for human merge) per D-032.
+**Active task:** none in progress — TASK-003, TASK-004, TASK-005 and TASK-006 are independently
+reviewed and `approved`, held for the owner's merge (see "Awaiting owner merge").
+**Owner:** Human (held merges)
+**Blockers:** none. Updated 2026-12-21; TASK-002 is done.
+
+## Awaiting owner merge
+
+Each branch starts from main a22d08f and is independently reviewed (fresh context), Risk High,
+gate `approved` (D-032). Not pushed, not deployed. Code changes do not overlap; the append-only docs
+(CHANGELOG, TEST_REPORT, REVIEW) and TASKS status lines are merged in an integration branch.
+
+- **TASK-005** (BQ-005) — background refresh keeps unsaved Billing readings: `task-005-billing-refresh`.
+- **TASK-004** (BQ-004) — Bill Sheet marks Phase 1 history records Moved Out (rest shipped in TASK-008):
+  `task-004-billsheet-moved-out`.
+- **TASK-003** (BQ-003) — Quick Entry grand total sums exact saved totals (credit sign kept); per-room
+  preview already matched: `task-003-quick-entry-total`. The July `task-003` branch is obsolete, kept.
+- **TASK-006** (BQ-006) — Dashboard/Billing/Bill Sheet open on the month being billed: `task-006-period-defaults`.
+- **Planning-doc cleanup** — this branch, `docs-planning-cleanup`.
 
 ## Last shipped
 

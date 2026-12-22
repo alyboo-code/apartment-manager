@@ -27,8 +27,9 @@ a browser. Persistence is Supabase (Postgres + Auth) over seven tables — `room
 `payments`, `expenses`, `maintenance`, `mortgages`, `settings` — every row scoped by `user_id`,
 with the Supabase JS client loaded from CDN under an SRI hash. Writes are per-row upserts; a write
 that fails goes to a localStorage outbox (`apt_outbox`) and replays on reconnect. A service worker
-makes it installable on a phone. Deploys by pushing `main` to GitHub, from which Netlify serves the
-repo (`_headers` supplies the CSP and security headers).
+makes it installable on a phone. Deploys by pushing `main` to GitHub, from which GitHub Pages serves
+the repository root. `_headers` holds the intended CSP and security headers in Netlify format, but
+GitHub Pages does not apply it (see Deploy).
 
 Core files:
 - `index.html` - the entire application. Markup, CSS, and all JS. Everything below lives inside it.
@@ -40,7 +41,7 @@ Core files:
   in-memory db. The single most destructive function in the app.
 - `index.html` → `doLogin()` / `doLogout()` - the whole auth surface.
 - `supabase-schema.sql` - table definitions and row-level security policies.
-- `_headers` - Netlify CSP and security headers for the deployed site.
+- `_headers` - intended CSP and security headers (Netlify format). Not applied by GitHub Pages, the current host.
 - `sw.js`, `manifest.webmanifest` - service worker and PWA install manifest.
 
 This file is the router. Read it first, then load only the docs needed for the current work.
@@ -354,15 +355,21 @@ git commit -m "..."
 git push origin main
 ```
 
-Remote is `https://github.com/alyboo-code/apartment-manager.git`. The presence of `_headers`
-(a Netlify-format file) indicates Netlify serves the repo, which would redeploy automatically on
-push, typically within a minute.
+Remote is `https://github.com/alyboo-code/apartment-manager.git`. **GitHub Pages** serves `main`
+(legacy build from the repository root) at https://alyboo-code.github.io/apartment-manager/ —
+verified at the Phase 1 release (2026-12-09) and at every release since. A push is usually live in
+one to two minutes. To verify a release:
 
-> ⚠ **UNVERIFIED.** There is no `netlify.toml`, no `.github/workflows/`, and no other host config
-> in the repo, so the Netlify site-to-repo link could not be confirmed from the code alone.
-> Before an agent relies on this unattended, confirm the connection in the Netlify dashboard and
-> replace this block with the site name and the observed deploy time. Until then, treat a push as
-> "probably live in about a minute" and verify in the browser.
+- `gh run list -R alyboo-code/apartment-manager -L 3` — the "pages build and deployment" run for the
+  pushed commit must be `completed success`. (`gh api repos/alyboo-code/apartment-manager/pages/builds/latest`
+  also reports `built`, but its `commit` field can lag one push behind.)
+- The live `index.html`, `sw.js` and `manifest.webmanifest` must be byte-identical (SHA-256) to the
+  commit, then load the live page and check for script errors.
+
+> ⚠ **`_headers` is not applied.** GitHub Pages ignores Netlify-format `_headers`, so production has
+> no CSP, `X-Frame-Options` or other headers from it — only GitHub's own HSTS. Recorded as a known
+> issue in `planning/ROADMAP.md`; fixing it (a host that applies headers, or an in-page CSP) is a
+> separate, reviewed red-zone change.
 
 Because `main` is production and there is no rollback automation, a red-zone change (Hard Rules
 3-7) landing here is unrecoverable by pushing again — the data damage is already done. That is the
