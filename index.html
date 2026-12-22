@@ -913,30 +913,37 @@ function readFailure(failed) {
 
 // Every row one user owns in a table, read in pages. Supabase caps a single request at the project's
 // max rows (1,000 by default) and reports NO error when it cuts the list short, so a plain select
-// silently loses rows once a table grows (and a Backup taken from that is partial). An exact count
-// drives the loop, so a lower server cap still reads everything; a stable order prevents page overlap.
-// Any mismatch (count changed mid-read, short or overlapping pages) resolves as an error, never as a
-// partial list (Hard Rule 4). Resolves like a Supabase query: { data, error }.
+// silently loses rows once a table grows (and a Backup taken from that is partial).
+// Pages are keyed by id ("ids after the last one read"), not by position: if another device deletes
+// one row and adds another between two requests, position paging would shift and skip an untouched
+// row, while id paging reads every row that exists for the whole load exactly once. Each page's exact
+// count is the number of rows still to come, so a lower server cap still reads everything. Anything
+// inconsistent (missing count, rows promised but none returned, a repeated id) resolves as an error,
+// never as a partial list (Hard Rule 4). Resolves like a Supabase query: { data, error }.
 const READ_PAGE = 1000;
 async function selectAllOwned(table, owner) {
   const fail = message => ({ data: null, error: { message: `${table}: ${message}`, details: null, hint: null, code: 'PARTIAL_READ' } });
   try {
     const rows = [], ids = new Set();
-    let expected = null;
-    do {
-      const page = await _sb.from(table).select('*', { count: 'exact' }).eq('user_id', owner)
-        .order('id').range(rows.length, rows.length + READ_PAGE - 1);
+    let lastId = null;
+    for (;;) {
+      let q = _sb.from(table).select('*', { count: 'exact' }).eq('user_id', owner);
+      if (lastId !== null) q = q.gt('id', lastId);
+      const page = await q.order('id').limit(READ_PAGE);
       if (!page || page.error) return { data: null, error: page ? page.error : { message: 'no response' } };
       if (!Number.isSafeInteger(page.count) || page.count < 0 || !Array.isArray(page.data)) return fail('row count unavailable; retry');
-      if (expected !== null && page.count !== expected) return fail('rows changed while loading; retry');
-      if (!page.data.length && rows.length < page.count) return fail(`loaded ${rows.length} of ${page.count} rows; retry`);
-      expected = page.count;
+      if (page.data.length > page.count) return fail('more rows than counted; retry');
+      if (!page.data.length) {
+        if (page.count > 0) return fail(`${page.count} more rows were counted but none returned; retry`);
+        break;
+      }
       for (const row of page.data) {
-        if (ids.has(row.id)) return fail('overlapping pages; retry');
+        if (ids.has(row.id)) return fail('a row was returned twice; retry');
         ids.add(row.id); rows.push(row);
       }
-      if (rows.length > expected) return fail(`loaded ${rows.length} rows but ${expected} exist; retry`);
-    } while (rows.length < expected);
+      if (page.data.length === page.count) break; // every remaining row arrived in this page
+      lastId = page.data[page.data.length - 1].id;
+    }
     return { data: rows, error: null };
   } catch (e) {
     return { data: null, error: { message: e && e.message || String(e) } };

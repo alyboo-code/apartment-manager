@@ -38,36 +38,63 @@ test('every page of every table is still filtered by user_id', async ({ app, pag
     expect(JSON.stringify(s)).toContain('user-1');
 });
 
-test('rows changing mid-load refuse the load instead of showing a partial list', async ({ app, page }) => {
-  await boot(app, page, manyBills(1500), 1000);
-  const before = await page.evaluate(() => db.bills.length);
-  const r = await page.evaluate(async () => {
+// Another device deletes one row and adds another between two page requests (for example an outbox
+// replaying "reset bill" then "save bill"). Position paging would skip an untouched row; id paging cannot.
+async function changeBetweenPages(page, change) {
+  return page.evaluate(async change => {
     const real = _sb.from.bind(_sb); let calls = 0;
     _sb.from = t => {
       const q = real(t);
       if (t !== 'bills') return q;
-      const range = q.range.bind(q);
-      q.range = (a, b) => { if (++calls === 2) window.__TEST__.rows.bills.push({ ...window.__TEST__.rows.bills[0], id: 'arrived-mid-read' }); return range(a, b); };
+      // Hook whichever call ends a page request (limit for id paging, range for position paging).
+      const hit = () => {
+        if (++calls === 2) {
+          const rows = window.__TEST__.rows.bills;
+          if (change.remove) rows.splice(rows.findIndex(b => b.id === change.remove), 1);
+          if (change.add) rows.push({ ...rows.find(b => b.id === 'bulk-00000'), id: change.add });
+        }
+      };
+      const limit = q.limit.bind(q), range = q.range.bind(q);
+      q.limit = n => { hit(); return limit(n); };
+      q.range = (a, b) => { hit(); return range(a, b); };
       return q;
     };
-    try { await loadDB(); return { threw: false }; }
-    catch (e) { return { threw: true, isReadFailure: !!e.isReadFailure, tables: e.tables, detail: e.detail }; }
+    try { await loadDB(); return { threw: false, ids: db.bills.map(b => b.id) }; }
+    catch (e) { return { threw: true, detail: e.detail }; }
     finally { _sb.from = real; }
-  });
-  expect(r).toMatchObject({ threw: true, isReadFailure: true, tables: ['bills'] });
-  expect(r.detail).toContain('rows changed while loading');
-  expect(await page.evaluate(() => db.bills.length)).toBe(before); // the on-screen db is not swapped
+  }, change);
+}
+
+test('a delete plus an insert between pages never skips an untouched row', async ({ app, page }) => {
+  await boot(app, page, manyBills(1500), 1000);
+  const all = await page.evaluate(() => window.__TEST__.rows.bills.map(b => b.id));
+  const r = await changeBetweenPages(page, { remove: 'bill-1', add: 'zzz-new' });
+  expect(r.threw).toBe(false);
+  // Every untouched row and the new row load; bill-1 was already read in page 1 before it was deleted.
+  for (const id of all.filter(id => id !== 'bill-1')) expect(r.ids).toContain(id);
+  expect(r.ids).toContain('zzz-new');
+  expect(r.ids).toContain('bulk-00998'); // the row position paging skipped in review
+  expect(new Set(r.ids).size).toBe(r.ids.length);
+});
+
+test('a row added mid-load before the boundary is not needed for completeness; untouched rows all load', async ({ app, page }) => {
+  await boot(app, page, manyBills(1500), 1000);
+  const all = await page.evaluate(() => window.__TEST__.rows.bills.map(b => b.id));
+  const r = await changeBetweenPages(page, { add: 'aaa-early' }); // sorts before the page boundary
+  expect(r.threw).toBe(false);
+  for (const id of all) expect(r.ids).toContain(id);
+  expect(new Set(r.ids).size).toBe(r.ids.length);
 });
 
 test('a short page before the count is reached refuses the load', async ({ app, page }) => {
   await boot(app, page, manyBills(1500), 1000);
   const r = await page.evaluate(async () => {
     const real = _sb.from.bind(_sb);
-    _sb.from = t => { const q = real(t); if (t === 'payments') { const sel = q.select.bind(q); q.select = (c, o) => { const x = sel(c, o); const th = x.then.bind(x); x.then = (ok, ko) => th(res => ok({ ...res, data: [], count: 5 }), ko); return x; }; } return q; };
+    _sb.from = t => { const q = real(t); if (t === 'payments') { const lim = q.limit.bind(q); q.limit = n => { const x = lim(n); const th = x.then.bind(x); x.then = (ok, ko) => th(res => ok({ ...res, data: [], count: 5 }), ko); return x; }; } return q; };
     try { await loadDB(); return { threw: false }; } catch (e) { return { threw: true, tables: e.tables, detail: e.detail }; } finally { _sb.from = real; }
   });
   expect(r).toMatchObject({ threw: true, tables: ['payments'] });
-  expect(r.detail).toContain('loaded 0 of 5 rows');
+  expect(r.detail).toContain('5 more rows were counted but none returned');
 });
 
 test('cash handovers also load past the cap', async ({ app, page }) => {

@@ -153,7 +153,9 @@
     setHeader(name, value) { this._headers = { ...(this._headers || {}), [name]: value }; return this; }
     order(col) { this._order=col; return this; }
     range(from,to) { this._range=[from,to]; return this; }
-    limit() { return this; }
+    limit(n) { this._limit=n; return this; }
+    // Keyset paging: compared with the same ordering order() uses.
+    gt(col, val) { this._gt=[col,val]; return this; }
 
     maybeSingle() { this._single = true; return this; }
     single() { this._single = true; return this; }
@@ -210,9 +212,11 @@
         rows = Array.isArray(rows) ? rows : (rows ? [rows] : []);
         // Apply eq filters so user_id scoping is genuinely exercised, not assumed.
         for (const f of this._filters) rows = rows.filter(r => r && r[f.col] === f.val);
+        if(this._gt)rows=rows.filter(r=>String(r[this._gt[0]]).localeCompare(String(this._gt[1]))>0);
         const count=rows.length;
         if(this._order)rows=rows.slice().sort((a,b)=>String(a[this._order]).localeCompare(String(b[this._order])));
         if(this._range)rows=rows.slice(this._range[0],this._range[1]+1);
+        if(Number.isInteger(this._limit))rows=rows.slice(0,this._limit);
         if(__TEST__.readCap)rows=rows.slice(0,__TEST__.readCap);
         return Promise.resolve({ data: this._selectOptions&&this._selectOptions.head?null:rows.map(r => ({ ...r })), ...(this._selectOptions&&this._selectOptions.count?{count}:{}), error: null });
       }

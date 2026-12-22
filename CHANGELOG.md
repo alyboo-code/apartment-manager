@@ -671,3 +671,12 @@ insertion order, changing after updates); the Dashboard room list is now in room
 Not changed: Restore (replaceCloudWithDb) still lists ids with one select, so past the cap it would skip
 deleting some absent rows rather than delete more; making Restore complete is a separate decision. Backups
 taken before this release may be partial if a table was over the cap.
+## 2026-12-22 — TASK-027 review rework: page by id, not by position
+Review found position paging (range by offset) can skip an untouched row when another device deletes a row
+before the page boundary and inserts one after it between two requests (count unchanged, no overlap). Now
+selectAllOwned() pages by id: select('*',{count:'exact'}).eq('user_id',owner).gt('id',lastId).order('id')
+.limit(1000). Each page's count is the number of rows still to come; the load ends when a page holds all of
+them. Refused (PARTIAL_READ): missing count, count > 0 with an empty page, more rows than counted, a repeated
+id. A row changed mid-load is read in whichever state the request saw it; every row that exists for the whole
+load is read exactly once. Test stub gains gt() and a working limit(). loadCashFacts() is unchanged (insert-only
+ledger; an insert before the boundary shows up as an overlap and is refused, which is safe).

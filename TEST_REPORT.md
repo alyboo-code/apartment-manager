@@ -1153,3 +1153,11 @@ Known flake, pre-existing: quick-entry-total.spec.js fails ~2-3 of 40 repeats on
 (₱3,407,810.00 / ₱5,010.00). Cause found: openQuickEntry() focuses the first empty reading box 100 ms after
 opening; under load that timer fires while Playwright is typing and the digits land in another box. Not changed
 here; recorded in ROADMAP Known issues.
+## 2026-12-22 — TASK-027 review rework: page by id, not by position
+Full suite 228/228, 3 workers; tests/paged-load.spec.js now 7.
+- Reviewer's case: 1,502 bills, cap 1,000; between page 1 and page 2 another device deletes bill-1 and inserts
+  zzz-new. Now: all untouched rows load including bulk-00998, zzz-new loads, no duplicate ids (bill-1 was read
+  in page 1 before the delete). On e51366a (position paging) the same test fails: bulk-00998 missing.
+- A row inserted mid-load that sorts before the boundary: no error; every pre-existing row loads, no duplicates.
+- Count 5 with an empty page: refused, "5 more rows were counted but none returned".
+- Caps 1,000 and 400 with 2,502 bills: all load. User_id on every page. 1,201 handovers load.

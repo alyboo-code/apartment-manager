@@ -1440,7 +1440,7 @@ success; live index.html, sw.js, manifest SHA-256 = ece2f58; the 11 grid-preserv
 
 ### TASK-027 — Loading reads every row past Supabase's per-request cap
 owner: builder (claude2)
-status: codex
+status: review
 Risk: High
 Execution: Solo
 Source: owner-approved audit item 2, 2026-12-22. Done straight after TASK-026 because the production row
@@ -1455,11 +1455,12 @@ Files: index.html (new selectAllOwned(), loadedOrder(); loadDB() and loadHandove
 tests/paged-load.spec.js; CHANGELOG.md, TEST_REPORT.md, REVIEW.md (reviewer).
 
 Acceptance:
-- Each of rooms, bills, payments, expenses, maintenance, mortgages and cash_handovers is read in pages
-  (order by id, range) driven by an exact count, so any server cap (1,000 or lower) still reads every row.
+- Each of rooms, bills, payments, expenses, maintenance, mortgages and cash_handovers is read in pages keyed
+  by id (order by id, id > last id read, limit 1,000), with each page's exact count = rows still to come, so
+  any server cap (1,000 or lower) still reads every row, and a delete plus an insert by another device
+  between pages never skips an untouched row (review rework).
 - Every page keeps .eq('user_id', owner) (Hard Rule 5).
-- A count that changes mid-read, a short/empty page before the count is reached, overlapping pages or a
-  missing count resolve as { data: null, error } and loadDB() refuses the whole load (Hard Rule 4); the
+- A missing count, rows promised by the count but none returned, more rows than counted, or a repeated id resolve as { data: null, error } and loadDB() refuses the whole load (Hard Rule 4); the
   on-screen db is not swapped and the existing read-error screen shows the reason.
 - Loaded lists keep a meaningful order: rooms by room number; other tables by createdAt (ties keep id order).
 - settings (single row) unchanged. replaceCloudWithDb() / bulkReplaceCloud() unchanged (Restore's own id
