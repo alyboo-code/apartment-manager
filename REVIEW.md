@@ -2563,3 +2563,43 @@ mode and treats /^(cash|caretaker handover)$/i as no recorded method, so legacy 
 "Method not recorded" (new t5 assertion, ₱70); proven cash still comes only from channel(). STATUS.md
 has the "Awaiting owner merge" entry. No other code change; no new findings. Suite 192/192 (reviewer
 run). Verdict stays APPROVED; gate stays **approved** — held for human merge.
+
+## 2026-12-21 — TASK-006 Billing-cycle selectors default to the month being billed — APPROVED
+Independent fresh-context reviewer (claude2 subagent; not the builder context) reviewed b149626 against
+base a22d08f. Diff touches only initPeriodSels() plus a new test file and evidence/TASKS status.
+Checked every acceptance criterion:
+1. dash/bill/bs → previous month when the device date is before the 25th, current month from the 25th.
+   initPeriodSels() and renderNotices() both use device-local new Date(), so the boundary matches
+   exactly. Neither uses manilaToday(); for a device outside Asia/Manila near midnight on the 24th/25th
+   or a month end the preselected month can differ from Manila's by one day's worth of boundary, but
+   it is only a preselect with a visible label (dash-lbl, Billing header) and stays consistent with
+   the Dashboard notices, so no impact on stored data. Acceptable.
+2. pay/exp/mort/rep stay on the current month (asserted in all four dated tests).
+3. January rolls back to December of the prior year (new Date(cy, cm-1, 1)); startY now includes
+   cycleY, so the 2025-01-05 case lists 2024–2026 and selects December 2024; cy+1 upper bound unchanged.
+4. Month lists unchanged (12 options); only the year list can gain the defaulted prior year, which is
+   required for criterion 3. initPeriodSels() is called only from init(), so a manual choice is never
+   reset by refreshFromCloud/tab switches; manual-change test confirms getPer('bill-m','bill-y') and the
+   rendered grid follow it.
+Side effects: Dashboard stats (billed, collections, expenses, net), receipts and the room-row
+"Generate" button now follow the previous month together, and goGenerateBill() carries dash's period
+into Billing, so Dashboard → Billing agree. Notice buttons pass their own period (unchanged). Billing,
+saveSingleBill/generateAllBills, charges, Quick Entry, printAllBills and Bill Sheet all read bill-m/bs-m
+via getPer(), so a bill saved without touching the selector is written against the previous month —
+the intended month to bill before the 25th. No code assumes bill-m equals the current month:
+manilaToday() uses (room terms display, terms validation, cash ledger, handovers) are independent of
+the selectors; carry-forward uses prevPer(p) of the selected period, as before. Rep (cash ledger) stays
+current.
+Tests: reviewer run, local static server confirmed serving this worktree (sha256 match): 197/197 passed.
+New tests fix the browser clock per test; by inspection tests 1, 3 and 4 fail on main (current-month
+defaults; no 2024 year option), consistent with TEST_REPORT.
+Must-fix: none.
+Should-fix: none.
+Nits: (1) the header hdr-period still shows the current month while Dashboard opens on the previous
+month before the 25th; harmless (dash-lbl names the shown month) but could read as a mismatch.
+(2) Defaults are computed once at init, so an app left open across the 25th or a month end keeps the
+earlier default until reload (pre-existing behaviour). (3) Contract criterion 5's "32 tests" count is
+stale; suite is now 197.
+Gate: **approved** — held for human merge. The change is a UI default, but it decides which period an
+unattended bill save targets (billing data, Hard Rule 7 blast radius); the contract is Risk: High and
+D-032 says choose approved when torn.
