@@ -40,9 +40,9 @@ permanent data loss") was met by BQ-001 (TASK-001, merged) and the Phase 1 write
   Netlify-format `_headers`, so its CSP, `X-Frame-Options` and related headers are not applied; only
   GitHub's HSTS is served (checked 2026-12-21). Not scheduled. A fix (a host that applies headers,
   or an in-page CSP) is a separate red-zone security decision for the owner.
-- **Saving one room re-renders the whole Billing grid.** `saveSingleBill()` and `generateAllBills()`
-  call `renderBilling()`, so other rooms' unsaved readings (including rooms Save All skips because the
-  reading is lower than the previous one) are cleared. Found during TASK-005 review. Not scheduled.
+- ~~**Saving one room re-renders the whole Billing grid.**~~ **FIXED by TASK-025** (2026-12-22, held for
+  human merge): `renderBilling()` keeps other rooms' unsaved input on a same-month re-render unless the
+  stored bill changed underneath it. Found during TASK-005 review.
 - **A few UI tests can fail under parallel load.** Seen during the 2026-12-21 reviews with three
   workers: two bill-sheet layout tests (a different one each run) and once `phase1.spec.js` "billing
   preview and quick entry use the same snapshot arithmetic". Each passes alone and on reruns (the

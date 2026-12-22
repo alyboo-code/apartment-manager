@@ -102,3 +102,41 @@ test('typed input is never restored for a different signed-in user', async ({ ap
   await page.evaluate(() => { _session = { ..._session, user: { ..._session.user, id: 'someone-else' } }; renderBilling(); });
   await expect(page.locator('#curr-room-2')).toHaveValue('');
 });
+
+test('a room saved through Quick Entry shows the saved reading, not the older grid input', async ({ app, page }) => {
+  await openJuly(app, page);
+  await page.locator('#curr-room-2').fill('260');
+  await page.locator('#curr-room-1').fill('205'); // another room, untouched by Quick Entry
+  await page.evaluate(() => openQuickEntry());
+  await page.locator('#qe-curr-room-2').fill('270');
+  await page.evaluate(() => saveQuickEntry());
+  await expect.poll(() => julyBill(page, 'room-2')).toEqual({ curr: 270, persons: 1 });
+  await expect(page.locator('#curr-room-2')).toHaveValue('270');
+  await expect(page.locator('#curr-room-1')).toHaveValue('205');
+  // Save All now saves 101's typed reading and leaves 102 at Quick Entry's 270.
+  await page.evaluate(() => generateAllBills());
+  await expect.poll(() => julyBill(page, 'room-1')).toEqual({ curr: 205, persons: 2 });
+  expect(await julyBill(page, 'room-2')).toEqual({ curr: 270, persons: 1 });
+});
+
+test('a bill that arrives while the Billing tab is hidden replaces the older typed reading', async ({ app, page }) => {
+  await openJuly(app, page);
+  await page.locator('#curr-room-2').fill('260');
+  await page.locator('#curr-room-1').fill('205');
+  await page.evaluate(() => showTab('dashboard', navBtn('dashboard')));
+  // What a background refresh would deliver from another device: room 102's July bill at 280.
+  await page.evaluate(() => {
+    const june = getBill('room-2', '2026-06');
+    db.bills.push({ ...june, id: 'bill-other-device', period: '2026-07', prevReading: 230, currReading: 280, kWh: 50 });
+  });
+  await page.evaluate(() => showTab('billing', navBtn('billing')));
+  await expect(page.locator('#curr-room-2')).toHaveValue('280');
+  await expect(page.locator('#curr-room-1')).toHaveValue('205'); // unchanged underneath: kept
+});
+
+test('an input rendered with a non-numeric value is not treated as an edit', async ({ app, page }) => {
+  await openJuly(app, page);
+  await page.evaluate(() => { getRoom('room-2').persons = undefined; renderBilling(); });
+  expect(await page.evaluate(() => billingGridEdits([]).length)).toBe(0);
+  expect(await page.evaluate(() => billingGridDirty())).toBe(false);
+});

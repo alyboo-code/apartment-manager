@@ -2373,14 +2373,24 @@ function renderTenants() {
 // Save Bill, Save All, Reset, payments and charges all rebuild every room card; without this, one
 // room's save wiped readings typed into the others. Rooms an action just saved or cleared are
 // passed as discardRooms, so they show their stored state. A different month starts clean.
+// An edit is put back only if the rebuilt input was rendered with the same value as before, so a
+// bill that changed underneath it (Quick Entry, another device's refresh) is never overwritten.
 let _billingRenderedKey = null;
+function billingInputChanged(i) {
+  if (i.type === 'checkbox' || i.type === 'radio') return i.checked !== i.defaultChecked;
+  if (i.value === i.defaultValue) return false;
+  // Compare against the browser-sanitized rendered value, so an attribute the browser normalised
+  // (for example an empty or non-numeric number value) never counts as an edit.
+  const probe = document.createElement('input'); probe.type = i.type; probe.value = i.defaultValue;
+  return i.value !== probe.value;
+}
 function billingGridEdits(discardRooms) {
   const edits = [];
   document.querySelectorAll('#billing-content input[id]').forEach(i => {
     const m = /^(prev|curr|persons|wifi|away)-(.+)$/.exec(i.id);
-    if (!m || discardRooms.includes(m[2])) return;
-    if (i.type === 'checkbox') { if (i.checked !== i.defaultChecked) edits.push({ id: i.id, room: m[2], checked: i.checked }); }
-    else if (i.value !== i.defaultValue) edits.push({ id: i.id, room: m[2], value: i.value });
+    if (!m || discardRooms.includes(m[2]) || !billingInputChanged(i)) return;
+    if (i.type === 'checkbox') edits.push({ id: i.id, room: m[2], checked: i.checked, rendered: i.defaultChecked });
+    else edits.push({ id: i.id, room: m[2], value: i.value, rendered: i.defaultValue });
   });
   return edits;
 }
@@ -2389,7 +2399,8 @@ function restoreBillingEdits(edits) {
   edits.forEach(e => {
     const el = document.getElementById(e.id);
     if (!el) return;
-    if ('checked' in e) el.checked = e.checked; else el.value = e.value;
+    if ('checked' in e) { if (el.defaultChecked !== e.rendered) return; el.checked = e.checked; }
+    else { if (el.defaultValue !== e.rendered) return; el.value = e.value; }
     rooms.add(e.room);
   });
   rooms.forEach(r => { if (document.getElementById('curr-' + r)) updateBillRow(r); });
@@ -2622,8 +2633,9 @@ async function generateAllBills() {
     const awayEl = document.getElementById('away-' + r.id);
     const away = !!(awayEl && awayEl.checked);
     const wifi = billingCaretaker(r,p) || away ? false : document.getElementById('wifi-' + r.id).checked;
-    attempted.push(r.id);
-    if (await saveBill(computeBill(r.id, p, prev, curr, persons, wifi, away))) saved++;
+    const billData = computeBill(r.id, p, prev, curr, persons, wifi, away);
+    if (billData) attempted.push(r.id);
+    if (await saveBill(billData)) saved++;
     if (!_session || _session.user.id!==owner) return;
   }
   if (skipped.length) toast(`Skipped Room ${skipped.join(', ')} — current reading lower than previous`, 't-err');
@@ -4715,6 +4727,7 @@ async function saveQuickEntry() {
   const owner=_session.user.id;
   let saved = 0;
   const skipped = [];
+  const savedRooms = [];
   for (const r of rooms) {
     const currEl = document.getElementById('qe-curr-' + r.id);
     if (!currEl) continue;
@@ -4724,13 +4737,15 @@ async function saveQuickEntry() {
     if (curr < prev) { skipped.push(r.number); continue; }
     const persons = billingCaretaker(r,p)?1:+document.getElementById('qe-pers-' + r.id).value || 1;
     const wifi = billingCaretaker(r,p)?false:document.getElementById('qe-wifi-' + r.id).checked;
-    if (await saveBill(computeBill(r.id, p, prev, curr, persons, wifi))) saved++;
+    const billData = computeBill(r.id, p, prev, curr, persons, wifi);
+    if (billData) savedRooms.push(r.id);
+    if (await saveBill(billData)) saved++;
     if (!_session || _session.user.id!==owner) return;
   }
   if (skipped.length) { toast(`Room ${skipped.join(', ')}: reading lower than previous — fix before saving`, 't-err'); return; }
   if (!saved) { toast('Enter at least one reading', 't-err'); return; }
   closeModal();
-  renderBilling();
+  renderBilling(savedRooms);
   renderDashboard();
   toast(`${saved} bill(s) saved for ${perLabel(p)} ⚡`);
 }
@@ -6552,14 +6567,7 @@ let _lastRefresh = 0;
 function billingGridDirty() {
   const tab = document.getElementById('tab-billing');
   if (!tab || !tab.classList.contains('active')) return false;
-  return [...tab.querySelectorAll('#billing-content input')].some(i => {
-    if (i.type === 'checkbox' || i.type === 'radio') return i.checked !== i.defaultChecked;
-    if (i.value === i.defaultValue) return false;
-    // Compare against the browser-sanitized rendered value, so an attribute the browser normalised
-    // (for example an empty or non-numeric number value) never counts as an edit.
-    const probe = document.createElement('input'); probe.type = i.type; probe.value = i.defaultValue;
-    return i.value !== probe.value;
-  });
+  return [...tab.querySelectorAll('#billing-content input')].some(billingInputChanged);
 }
 async function refreshFromCloud() {
   if (_refreshing || _legacyUploading || !_session) return;

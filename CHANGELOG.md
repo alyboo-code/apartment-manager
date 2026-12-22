@@ -644,3 +644,13 @@ every room it attempted to save, resetBill → [roomId]. All other renderBilling
 balance re-sync, due-date correction, Quick Entry, period selectors) keep all edits. Behaviour note: leaving
 the Billing tab and returning in the same month also keeps typed input now. Save paths, computeBill(),
 persistence, the outbox, loadDB() and refreshFromCloud() are unchanged.
+## 2026-12-22 — TASK-025 review rework
+Must-fix 1 (Quick Entry) and 2 (bill arriving while Billing is hidden): billingGridEdits() records the value
+each input was rendered with, and restoreBillingEdits() puts an edit back only if the rebuilt input was
+rendered with that same value; if the stored bill changed underneath (Quick Entry save, another device's
+refresh, any other path), the stored value wins. saveQuickEntry() also passes the rooms it saved as
+discardRooms. Should-fixes: billingGridEdits() and billingGridDirty() share billingInputChanged() (the
+sanitized comparison), so a non-numeric rendered value is never an edit; generateAllBills() and
+saveQuickEntry() discard a room only when computeBill() returned a bill for it. Minor, accepted: after
+sign-out and sign-in as the same user, typed input on unchanged data can come back (own data, guarded by the
+rendered-value check). ROADMAP known issue closed and STATUS updated.

@@ -3,9 +3,10 @@
 > Where the project is right now. The first thing any agent reads.
 
 **Milestone:** Fix the billing-correctness defects the code audit surfaced (BQ-002…BQ-006)
-**Active task:** none — BQ-002…BQ-006 are all shipped (TASK-003…TASK-006 released 2026-12-21).
-**Owner:** Human (next priorities)
-**Blockers:** none. Updated 2026-12-21.
+**Active task:** TASK-025 — Billing grid re-render keeps other rooms' unsaved input (in review; red zone,
+held for human merge once approved).
+**Owner:** Independent reviewer, then Human (merge)
+**Blockers:** none. Updated 2026-12-22.
 
 ## Last shipped
 

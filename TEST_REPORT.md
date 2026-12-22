@@ -1121,3 +1121,12 @@ electricity 17/kWh, water 150/person, WiFi 300):
 - Plain re-render with nothing typed: grid clean, 102 prev 230.
 - Session user changed then re-render: typed value not restored.
 No bill amount changes: computeBill() and the save paths are untouched (billing-math and write-path specs pass).
+## 2026-12-22 — TASK-025 review rework
+Correction: the first run was 217 tests, not 216. Full suite now 220/220 with 3 workers (10 in
+tests/billing-grid-preserve.spec.js). The 3 new tests fail against the first TASK-025 version (b8e46b2) and
+pass now:
+- Grid 102 typed 260, 101 typed 205; Quick Entry saves 102 at 270 → grid shows 270 for 102 and 205 for 101;
+  Save All then stores 101 = 205 and leaves 102 = 270 (b8e46b2 showed 260 and would re-save 260).
+- Grid 102 typed 260, 101 typed 205; switch to Dashboard; a July bill for 102 at 280 arrives (as a refresh
+  would deliver it); back on Billing → 102 shows 280, 101 keeps 205 (b8e46b2 showed 260).
+- Room 102 persons undefined (rendered "undefined", sanitized empty) → no edit recorded, grid clean.
