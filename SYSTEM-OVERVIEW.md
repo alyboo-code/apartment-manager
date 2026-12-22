@@ -81,7 +81,7 @@ second Telegram message. See DECISIONS D-024/D-025/D-026/D-027 and `docs/09-auto
 ## The 7 Layers
 
 ### Layer 1 — The App
-Plain HTML/CSS/JS single-page app. Three files: `app.js`, `index.html`, `style.css`. No build step, no framework (DECISIONS D-001). Hosted on GitHub Pages — push to `main` and it's live in ~1 minute.
+Plain HTML/CSS/JS single-page app in one file, `index.html` (markup, CSS and all JS). No build step, no framework (DECISIONS D-001). Hosted on GitHub Pages — push to `main` and it's live in ~1 minute.
 
 ### Layer 2 — The Documentation System
 Three folders, each with a distinct job:

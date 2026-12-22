@@ -20,7 +20,8 @@ gate `approved` (D-032). Not pushed, not deployed. Code changes do not overlap; 
 - **TASK-003** (BQ-003) — Quick Entry grand total sums exact saved totals (credit sign kept); per-room
   preview already matched: `task-003-quick-entry-total`. The July `task-003` branch is obsolete, kept.
 - **TASK-006** (BQ-006) — Dashboard/Billing/Bill Sheet open on the month being billed: `task-006-period-defaults`.
-- **Planning-doc cleanup** — this branch, `docs-planning-cleanup`.
+- **Planning-doc cleanup** — `docs-planning-cleanup`. Land it only through `integrate-billing-fixes`
+  (which merges all five): on its own its TASKS.md would still show TASK-003…006 as unreviewed.
 
 ## Last shipped
 
@@ -187,13 +188,14 @@ failed refresh — rooms observed going 2 → 0 in a live session. Now folded in
 
 ## Needs human verification
 
-1. **The deploy target is unconfirmed.** `_headers` is a Netlify-format file and the remote is
-   `github.com/alyboo-code/apartment-manager`, but there is no `netlify.toml`, no
-   `.github/workflows/`, and no other host config in the repo — so the site-to-repo link could not
-   be verified from the code. `CLAUDE.md` → Deploy carries an explicit UNVERIFIED warning. Confirm
-   in the Netlify dashboard before any agent pushes unattended.
+1. ~~**The deploy target is unconfirmed.**~~ **RESOLVED 2026-12-21.** GitHub Pages serves `main`
+   (legacy build from the repository root), verified at the Phase 1 release and every release since;
+   `CLAUDE.md` → Deploy now records it and the release checks. Remaining issue: Pages does not apply
+   `_headers`, so production has no CSP (ROADMAP known issue).
 
-2. **An approval reply was swallowed — PROP-002..006 are still waiting on you.** On 2026-07-21 a
+2. ~~**An approval reply was swallowed — PROP-002..006 are still waiting on you.**~~ **RESOLVED** —
+   PROP-002…PROP-006 were approved on 2026-07-24 (digest reply) and became BQ-002…BQ-006 /
+   TASK-002…TASK-006. The parser issue below remains logged in `docs/AI_OS_NOTES.md`. Original note: On 2026-07-21 a
    Telegram decision reply arrived whose entire body was the word `Approve`
    (`captures/decisions/20260721T1750Z-46-decide.md`). `Apply-Decisions.ps1` parses clauses as a
    verb *followed by proposal numbers* (`approve 2 3`, `approve 2-6`), or the convenience words

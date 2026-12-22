@@ -2749,3 +2749,48 @@ stale; suite is now 197.
 Gate: **approved** — held for human merge. The change is a UI default, but it decides which period an
 unattended bill save targets (billing data, Hard Rule 7 blast radius); the contract is Risk: High and
 D-032 says choose approved when torn.
+
+## 2026-12-21 — Planning-doc cleanup (docs-planning-cleanup) + integration check (integrate-billing-fixes) — A: REWORK · B: APPROVED
+Independent fresh-context reviewer (claude2 subagent; not the builder or integrator context).
+A) docs-planning-cleanup, c6e87d9 vs base a22d08f (= origin/main). Docs only (8 files, no code).
+Status evidence: all seven cited commits (3fbf87b, b1dd942, baa9215, 2021290, bea51f6, 5e77765,
+9866484) and their branch tips (task-018-bill-due-correction, task-017, task-016, task-015, task-014,
+task-013, task-012) pass `git merge-base --is-ancestor … origin/main`; TASK-012…018 approved → done is
+backed. TASKS.md diff contains only those seven status lines plus one "release evidence" line each;
+24 `### TASK-NNN — ` headings and bare `status:` lines still parse. ROADMAP keeps `## Current Objective`
++ bold line (Generate-Digest regex returns the new objective). Known-issue claims verified: no
+`typeof mortgages` in index.html; loadDB() filters results on `r.error`; TASK-001 commit 3aa21db is in
+origin/main; index.html has no http-equiv; live `curl -sI` of the Pages URL serves only HSTS (no CSP,
+no X-Frame-Options); saveSingleBill() and generateAllBills() both call renderBilling(). Hosting:
+`gh api …/pages` → status built, build_type legacy, source main `/`, https_enforced; latest three
+"pages build and deployment" runs completed success. CLAUDE.md intro/core files/Deploy, README,
+ARCHITECTURE and MAC_RUNTIME now say GitHub Pages and that `_headers` is not applied — accurate.
+AI-DEV-OS.md has no host claim; SYSTEM-OVERVIEW.md already says GitHub Pages — no contradiction.
+Check-DocsConsistency: no drift. Verify-Decisions: all 29 pointers hold.
+Must-fix (A): (1) STATUS.md "Needs human verification" item 1 still says the deploy target is
+unconfirmed, cites the CLAUDE.md UNVERIFIED warning this branch removed, and tells agents to confirm
+in the Netlify dashboard. STATUS.md is the first file agents read and the request was to correct the
+hosting docs to GitHub Pages; resolve that item (GitHub Pages, verified as above).
+B) integrate-billing-fixes (6dd9871). All five branches (task-005-billing-refresh 81e166b,
+task-004-billsheet-moved-out f7369a3, task-003-quick-entry-total e658854, task-006-period-defaults
+4af59e9, docs-planning-cleanup c6e87d9) fork at a22d08f and are contained. Rebuilding a22d08f + each
+branch's own diff (all files except CHANGELOG/TEST_REPORT/REVIEW/TASKS/STATUS) gives a tree with zero
+diff to the integration — no lost or extra hunks in index.html, tests/ or docs. TASKS.md equals the
+union of the branches' TASKS diffs: 003–006 approved, 012–018 done, nothing else. STATUS.md equals the
+docs branch. CHANGELOG and TEST_REPORT: base prefix byte-identical, appended text is exactly the
+branches' appends in merge order (005, 004, 003, 006). REVIEW.md: same, except two-blank-line entry
+separators collapsed to one in three places (cosmetic; no content lost). No conflict markers.
+Tests: static server on 4173 served the integration index.html (SHA-256 match). `npx playwright test
+tests/ --workers=3`: run 1 209/210 — phase1.spec.js:132 "billing preview and quick entry use the same
+snapshot arithmetic…" failed; it passed alone, run 2 was 210/210, and phase1.spec.js ×3 repeats at
+3 workers was 63/63. Treated as a load flake, not a regression, but it is in the Quick Entry area
+TASK-003 changed.
+Must-fix (B): none for integration fidelity. Re-merge A's rework into this branch before the owner
+merges; that re-merge needs only a STATUS.md recheck.
+Should-fix: (1) record the phase1.spec.js:132 parallel-load flake next to the bill-sheet flake in
+ROADMAP Known issues (or stabilise it). (2) SYSTEM-OVERVIEW.md (pre-existing) says the app is "Three
+files: app.js, index.html, style.css"; only index.html exists. Fix with Hard Rule 0 in mind.
+(3) docs-planning-cleanup must not land alone: its STATUS/PLAN/ROADMAP say TASK-003…006 are approved
+while its own TASKS.md still shows review/codex; land it only via the integration branch.
+Gate: **approved** — held for human merge. B carries red-zone changes (bill/Quick Entry arithmetic,
+refresh/read path), and A edits CLAUDE.md (AI Dev OS) and release-status records; D-032 says approved.

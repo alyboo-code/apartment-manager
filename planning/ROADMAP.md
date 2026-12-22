@@ -43,8 +43,10 @@ permanent data loss") was met by BQ-001 (TASK-001, merged) and the Phase 1 write
 - **Saving one room re-renders the whole Billing grid.** `saveSingleBill()` and `generateAllBills()`
   call `renderBilling()`, so other rooms' unsaved readings (including rooms Save All skips because the
   reading is lower than the previous one) are cleared. Found during TASK-005 review. Not scheduled.
-- **Two bill-sheet layout tests can fail under parallel load.** Seen during TASK-003 review with three
-  workers (bill-sheet specs, a different test each run); both pass alone. Not scheduled.
+- **A few UI tests can fail under parallel load.** Seen during the 2026-12-21 reviews with three
+  workers: two bill-sheet layout tests (a different one each run) and once `phase1.spec.js` "billing
+  preview and quick entry use the same snapshot arithmetic". Each passes alone and on reruns (the
+  phase1 test 30/30 with six workers; the integrated suite 210/210 on three further runs). Not scheduled.
 - **`rooms` has two overlapping status fields** — `active` (bool) and `status` (text). `status` is
   the newer one. Not yet reconciled; unclear which the UI reads in every path. Not scheduled.
 - ~~**No test infrastructure exists.**~~ **RESOLVED 2026-07-19.** Playwright suite added: 32 tests
