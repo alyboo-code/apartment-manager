@@ -3182,3 +3182,65 @@ Tests (server on 4174 served c8abbae's index.html, SHA-256 f7316207… matched t
 Verdict: **APPROVED** → status: approved. Gate: **approved**, held for human merge. Payment entry is a
 red-zone-adjacent surface (Risk: High; it decides the amount a payment is recorded at), so D-032 holds it.
 The owner pre-authorized releasing it together with TASK-026.
+
+## 2026-12-22 — TASK-030 Compact Dashboard on phones — REWORK
+Reviewer: independent, fresh context (claude2). Branch task-030-phone-dashboard @ a125cf5, base main b818831.
+Read: TASK-030 contract and design brief, CHANGELOG and TEST_REPORT entries, `git diff b818831..a125cf5`,
+renderDashboard(), renderOverdueAlerts(), getOverdueBills(), toggleOverdueRows(), applySort()/restoreSort(),
+decorateTables(), the phone table CSS block and the print block.
+Must-fix:
+1. Horizontal scroll on phones when a tenant name is long (acceptance: "no horizontal scroll at 360"; main has
+   none). The new .dr-tenant cell is `white-space: nowrap`, and the table is still `display: table` with auto
+   layout, so the unwrapped name sets the table's minimum width and the flex rows grow past the card.
+   Scenario: tenant "Maria Concepcion Dela Cruz-Villanueva y Santos" (or "Jonathan Christopher Bartholomew
+   Reyes") on the Dashboard at 360×740 → document scrolls 49 px sideways; #tbl-dash-rooms 368 px wide, its rows
+   end at x=409, the status badges and "16 days" sit partly off the card. At 390 → 19 px. Same data on b818831:
+   0 px. Short names (the builder's "Tenant Number N") give 0 px, which is why the spec passed. At 200% text the
+   page already overflowed on main (232 px) but this change doubles it (456 px).
+   Verified in-page fix direction (not applied): inside the phone block, give `#tbl-dash-rooms` and
+   `#dash-overdue table` `display: block; width: 100%` → overflow 0 at 360, and 200 px at 200% (better than
+   main). Add a long-name case to tests/phone-dashboard.spec.js asserting no overflow at 360 and 390.
+Should-fix:
+- The Moved Out badge lives inside the ellipsis tenant cell, so with a long name it is cut off entirely on
+  phones (the 1002 row above shows "…Bartholomew R…" and no badge; main showed it). Put the badge outside the
+  clipped text (e.g. wrap the name in its own ellipsis span) or let the badge take the status position.
+Pre-existing (not introduced here; candidate follow-ups):
+- applySort() throws when a saved Dashboard sort uses column 4+ (Balance/Status) and a "No bill generated" /
+  "On hold" row exists: those rows have only 4 cells, `(a.children[4] || {}).textContent` is undefined →
+  TypeError in renderDashboard(). Same cells on main.
+- At 768 px (desktop layout) the overdue table's Remind / Text buttons are past the card edge inside the
+  scrolling .tbl-wrap. Desktop CSS is unchanged by this task.
+- A credit balance renders "₱-500.00" (fmt()).
+Nits:
+- After "Show all", focus stays on the button, which is now below the newly revealed rows. Acceptable
+  (Shift+Tab reaches them); moving focus to row 6 would be kinder.
+Checked and fine:
+- Ordering: getOverdueBills() sorts by daysLate descending, so the 5 shown first are the most overdue
+  (138, 107, 77, 46, 16 days in the probe); ties keep bill order.
+- Counts: 0 overdue → card empty, no button; exactly 5 → 5 rows, no button; 6 → 5 rows + "Show all 6 overdue";
+  Show all → all, Show fewer → 5, aria-expanded false/true. Re-render (month change) rebuilds the card collapsed.
+- Other tables: every new rule is scoped to #tbl-dash-rooms / #dash-overdue; the shared main .tbl-wrap card
+  rules are byte-identical; the new min-width 641px rule only hides .od-more. decorateTables() still labels
+  cells (labels suppressed by `::before { content: none }` only on these two tables). Print: `@media print`
+  hides everything but #print-area / the bill sheet, so the Dashboard never prints; the phone block is
+  `screen` only.
+- Sort: restoreSort('tbl-dash-rooms') with a saved Room sort reorders the compact rows correctly.
+- "No bill generated" / "On hold" rows: note on line 2, Generate / Manage on the right, ≥ 44 px.
+- 4-digit rooms, ₱1,234,567.89 and ₱-500.00 balances: never clipped (scrollWidth ≤ clientWidth).
+- Escaping: esc() on room number and tenant, escAttr() on the phone and aria-label "Text <tenant>".
+- Contrast: od-month #6b7280 on the white row card 4.8:1; tenant #374151 10:1. Touch targets ≥ 44×44
+  (59×59 at 200%). Focus order: Pay, Remind, Text per visible row, then "Show all", then Room Status.
+UI verification report (Playwright, server 4174 serving a125cf5's index.html, SHA-256 1e4fb005… matched;
+temporary reviewer spec with 8 edge rooms: long names, moved-out, credit, no bill, on hold, partial without
+phone, 4-digit room, ₱1,234,567.89; 7 overdue spread over 5 months):
+- 360 (review30-360.png), 390 (review30-390.png): rows 87–88 px (≤ 110 ✓), 5 overdue + Show all ✓, buttons
+  ≥ 44 ✓, but rows overflow the card and the page scrolls sideways (must-fix 1); Moved Out missing.
+- 360 expanded (review30-360-expanded.png): all 7, Show fewer ✓; same right-edge clipping.
+- 360 at 200% (review30-360-200.png): 456 px overflow vs 232 px on main (review30-main-360-200.png).
+- 768 (review30-768.png), 1280 (review30-1280.png): table layout, 7 columns, all overdue rows, no toggle —
+  unchanged from main ✓.
+Screenshots in the session scratchpad, viewed. Real-device check still pending (human).
+Tests: full suite with the 4174 config, 3 workers: 247/247 passed (quick-entry-total flake did not occur).
+The temporary reviewer spec and test-results were deleted; worktree left as committed.
+Verdict: **REWORK** → status: codex. Gate once fixed: **done** — UI/CSS only, no Hard Rule surface (no
+persistence, read path, user_id, write status or arithmetic change; escaping is display-only), reversible.

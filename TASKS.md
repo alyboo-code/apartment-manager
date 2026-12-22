@@ -1529,7 +1529,7 @@ payment-prefill specs (13 tests) pass against the live URL (synthetic data, stub
 
 ### TASK-030 — Compact Dashboard on phones
 owner: builder (claude2)
-status: review
+status: codex
 Risk: Low
 Execution: Solo
 Source: owner-approved audit item 4, 2026-12-22.
@@ -1558,3 +1558,4 @@ Acceptance:
 - No change to data, amounts, sorting or the desktop layout.
 
 Gate: UI only, reversible, no Hard Rule surface → `done`.
+Review 2026-12-22: REWORK — long tenant names cause horizontal scroll at 360/390 (must-fix); Moved Out badge clipped (should-fix). See REVIEW.md.
