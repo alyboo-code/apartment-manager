@@ -3007,3 +3007,66 @@ Tests (server on 4173 served e51366a's index.html, SHA-256 matched):
 
 Verdict: **REWORK** → status: codex. Gate when approved: **approved**, held for human merge (red zone: the
 loadDB() read path, Hard Rule 4). The owner has pre-authorized the release once the change is approved.
+Recheck: b622abc (same reviewer context). Diffs read: a889b2d..b622abc and the whole 677c69f..b622abc.
+Verdict: APPROVED.
+
+Must-fix 1 resolved. selectAllOwned() now pages by id. Each request is
+select('*',{count:'exact'}).eq('user_id',owner), plus .gt('id',lastId) after the first page, then
+.order('id').limit(1000).
+- **Ordering in Postgres.** Every paged id column is text PRIMARY KEY: the six tables in supabase-schema.sql, and
+  cash_handovers in docs/sql/task-019-cash-handovers.sql. The id > x filter and ORDER BY id use the same
+  operator and the column's (deterministic) collation, so the keyset order matches the sort order. The PK makes
+  ids unique and non-null.
+- **Count in PostgREST.** count=exact counts the filtered set (user_id and id > lastId) and ignores the limit.
+  So "count = rows still to come" is correct, and the count and data come from one statement.
+- **Filter values.** Ids come from crypto.randomUUID() or base36, so they need no escaping in id=gt.<value>.
+- **Offset gone.** Paging no longer uses an offset, so the 416 range-not-satisfiable case from the first review's
+  nit cannot occur.
+- **Termination.** Each iteration either breaks or sets lastId to the last (largest) id of a non-empty ordered
+  page, so the cursor strictly increases. The loop ends on an empty page with count 0, or when a page holds all
+  the rows counted.
+  - Empty table: one request.
+  - Small table: one request.
+  - Server cap below the limit: data.length < count, so the loop continues from the last id. The 400-cap spec
+    passes.
+- **Concurrent changes.** A row present for the whole load has an id either at or below lastId (already
+  returned, because order plus limit returns the smallest remaining ids) or above it (still to come). So it is
+  read exactly once.
+  - Delete plus insert: the reviewer's case is now a spec and passes.
+  - Delete of the lastId row itself: harmless, since gt does not need that row to exist.
+  - Insert behind the cursor: missed, which is the same as reading just before the insert. Acceptable.
+- **Refusals.** These all return PARTIAL_READ, and loadDB() refuses the whole load:
+  - missing or invalid count;
+  - count > 0 with an empty page;
+  - more rows than counted;
+  - a repeated id.
+
+  A network or PostgREST error on any page is returned unchanged, so classifyReadError() still says offline for
+  "Failed to fetch".
+- **Hard Rule 5.** Every page keeps .eq('user_id', owner); the spec checks this against the select log.
+- **Hard Rule 4 and the rest of the first review.** These conclusions still hold (swap-only-on-success,
+  refreshFromCloud() keeps the screen, loadedOrder(), settings unchanged).
+- **Stub change.** gt() and a working limit() are additive. index.html has no other .limit() or .gt() callers,
+  and no test calls them. They apply only in the select branch, gt before the count (as PostgREST does) and limit
+  after order. No existing test is weakened.
+- **loadCashFacts().** Unchanged; acceptable. The ledger is insert-only, so the only page-shifting change is an
+  early insert. That changes the count and causes an overlap, and either one is refused.
+- **Acceptance.** All five updated criteria hold.
+
+Nits (not blocking):
+- The "more rows than counted" and "repeated id" refusals have no spec. The code is one line each.
+- The spec "a short page before the count is reached" hooks limit(), so it only exercises id paging. Fine for
+  regression purposes.
+- hoRoomBill() first-match on a duplicate room number is still arbitrary. This predates the task and is noted by
+  the builder.
+
+Tests (server on 4173 served b622abc's index.html, SHA-256 matched):
+- Full suite at 3 workers: 227/228. The one failure is the known quick-entry-total flake (ROADMAP).
+- tests/paged-load.spec.js, 7 tests. For each run, the older index.html was swapped in temporarily, then
+  restored; the hash matched and git status was clean.
+  - On e51366a: 3 fail (delete+insert, early insert, short page) and 4 pass.
+  - On main 677c69f: all 7 fail.
+  - On b622abc: all 7 pass.
+
+Verdict: **APPROVED** → status: approved. Gate: **approved**, held for human merge (red zone: the loadDB() read
+path, Hard Rule 4; Risk: High). The owner has pre-authorized the release.

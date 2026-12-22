@@ -1440,7 +1440,7 @@ success; live index.html, sw.js, manifest SHA-256 = ece2f58; the 11 grid-preserv
 
 ### TASK-027 — Loading reads every row past Supabase's per-request cap
 owner: builder (claude2)
-status: review
+status: approved
 Risk: High
 Execution: Solo
 Source: owner-approved audit item 2, 2026-12-22. Done straight after TASK-026 because the production row
