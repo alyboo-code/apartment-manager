@@ -1529,7 +1529,7 @@ payment-prefill specs (13 tests) pass against the live URL (synthetic data, stub
 
 ### TASK-029 — A visible banner when a script error escapes
 owner: builder (claude2)
-status: approved
+status: done
 Risk: Low
 Execution: Solo
 Source: owner-approved audit item 5, 2026-12-22.
@@ -1561,3 +1561,8 @@ Acceptance:
 - A detail-less cross-origin "Script error." is logged only.
 
 Gate: UI only, reversible, no Hard Rule surface → `done`.
+Release evidence: independent review REWORK (951608f) then recheck APPROVED (3687dee); suite 250/250 builder,
+249/250 reviewer (known phase1 parallel flake, passed on rerun); main fast-forwarded b818831 → 3687dee (no force);
+Pages run success; live index.html, sw.js, manifest = 3687dee; error-banner and smoke specs (14) pass against the live
+URL. Follow-up (reviewer should-fix): at 200% text on a phone the banner can first show only its heading until one
+swipe (fitAppError fixes width, not vertical position).
