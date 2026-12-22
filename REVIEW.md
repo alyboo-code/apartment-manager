@@ -2919,3 +2919,91 @@ Tests (server on 4173 served 3932b3d's index.html, SHA-256 matched):
   and git status was clean): 1 failed, 10 passed.
 Verdict: **APPROVED** → status: approved. Gate: **approved**, held for human merge. The Billing grid feeds
 bill saves (Hard Rule 7 surface; Risk: High), and D-032 holds red-zone work for the owner.
+
+## 2026-12-22 — TASK-027 Loading reads every row past Supabase's per-request cap — REWORK
+Reviewer: claude2, fresh context (did not build it). Diff read: 677c69f..e51366a (index.html, tests/paged-load.spec.js,
+TASKS.md, CHANGELOG.md, TEST_REPORT.md, planning/ROADMAP.md). Verdict: REWORK.
+
+Must-fix:
+1. **Offset paging silently skips an untouched row when another device deletes one row and inserts another between
+   pages.** selectAllOwned() pages with range(rows.length, …) over order('id'). If a row that sorts before the page
+   boundary is deleted and a row that sorts after it is inserted between two page requests, the count does not
+   change. Every later page then starts one row late, so the row at the old boundary is never read. The pages do not
+   overlap, the count matches and the load is accepted. Reproduced with the stub: 1,502 bills, cap 1,000. Between
+   page 1 and page 2, delete bill-1 (sorts first) and insert zzz-new (sorts last). loadDB() resolves with 1,502
+   bills, zzz-new present and bulk-00998 (untouched, the first row of the original page 2) missing. No error.
+   This happens in practice: flushOutbox() replays a device's queued delete and upsert back to back on reconnect
+   (for example, resetBill() then re-entering the bill, or deleting one payment and recording another while
+   offline). Two devices in use at once can do the same. Consequences of a missing row:
+   - A missing payment makes recalcBill(), on the next payment edit for that bill, write a wrong paidAmount and
+     balance to the server (Hard Rule 7).
+   - A missing bill invites re-entry, which creates a duplicate (Hard Rule 4).
+   - A Backup taken then is partial.
+
+   This is exactly the silent partial list the task exists to prevent, and the code comment ("Any mismatch …
+   resolves as an error, never as a partial list") is not true for this case.
+
+   Suggested fix: keyset paging. After the first page, use .order('id').gt('id', <last id read>) with a page
+   limit, keep .eq('user_id', owner), and loop until a page returns no rows, or use a per-page count of the
+   remaining rows. With keyset paging every row that exists for the whole load is read exactly once. A
+   concurrent insert behind the cursor is missed, which is the same as reading just before that insert. A
+   concurrent delete ahead of the cursor just drops that row. The count can still reject a total that does not
+   add up. Add this probe as a spec: delete before the boundary plus insert after it, between pages. It must
+   either load every untouched row or refuse.
+
+   The same offset pattern is in loadCashFacts(). That code predates this task and the ledger is append-only, but
+   the builder should check it too.
+
+Checked and fine:
+- All six list tables and cash_handovers go through selectAllOwned(); settings is unchanged (maybeSingle).
+- Every page carries .eq('user_id', owner) (Hard Rule 5); the spec checks this against the select log.
+- **Server cap below 1,000.** The offset advances by rows actually received, so a 400-row cap reads 400 per page
+  (spec passes).
+- **Empty table.** A count of 0 takes one request and returns [].
+- **Missing count.** A null or absent count fails as PARTIAL_READ.
+- **Count changes mid-read.** An insert alone or a delete alone changes the count and is refused (spec). Overlap
+  is refused. A short or empty page before the count is reached is refused.
+- **Network error mid-loop.** The page's own { error } (no code, "Failed to fetch") is returned unchanged, so
+  classifyReadError() still says offline. No partial list escapes. The thrown-exception path also resolves as
+  { data: null, error }.
+- **PARTIAL_READ classification.** It carries a code, so it is classified as a rejection. The boot screen shows
+  the detail with Retry; refresh shows a toast and keeps the screen.
+- **Session change mid-load.** Unchanged in substance. loadDB() had no session guard before either. After
+  signOut, later pages run anonymously, RLS returns count 0, and the load is refused, so the window is no worse
+  than before.
+- **Hard Rule 4.** db is built off to the side and swapped only when all seven reads succeed. refreshFromCloud()
+  keeps the screen on failure; the spec checks that db.bills keeps its length.
+- **loadedOrder().** Rooms are sorted by number with a natural compare; the other tables by createdAt (bigint).
+  Rows with no createdAt sort last, and ties keep id order (stable sort, NaN || 0). Expenses have no createdAt,
+  so they stay in id order. Every display list sorts itself.
+  - getOccupancy(), migrateBillSnapshots(), recalcBill() and getBill() do not depend on order. With unique
+    (roomId, period), getBill() finds the same bill in any order.
+  - Bill-sheet payment rows are now in creation order, which is an improvement.
+- **Performance.** Small tables still take one request each (now with count=exact).
+
+Should-fix / nits (not blocking):
+- hoRoomBill() takes db.rooms.find(x => x.number === room), the first record with that number. With a moved-out
+  record and a current record sharing a number, which one wins is now decided by id (random). Before, it was the
+  Postgres heap order, which was equally arbitrary. This predates the task. Prefer the current record
+  (isCurrentRoom) when sorting rooms with the same number, or in hoRoomBill() itself.
+- Under offset paging, deletes between pages can push the offset past the end. PostgREST then returns 416
+  (PGRST103), which is classified as a rejection with a technical message. Keyset paging removes this case.
+- Out of scope, as the CHANGELOG says: replaceCloudWithDb() still lists ids with one select (index.html, inside
+  replaceCloudWithDb). Past the cap it sees only the first N ids, so it can only skip deleting absent rows. It
+  never deletes a row it was told to keep. The CHANGELOG's "errs toward deleting fewer" claim is correct.
+  Restore can therefore leave stale rows behind once a table passes the cap.
+- No other select reads a whole table in one go: reloadRecordFromServer() reads one row by id;
+  loadCashFacts() pages, and its source counts are head-only.
+
+Acceptance: criterion 1 (every row read) fails under concurrent delete and insert (must-fix 1). Criteria 2-5 hold.
+
+Tests (server on 4173 served e51366a's index.html, SHA-256 matched):
+- Full suite at 3 workers, run twice: 226/227 both times.
+  - Run 1: bill-sheet.spec.js:210 failed; it passed 5/5 alone. This is the known parallel-load flake in ROADMAP.
+  - Run 2: the known quick-entry-total flake.
+- tests/paged-load.spec.js on main's index.html (swapped in temporarily, then restored; hash matched and git status
+  was clean): all 6 fail. On e51366a: all 6 pass.
+- The must-fix probe was a temporary spec, run and then deleted (not committed).
+
+Verdict: **REWORK** → status: codex. Gate when approved: **approved**, held for human merge (red zone: the
+loadDB() read path, Hard Rule 4). The owner has pre-authorized the release once the change is approved.
