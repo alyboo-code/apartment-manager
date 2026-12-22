@@ -2600,3 +2600,12 @@ gray occupancy label on the Bill Sheet; keying the mark on isCurrentRoom() fixes
 (2) TEST_REPORT.md cites a mutation check; record the exact mutation made, for reproducibility.
 Gate: **approved** when it passes — held for human merge. Contract is Risk: High and the change decides
 what appears on the printed collection sheet (Hard Rule 7 by consequence); D-032 red zone.
+Recheck eadbb24 (fresh reviewer context): both must-fixes and both should-fixes resolved. renderBillSheet()
+badge is now `!isCurrentRoom(r) ? (managementOf(r) ? b-moved "Moved Out" : statusBadge(r)) : ''`, so
+legacy non-current rooms keep statusBadge() exactly as before, Phase 1 History records get Moved Out
+(matching Dashboard), and current Phase 1 rooms get no stale grey label. Display-only one-line change:
+filter, totals, Collected and the print path are untouched. Two new specs cover the History record
+(badge + totals 11,460.00 / 5,160.00) and the current managed room with legacy 'inactive' (no badge).
+TEST_REPORT records the exact mutation. No new findings. Suite 195/195 (reviewer run; server hash
+matched the worktree). Verdict: **APPROVED**. Gate: **approved** — held for human merge (Risk: High;
+collection-sheet content, Hard Rule 7 by consequence; D-032 red zone).
