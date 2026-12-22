@@ -628,3 +628,9 @@ in data-total, clears it for '—' rows, and shows '—' (no stale total) when c
 qeGrand() sums data-total values. computeBill() and saveQuickEntry() unchanged. A grand total that sums
 to exactly 0 now shows ₱0.00 instead of '—'.
 Review should-fix: the Quick Entry breakdown line names carry-in (+carry) and extra charges (+extras).
+## 2026-12-21 — TASK-006 Billing-cycle selectors open on the month being billed
+initPeriodSels(): Dashboard (dash), Billing (bill) and Bill Sheet (bs) default to the previous month
+before the 25th of the device's month and to the current month from the 25th — the same device-date
+boundary renderNotices() uses. Payments, Expenses, Mortgage and Reports keep the current month. The
+year list starts no later than the defaulted year (January 2025 → December 2024 is selectable); month
+lists and manual selection are unchanged. Checked today's code first: no existing work on this task.

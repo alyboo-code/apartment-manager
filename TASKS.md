@@ -861,8 +861,8 @@ Touches the read path (`refreshFromCloud`), Hard Rules 3-4 red zone. Per D-032 t
 
 ### TASK-006 — Default billing-cycle selectors to last month; leave transactional tabs on current
 
-owner: codex
-status: codex
+owner: builder (claude2)
+status: approved
 source: BQ-006
 priority: P2
 depends-on: TASK-002
