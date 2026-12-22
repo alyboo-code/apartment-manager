@@ -1529,7 +1529,7 @@ payment-prefill specs (13 tests) pass against the live URL (synthetic data, stub
 
 ### TASK-029 — A visible banner when a script error escapes
 owner: builder (claude2)
-status: review
+status: codex
 Risk: Low
 Execution: Solo
 Source: owner-approved audit item 5, 2026-12-22.

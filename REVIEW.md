@@ -3182,3 +3182,85 @@ Tests (server on 4174 served c8abbae's index.html, SHA-256 f7316207… matched t
 Verdict: **APPROVED** → status: approved. Gate: **approved**, held for human merge. Payment entry is a
 red-zone-adjacent surface (Risk: High; it decides the amount a payment is recorded at), so D-032 holds it.
 The owner pre-authorized releasing it together with TASK-026.
+
+## 2026-12-22 — TASK-029 A visible banner when a script error escapes — REWORK
+Reviewer: claude2, independent fresh context (did not build). Branch task-029-error-banner @ 6871043, base main
+b818831. Read: TASK-029 contract and design brief, CHANGELOG/TEST_REPORT entries, `git diff b818831..6871043`
+(index.html +59: .app-error CSS, #app-error markup, APP ERROR BANNER script block; tests/error-banner.spec.js).
+Acceptance criteria:
+- No banner in normal use: PASS. Builder's suite-wide hook plus my own probe (offline expense save, synthetic
+  focus/online/visibilitychange → refreshFromCloud/flushOutbox/syncLocalBackup, all tabs, doLogout): no banner.
+- Uncaught error / unhandled rejection shows it; Dismiss hides; later error shows it again with the count;
+  ResizeObserver ignored: PASS (the count appears only inside the collapsed details — see nits).
+- Message variants (queued N / "Everything you saved…" / unsaved Billing input): present, but the queued
+  wording is wrong for refused ops — must-fix 1.
+- Never writes, never reloads by itself: PASS (only location.reload() on the button; no persist/outbox writes;
+  ownOutbox()/loadOutbox() only rewrite the queue when an op lacks an opId — pre-existing normalisation).
+- 360 px inside viewport, buttons ≥ 44 px, no horizontal scroll: PASS at 100% text; FAILS at 200% text —
+  must-fix 2.
+Safety: text set with textContent (an error message containing `<img src=x onerror=…>` rendered as text, no
+element injected). Listener registered at the top of the main script; ownOutbox()/billingGridDirty() are
+wrapped in try, so a boot-time error before `_session` initialises (TDZ) degrades to "Everything you saved…"
+instead of throwing. No recursion: a rejection with a null-prototype reason makes String(r) throw inside the
+handler; the browser reports it once as a second error event, which shows the banner — terminates.
+False-alarm audit (fire-and-forget async): flushOutbox() (per-op try, finally writeOutbox), persistUpsert/
+persistDelete (catch everything; unawaited flushOutbox inside), refreshFromCloud (try around loadDB/renderAll),
+syncLocalBackup on online, loadCashFacts/loadHandovers (try → state), syncBillSheetPreferences (try/catch),
+service worker register (.catch), both clipboard paths (.catch / try), window.print (sync): none rejects in
+normal use. Residual: persistDelete's catch dereferences `_session.user.id`, so a delete after the session went
+null would now surface as a banner — that would be a real failure, correctly shown.
+Must-fix:
+1. Wrong reassurance for server-refused changes (Hard Rule 6 spirit; the task's own goal is "whether their data
+   is safe"). appErrorSummary() counts ownOutbox(), which includes ops with hardError and ops marked outdated.
+   Scenario (reproduced): expenses table rejects ("column foo does not exist") → add an expense → header badge
+   "⚠ 1 change NOT saved — tap to review" → any error → banner says "1 change is still waiting to save. It is
+   kept on this device and will sync after you reload." Outdated ops never replay at all, and refused ops are
+   refused again on reload. Fix: split the count — pending (no hardError) "…kept on this device and will be
+   sent when the connection allows" (reloading is not what makes them sync); refused (hardError/outdated) "N
+   change(s) were refused by the server and are NOT saved — open the red sync warning before reloading". Add a
+   test for the refused case.
+2. At 200% text on a phone the banner's heading and message are cut off above the viewport and cannot be
+   reached (position: fixed, no max-height/overflow). Measured with root font-size 200% and details closed:
+   360×740 → banner 978 px tall, top −262 px, heading at −233 px; 390×844 → top −119 px. Only the end of the
+   message plus the buttons are visible (screenshot review29-360-zoom200-closed.png). It also covers the whole
+   screen. Fix: e.g. `max-height: calc(100dvh - 1.5rem - env(safe-area-inset-bottom, 0px)); overflow-y: auto;`
+   (with a vh fallback) and re-verify 360/390 at 200% that the heading is visible and the box scrolls.
+Should-fix:
+- Cross-origin "Script error." events (message only, no filename/error — typically browser extensions or
+  injected scripts; the Supabase CDN tag is crossorigin so its own errors carry detail) show the banner with
+  detail "Script error.". Verified with a synthetic ErrorEvent. Ignore events where !e.error && !e.filename and
+  the message is "Script error." (log only), or the banner can cry wolf on devices with extensions.
+- Unsaved-Billing warning tells the user to "save them first if the screen still works", but at 1280×800 the
+  banner covers Room 101's Save Bill button (and on phones covers the bottom third). Suggest "…tap Dismiss and
+  save them first if the screen still works."
+Nits:
+- "(N errors)" is shown only inside the collapsed Technical details; the brief lists repeated errors as a
+  state. Acceptable, but consider showing it next to the heading.
+- Error stack in Firefox/Safari does not start with the message; prefix e.message to the stack lines.
+- Promise.reject(undefined) → detail "undefined"; a null-prototype reason makes String(r) throw (banner still
+  shows via the rethrow). Use a safe stringify.
+- The transient toast and undo-toast (z-index 2000/2001, bottom) overlap the banner's details row briefly.
+- Dismiss button fill #f3f4f6 on #fee2e2 is 1.11:1 (its label is 9.37:1, so it remains identifiable; not a
+  WCAG failure, cosmetic).
+UI verification report:
+- Method: temporary Playwright spec (tests/zz-review29*.spec.js, deleted) on the static server at 4173, served
+  index.html SHA-256 72cbd2b8… = worktree. State: Billing tab, reading typed, 1 offline-queued expense, then an
+  uncaught error (message contains HTML).
+- 360×740: bottom bar x 12–348, bottom 728 ≤ 740, height 259; scrollWidth 360 (no horizontal scroll); buttons
+  147×44 side by side; summary 44 px. Screenshot viewed: readable heading, message, red Reload / grey Dismiss.
+- 390×844: x 12–378, bottom 832, height 239; buttons 162×44; scrollWidth 390. Viewed.
+- 1280×800: centred 640 px wide (x 320–960), bottom 788; buttons 299×44. Viewed; covers Save Bill (should-fix).
+- Contrast (WCAG): text #991b1b on #fee2e2 6.80:1 (TEST_REPORT's 7.6 is slightly high, still AA); details
+  #7f1d1d 8.2:1; Reload white on #dc2626 4.83:1; Dismiss #374151 on #f3f4f6 9.37:1; focus outline #991b1b vs
+  banner 6.8:1. All pass AA for text.
+- Keyboard: Tab from the banner start → Reload app → Dismiss → Technical details (all three reachable, in
+  visual order); summary toggles details.
+- 200% text: buttons grow to 88 px and stay inside the width, but the box overflows the top of the viewport
+  at 360 and 390 (must-fix 2). At 1280 the box fits (top 267, bottom 776).
+- role="alert" present; focus is not stolen. Real-device check (iOS Safari, Android Chrome) still pending
+  human, as TEST_REPORT states.
+Tests: full suite at 3 workers: 247/247 passed (quick-entry flake did not occur). Worktree left as committed
+(temporary specs removed before the run; git status clean).
+Verdict: **REWORK** → status: codex. Gate when re-approved: **done** confirmed — CSS/markup/read-only listeners,
+no change to persistUpsert()/persistDelete(), the outbox, classifyWriteError(), loadDB(), user_id scoping,
+billing arithmetic, auth, schema or _headers; reversible by revert.
