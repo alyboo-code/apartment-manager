@@ -1053,3 +1053,21 @@ Failed-refresh behaviour: existing read-failures tests still pass (db and UI kep
 Review should-fix recheck: guard moved after the outbox flush. Added assertion: with unsaved grid input
 and a queued write, refreshFromCloud() flushes the queue (outbox empties) without reloading, and the
 typed reading stays.
+## 2026-12-21 — TASK-004 Bill Sheet keeps moved-out tenants with a saved bill
+Full suite 193/193 (1 new: tests/billsheet-moved-out.spec.js). No index.html change.
+Worked case (default seed, June 2026): room 102 marked moved-out (move-out 2026-06-20) with its saved
+June bill: rent 4,500 + electricity 510 (30 kWh × 17) + water 150 + WiFi 0 = total due 5,160, paid 0,
+balance 5,160. Room 101: total due 6,300, paid 6,300, balance 0. Bill Sheet for June: 102 row present
+with the Moved Out badge; Total Billed 6,300 + 5,160 = 11,460.00; Balance 0 + 5,160 = 5,160.00;
+header "2 of 2 rows billed". Under print media with printing-billsheet the 102 row, its badge and
+the balance total stay visible. No data writes other than display preferences.
+Mutation check: changing the filter to active-only rooms makes the spec fail (row count 0), so it
+detects the BQ-004 defect. Existing bill-sheet.spec.js vacancy/history tests still pass.
+Review rework: full suite 195/195 (2 new tests in billsheet-moved-out.spec.js).
+- Phase 1 history record: room 102 management {occupied, regular, history: true, terms: []}, status still
+  'active', June bill 5,160 unpaid → room cell shows Moved Out; 101 room cell has no badge; totals
+  11,460.00 / 5,160.00 unchanged.
+- Current Phase 1 room with legacy status 'inactive' → row shown, no room-cell badge.
+Both new tests fail on ee53e08 (badge rule roomStatus(r) !== 'active') and pass after the change.
+Mutation check recorded exactly: in renderBillSheet(), replacing `getBill(r.id, p) ||` in the rooms filter
+with `(roomStatus(r) === 'active' && getBill(r.id, p)) ||` makes the first spec fail (102 row count 0).

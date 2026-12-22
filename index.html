@@ -6202,7 +6202,8 @@ function renderBillSheet() {
               const tenant = b && b.tenantName ? b.tenantName : r.tenant;
               const number = b && b.roomNumber ? b.roomNumber : r.number;
               const badge = vacant ? '<span class="badge b-gray">Vacant</span>'
-                : roomStatus(r) !== 'active' ? statusBadge(r) : '';
+                // Past tenancy (legacy status or a Phase 1 history record) is marked, as on Dashboard.
+                : !isCurrentRoom(r) ? (managementOf(r) ? '<span class="badge b-moved">Moved Out</span>' : statusBadge(r)) : '';
               const details = showDetails ? reference(r) : {};
               if (showDetails && b && managementOf(r)) details.roomRent=rentText(b);
               else if (showDetails && !b && !vacant && billEligible(r) && rentalUnresolved(r, p)) details.roomRent='Not configured';

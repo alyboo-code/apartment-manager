@@ -605,3 +605,15 @@ rooms' unsaved readings are cleared when one room is saved (or skipped by Save A
 Recorded as a ROADMAP known issue on the planning-doc cleanup branch (docs-planning-cleanup).
 Review should-fix: the guard now sits after the outbox flush, so queued saves still flush on focus
 while the grid holds unsaved input; the flush never re-renders.
+## 2026-12-21 — TASK-004 Bill Sheet keeps moved-out tenants with a saved bill (verified, no code change)
+Checked today's code before building: TASK-008 (804a307) already changed renderBillSheet() to keep every
+room with a saved bill for the period (getBill(r.id, p) || current eligible room), shows the Moved Out
+badge via statusBadge(), and derives Total Billed / Collected / Balance and per-column sums from those
+same rows; printBillSheet() prints that DOM. Its filter is the BQ-004 predicate in the Phase 1 form
+(billEligible replaces roomStatus === 'active'). No index.html change was needed; this task adds
+tests/billsheet-moved-out.spec.js pinning the BQ-004 worked case on screen and under print media.
+Review rework: renderBillSheet() now marks a row as a past tenancy with isCurrentRoom(r), the check
+Dashboard uses. A Phase 1 history record (management.history true, legacy status still active) gets the
+Moved Out badge (b-moved); legacy rooms keep statusBadge() (Moved Out / Inactive) exactly as before; a
+current Phase 1 room no longer gets a grey occupancy label because of a stale legacy status. Display only;
+filter, totals and print path unchanged.

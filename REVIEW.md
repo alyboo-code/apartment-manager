@@ -2612,3 +2612,48 @@ CHANGELOG line is now accurate about where the known issue is recorded. That bra
 this local repo at recheck time, so the ROADMAP and STATUS entries remain open until it lands. No new
 findings. Suite 198/198 (reviewer run, served index.html hash verified). Verdict stays APPROVED; gate
 stays **approved**, held for human merge.
+
+## 2026-12-21 — TASK-004 Bill Sheet keeps moved-out tenants with a saved bill — REWORK
+Independent fresh-context reviewer (claude2 subagent; not the builder context) reviewed ee53e08 against
+base a22d08f. Diff adds only tests/billsheet-moved-out.spec.js plus CHANGELOG/TEST_REPORT/TASKS evidence;
+index.html is unchanged. Builder's claim checked against today's code:
+- Criterion 1 (filter): holds in Phase 1 form. renderBillSheet() keeps `getBill(r.id, p) ||
+  (billEligible(r) && !vacantNumbers.has(...))`, the same "eligible or has a bill" predicate as
+  renderDashboard() / renderBilling() (billEligible replaces roomStatus === 'active').
+- Criterion 2 (totals): holds. Total Billed, Balance and every per-column sum come from the same `rows`;
+  Collected sums db.payments by the rows' bill ids, the same method as the Dashboard.
+- Criterion 4: holds. Unbilled eligible rooms still render "No bill generated"; the header
+  "N of M rows billed" counts rows that have a bill.
+- Print: printBillSheet() prints the same DOM; print CSS hides no badge. Confirmed by the new spec.
+- Worked numbers recomputed by hand from seedRows(): 101 = 5,000 + 50 kWh × 17 (850) + 150 + 300 =
+  6,300, paid 6,300; 102 = 4,500 + 30 × 17 (510) + 150 + 0 = 5,160, unpaid. Total Billed 11,460.00,
+  Collected 6,300.00, Balance 5,160.00. TEST_REPORT.md figures are correct.
+- Criterion 3 (moved-out mark): FAILS for Phase 1 managed rooms. The Bill Sheet badge is
+  `roomStatus(r) !== 'active' ? statusBadge(r) : ''`. A managed room marked "History record (no longer
+  current)" in the arrangement modal gets management.history = true, but saveManagementDraft does not
+  change r.status, which stays 'active'. Reviewer probe (temporary spec, deleted): seedRows() with
+  room-2 managed, history true, status 'active', June bill 5,160 unpaid → Bill Sheet June row "102"
+  with NO badge (balance correctly in totals), while the Dashboard shows "Ben Santos Moved Out"
+  (!isCurrentRoom) and Billing shows "History · Regular". The past tenant's unpaid row looks like a
+  current tenant on the printed collection sheet, the case this task exists for. The new spec only
+  covers the legacy status:'moved-out' path, so it misses this.
+Tests: suite 193/193 (reviewer run, static server hash-matched to the worktree index.html).
+Must-fix: (1) In renderBillSheet(), mark every non-vacant row whose room is not current, using
+isCurrentRoom(r) (the Dashboard's predicate), so managed History rooms with a saved bill carry the
+Moved Out mark (`badge b-moved`, as the contract and Dashboard use) on screen and in print; legacy
+moved-out/inactive behaviour unchanged. (2) Extend tests/billsheet-moved-out.spec.js with the managed
+History case (status 'active', management.history true, saved bill) asserting the badge and totals.
+Should-fix: (1) A managed current room whose legacy r.status is not 'active' gets statusBadge's
+gray occupancy label on the Bill Sheet; keying the mark on isCurrentRoom() fixes that too.
+(2) TEST_REPORT.md cites a mutation check; record the exact mutation made, for reproducibility.
+Gate: **approved** when it passes — held for human merge. Contract is Risk: High and the change decides
+what appears on the printed collection sheet (Hard Rule 7 by consequence); D-032 red zone.
+Recheck eadbb24 (fresh reviewer context): both must-fixes and both should-fixes resolved. renderBillSheet()
+badge is now `!isCurrentRoom(r) ? (managementOf(r) ? b-moved "Moved Out" : statusBadge(r)) : ''`, so
+legacy non-current rooms keep statusBadge() exactly as before, Phase 1 History records get Moved Out
+(matching Dashboard), and current Phase 1 rooms get no stale grey label. Display-only one-line change:
+filter, totals, Collected and the print path are untouched. Two new specs cover the History record
+(badge + totals 11,460.00 / 5,160.00) and the current managed room with legacy 'inactive' (no badge).
+TEST_REPORT records the exact mutation. No new findings. Suite 195/195 (reviewer run; server hash
+matched the worktree). Verdict: **APPROVED**. Gate: **approved** — held for human merge (Risk: High;
+collection-sheet content, Hard Rule 7 by consequence; D-032 red zone).
