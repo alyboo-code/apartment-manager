@@ -691,3 +691,10 @@ payPrefill(bill) returns the remaining balance (rounded to 2 decimals) as text, 
 openPaymentModal() uses it as the new-payment default (editing still shows the stored amount) and records it in
 data-auto; typing clears data-auto. updatePaymentInfo() refills the amount when the chosen bill changes, only
 while the field is empty or still equals data-auto, so a typed amount is never overwritten. Save path unchanged.
+## 2026-12-22 — TASK-030 Compact Dashboard on phones
+Room Status and overdue cells get classes (dr-room, dr-tenant, dr-due, dr-paid, dr-bal, dr-status, dr-act, dr-note;
+od-month, od-due). Inside the existing phone media query (≤ 640 px) those tables render each row as a wrapping
+flex row instead of a labelled stacked card. Overdue rows beyond the first OVERDUE_PHONE_ROWS (5) carry od-extra
+and are hidden on phones until toggleOverdueRows() expands the card. Desktop CSS untouched; the toggle is hidden
+above 640 px. Also: the overdue list escaped nothing (room.number, room.tenant went into innerHTML raw); now esc().
+The SMS link escapes the phone number and has an aria-label.

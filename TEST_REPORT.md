@@ -1182,3 +1182,18 @@ Worked cases (seed: bill-2 June 2026 room 102, totalDue 5,160, unpaid):
   bill-2 → type 1000 → choose bill-3 → stays 1000.
 - Edit pay-1 (6,300 on a paid bill) → 6300.
 - bill-2 balance −500 (credit) → empty; bill-1 balance 0 → empty.
+## 2026-12-22 — TASK-030 Compact Dashboard on phones
+Full suite 247/247 with 3 workers (6 new in tests/phone-dashboard.spec.js). Against main 4 of the 6 fail (layout,
+desktop class hook, escaping); the Pay-opens-bill tests pass on both.
+Data: 14 rooms, November 2026 unpaid ₱7,130.00 each (16 days late on 22 Dec), October paid.
+- 360×740: Dashboard 3,231 px tall, tallest room row 88 px (audit, same kind of data at 390: 9,247 px, ~290 px per
+  room); 390×844: 3,175 px. No horizontal scroll; buttons ≥ 44×44; Total Due / Paid hidden; 5 overdue rows, Show
+  all → 14, Show fewer → 5 (aria-expanded false/true).
+- Pay on the third room row opens the payment form with b-3-2026-11 selected.
+- 1280×800: 7 columns, all 14 overdue rows, no toggle.
+- A tenant named <img src=x onerror=…> shows as text in the overdue list; the handler never runs (on main it did
+  not appear as text).
+UI verification @ 360, 390, 1280 (Playwright full-page screenshots dash-360.png, dash-390.png, dash-1280.png in the
+scratch folder, viewed). First render at 360 showed the three overdue actions squeezing the tenant name to one letter
+and overlapping the balance; fixed by switching from a 3-column grid to wrapping rows with actions on their own line.
+Pending human: real-device check.

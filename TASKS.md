@@ -1526,3 +1526,35 @@ Gate: red zone surface (payment entry) → `approved`; owner pre-authorized rele
 Release evidence: released together with TASK-026 2026-12-22 (owner pre-authorized); main fast-forwarded 677c69f →
 5c5f991 (no force); Pages run success; live index.html, sw.js, manifest SHA-256 = 5c5f991; manila-dates and
 payment-prefill specs (13 tests) pass against the live URL (synthetic data, stubbed backend).
+
+### TASK-030 — Compact Dashboard on phones
+owner: builder (claude2)
+status: review
+Risk: Low
+Execution: Solo
+Source: owner-approved audit item 4, 2026-12-22.
+
+Objective: on a phone the Dashboard was about 11 screens tall with 14 rooms: the overdue list and the Room Status
+list each rendered every room as a ~290 px stacked card, so finding a balance or a Pay button meant long scrolling.
+
+Files: index.html (renderDashboard() and renderOverdueAlerts() cell classes; OVERDUE_PHONE_ROWS,
+toggleOverdueRows(); phone-only CSS in the existing max-width 640px block); tests/phone-dashboard.spec.js;
+CHANGELOG.md, TEST_REPORT.md, REVIEW.md (reviewer).
+
+Design brief (ui-design tier 2): goal = see who owes what and pay in one tap. Phone row, line 1: room (bold),
+tenant (ellipsis), status badge / days late (right). Line 2: balance (bold) or the note (No bill generated / On
+hold), actions right. Overdue rows add the bill month and put Pay / Remind / Text on their own line. Hidden on
+phones: Total Due, Paid, Due Date (still on desktop and in the bill). Overdue list on phones: first 5 rows plus a
+full-width "Show all N overdue" toggle (aria-expanded), "Show fewer" to collapse. Existing tokens and .btn/.badge
+classes only. Buttons ≥ 44×44 px. No horizontal scroll at 360. Desktop (> 640 px) unchanged. Verification: 360,
+390, 1280 renders with screenshots.
+
+Acceptance:
+- 360 and 390 px: each room row ≤ 110 px tall (was ~290); no horizontal scroll; action buttons ≥ 44×44 px;
+  rows show room, tenant, status, balance and Pay; Pay opens the payment for that row's bill.
+- Overdue on phones: 5 rows visible; Show all shows every row; Show fewer returns to 5.
+- 1280 px: unchanged (7 columns, every overdue row, no toggle).
+- Overdue room number and tenant are now escaped (they were inserted raw); the SMS link has an accessible name.
+- No change to data, amounts, sorting or the desktop layout.
+
+Gate: UI only, reversible, no Hard Rule surface → `done`.

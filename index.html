@@ -387,7 +387,32 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   main .tbl-wrap td[colspan]::before,
   main .tbl-wrap td:not([data-label])::before,
   main .tbl-wrap td[data-label='']::before { content: ''; }
+
+  /* Dashboard on phones: one compact row per room instead of a full card (TASK-030).
+     Line 1: room, tenant, status (or days late). Line 2: balance (or note) and actions.
+     Overdue rows add the bill month and put their three actions on their own line. */
+  #tbl-dash-rooms tbody tr, #dash-overdue tbody tr {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem;
+    padding: .5rem .75rem; margin-bottom: .5rem;
+  }
+  #tbl-dash-rooms td, #dash-overdue td { display: block; padding: 0; border: none; text-align: left; }
+  #tbl-dash-rooms td::before, #dash-overdue td::before { content: none; }
+  #tbl-dash-rooms .dr-room, #dash-overdue .dr-room { order: 1; flex: none; font-size: 1rem; }
+  #tbl-dash-rooms .dr-tenant, #dash-overdue .dr-tenant { order: 2; flex: 1 1 50%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--g700); }
+  #tbl-dash-rooms .dr-status, #dash-overdue .od-days { order: 3; flex: none; text-align: right; }
+  #tbl-dash-rooms .dr-due, #tbl-dash-rooms .dr-paid, #dash-overdue .od-due { display: none; }
+  #tbl-dash-rooms .dr-bal, #dash-overdue .dr-bal { order: 4; flex: 1 0 45%; text-align: left !important; }
+  #tbl-dash-rooms td.dr-note { order: 4; display: block; flex: 1 0 45%; text-align: left; font-size: .8125rem; }
+  #dash-overdue .od-month { order: 5; flex: 1 1 auto; text-align: right; font-size: .75rem; color: var(--g500); }
+  #tbl-dash-rooms .dr-act, #dash-overdue .dr-act { order: 6; display: flex; gap: .375rem; justify-content: flex-end; flex-wrap: wrap; white-space: normal !important; }
+  #tbl-dash-rooms .dr-act { flex: none; margin-left: auto; }
+  #dash-overdue .dr-act { flex: 1 0 100%; }
+  #tbl-dash-rooms .dr-act .btn, #dash-overdue .dr-act .btn { min-height: 2.75rem; min-width: 2.75rem; justify-content: center; }
+  #dash-overdue .overdue-card:not(.od-expanded) tr.od-extra { display: none; }
+  #dash-overdue .od-more { display: flex; width: 100%; justify-content: center; min-height: 2.75rem; margin-top: .25rem; }
 }
+/* The overdue "show all" control exists only for phones. */
+@media screen and (min-width: 641px) { #dash-overdue .od-more { display: none; } }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.108.2" integrity="sha384-JWEyvHh+lRf0sN/WWY+QTQwX+CyWqmNg4tkc8GQzAMEtR2wGNrCJlvnu1lHD1kDm" crossorigin="anonymous"></script>
 </head>
@@ -2097,25 +2122,35 @@ function renderOverdueAlerts() {
         <table>
           <thead><tr><th>Room</th><th>Tenant</th><th>Bill Month</th><th>Due Date</th><th>Days Late</th><th style="text-align:right">Balance</th><th></th></tr></thead>
           <tbody>
-            ${overdue.map(({ bill, room, due, daysLate }) => `
-              <tr>
-                <td><strong>${room.number}</strong></td>
-                <td>${room.tenant}</td>
-                <td>${perLabel(bill.period)}</td>
-                <td>${due.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
+            ${overdue.map(({ bill, room, due, daysLate }, i) => `
+              <tr class="${i >= OVERDUE_PHONE_ROWS ? 'od-extra' : ''}">
+                <td class="dr-room"><strong>${esc(room.number)}</strong></td>
+                <td class="dr-tenant">${esc(room.tenant)}</td>
+                <td class="od-month">${perLabel(bill.period)}</td>
+                <td class="od-due">${due.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
                 <td class="od-days">${daysLate} days</td>
-                <td style="text-align:right;font-weight:700;color:var(--err)">${fmt(bill.balance)}</td>
-                <td style="white-space:nowrap">
+                <td class="dr-bal" style="text-align:right;font-weight:700;color:var(--err)">${fmt(bill.balance)}</td>
+                <td class="dr-act" style="white-space:nowrap">
                   <button class="btn btn-ok btn-sm" onclick="openPaymentModal('${bill.id}')">💰 Pay</button>
                   <button class="btn btn-out btn-sm" onclick="copyReminder('${bill.id}')" title="Copy a polite reminder message to send">📋 Remind</button>
-                  ${room.phone ? `<a class="btn btn-out btn-sm" href="sms:${room.phone}">💬</a>` : ''}
+                  ${room.phone ? `<a class="btn btn-out btn-sm" href="sms:${escAttr(room.phone)}" aria-label="Text ${escAttr(room.tenant)}" title="Text message">💬</a>` : ''}
                 </td>
               </tr>`).join('')}
           </tbody>
         </table>
       </div>
+      ${overdue.length > OVERDUE_PHONE_ROWS ? `<button type="button" class="btn btn-out od-more" aria-expanded="false" onclick="toggleOverdueRows(this)">Show all ${overdue.length} overdue</button>` : ''}
     </div>
   `;
+}
+// Phones show the first few overdue rooms (most overdue first, as listed) and a button for the rest;
+// wider screens always show every row (the .od-extra rule only applies inside the phone media query).
+const OVERDUE_PHONE_ROWS = 5;
+function toggleOverdueRows(btn) {
+  const card = btn.closest('.overdue-card');
+  const open = card.classList.toggle('od-expanded');
+  btn.setAttribute('aria-expanded', String(open));
+  btn.textContent = open ? 'Show fewer' : `Show all ${card.querySelectorAll('tbody tr').length} overdue`;
 }
 
 function buildReminderMsg(bill) {
@@ -2247,17 +2282,17 @@ function renderDashboard() {
   tbody.innerHTML = rooms.map(r => {
     const b = getBill(r.id, p);
     const isPast = !isCurrentRoom(r);
-    if (!b && billingHeld(r, p)) return `<tr><td>${esc(r.number)}</td><td>${esc(r.tenant)}</td><td colspan="4" style="color:var(--g500)">On hold: arrangement terms not configured</td><td><button class="btn btn-out btn-sm" onclick="openManagementModal('${r.id}')">Manage</button></td></tr>`;
-    if (!b) return `<tr><td>${esc(r.number)}</td><td>${esc(r.tenant)}</td><td colspan="4" style="color:var(--g500)">No bill generated</td><td><button class="btn btn-p btn-sm" onclick="goGenerateBill('${r.id}')">Generate</button></td></tr>`;
+    if (!b && billingHeld(r, p)) return `<tr class="dr-note-row"><td class="dr-room">${esc(r.number)}</td><td class="dr-tenant">${esc(r.tenant)}</td><td colspan="4" class="dr-note" style="color:var(--g500)">On hold: arrangement terms not configured</td><td class="dr-act"><button class="btn btn-out btn-sm" onclick="openManagementModal('${r.id}')">Manage</button></td></tr>`;
+    if (!b) return `<tr class="dr-note-row"><td class="dr-room">${esc(r.number)}</td><td class="dr-tenant">${esc(r.tenant)}</td><td colspan="4" class="dr-note" style="color:var(--g500)">No bill generated</td><td class="dr-act"><button class="btn btn-p btn-sm" onclick="goGenerateBill('${r.id}')">Generate</button></td></tr>`;
     const who = billRoomLabel(b);
     return `<tr>
-      <td><strong>${esc(who.number)}</strong></td>
-      <td>${esc(who.tenant)}${isPast ? ' <span class="badge b-moved">Moved Out</span>' : ''}</td>
-      <td>${fmt(b.totalDue)}</td>
-      <td>${fmt(b.paidAmount)}</td>
-      <td><strong>${fmt(b.balance)}</strong></td>
-      <td><span class="badge b-${b.status}">${b.status}</span></td>
-      <td>
+      <td class="dr-room"><strong>${esc(who.number)}</strong></td>
+      <td class="dr-tenant">${esc(who.tenant)}${isPast ? ' <span class="badge b-moved">Moved Out</span>' : ''}</td>
+      <td class="dr-due">${fmt(b.totalDue)}</td>
+      <td class="dr-paid">${fmt(b.paidAmount)}</td>
+      <td class="dr-bal"><strong>${fmt(b.balance)}</strong></td>
+      <td class="dr-status"><span class="badge b-${b.status}">${b.status}</span></td>
+      <td class="dr-act">
         <button class="btn btn-out btn-sm" onclick="printBill('${b.id}')">🖨 Bill</button>
         ${b.balance > 0 ? `<button class="btn btn-ok btn-sm" onclick="openPaymentModal('${b.id}')">💰 Pay</button>` : ''}
       </td>
