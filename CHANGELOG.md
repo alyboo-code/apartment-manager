@@ -680,3 +680,14 @@ them. Refused (PARTIAL_READ): missing count, count > 0 with an empty page, more 
 id. A row changed mid-load is read in whichever state the request saw it; every row that exists for the whole
 load is read exactly once. Test stub gains gt() and a working limit(). loadCashFacts() is unchanged (insert-only
 ledger; an insert before the boundary shows up as an overlap and is refused, which is safe).
+## 2026-12-22 — TASK-026 "Today" dates use the Manila calendar
+New manilaDate(d) formats a date in Asia/Manila; manilaToday() uses it. Replaced all 11 "today" defaults
+built from toISOString() (UTC): quickAddWifi, mortgage modal, settlement modal and confirmSettlement fallback,
+payment modal, expense modal, maintenance modal, maintenance resolvedDate (save and quick resolve), the backup
+file name, and the CSV import fallback date. The handover "Saved <date>" label now shows the Manila day of
+createdAt. addDaysIso() is pure date arithmetic and stays in UTC. Existing records are untouched.
+## 2026-12-22 — TASK-028 New payments start at the bill's remaining balance
+payPrefill(bill) returns the remaining balance (rounded to 2 decimals) as text, or '' for none/zero/credit.
+openPaymentModal() uses it as the new-payment default (editing still shows the stored amount) and records it in
+data-auto; typing clears data-auto. updatePaymentInfo() refills the amount when the chosen bill changes, only
+while the field is empty or still equals data-auto, so a typed amount is never overwritten. Save path unchanged.

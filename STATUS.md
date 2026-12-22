@@ -3,13 +3,21 @@
 > Where the project is right now. The first thing any agent reads.
 
 **Milestone:** Fix the billing-correctness defects the code audit surfaced (BQ-002…BQ-006)
-**Active task:** owner-approved stability fixes from the 2026-12-22 audit, in order: dates in Manila time (1),
-payment amount prefill (3), paged data loading past 1,000 rows (2), error banner (5), compact phone dashboard (4).
+**Active task:** owner-approved stability fixes from the 2026-12-22 audit. Released: Manila dates (1, TASK-026)
+and payment prefill (3, TASK-028). Approved, releasing next: paged loading past 1,000 rows (2, TASK-027).
+Then: error banner (5), compact phone dashboard (4).
 Owner rule: warn the owner before any Restore until (2) is live.
 **Owner:** Builder / independent reviewer
 **Blockers:** none. Updated 2026-12-22.
 
 ## Last shipped
+
+**TASK-026 + TASK-028 — Manila dates and payment prefill — released 2026-12-22** (main 5c5f991, owner
+pre-authorized, released together). New payments, expenses, mortgage entries, repairs and settlements default to
+the Manila date (before 8 a.m. they used to get yesterday's date, and on the 1st the previous month); the
+Record Payment form starts at the bill's remaining balance and never overwrites a typed amount. Suite 234/234;
+Pages run success; live files match 5c5f991; 13 checks pass on the live page (synthetic data, no production
+requests). No production records changed.
 
 **TASK-025 — Billing grid keeps other rooms' unsaved input — released 2026-12-22** (main ece2f58, owner
 go-ahead). Save Bill, Save All, Reset, Quick Entry and payment/charge re-renders keep readings typed into
