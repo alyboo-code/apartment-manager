@@ -66,3 +66,18 @@ test('after Save Bill the grid is re-rendered and refreshes resume', async ({ ap
   await expect.poll(() => page.evaluate(() => ownOutbox().filter(o => !o.outdated).length)).toBe(0);
   expect(await refresh(page)).toBe(1);
 });
+
+test('queued saves still flush on focus while the grid holds unsaved input', async ({ app, page }) => {
+  await openBilling(app, page);
+  await app.failTables(['bills'], 'network');
+  await page.locator('#prev-room-1').fill('1000');
+  await page.locator('#curr-room-1').fill('1100');
+  await page.evaluate(() => saveSingleBill('room-1'));
+  await expect.poll(() => page.evaluate(() => ownOutbox().filter(o => !o.outdated).length)).toBeGreaterThan(0);
+  await page.locator('#curr-room-2').fill('560');
+  await app.clearFailures();
+  expect(await refresh(page)).toBe(0);
+  await expect.poll(() => page.evaluate(() => ownOutbox().filter(o => !o.outdated).length)).toBe(0);
+  expect(await refresh(page)).toBe(0); // still unsaved input: no reload
+  await expect(page.locator('#curr-room-2')).toHaveValue('560');
+});

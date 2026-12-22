@@ -6519,10 +6519,11 @@ async function refreshFromCloud() {
   if (_refreshing || _legacyUploading || !_session) return;
   const overlay = document.getElementById('overlay');
   if (overlay && overlay.classList.contains('open')) return;
-  if (billingGridDirty()) return;
   // Ops refused as outdated never replay, so they must not freeze refresh forever; anything that
   // can still save is flushed first so a stale refresh cannot clobber it.
   if (ownOutbox().some(op => !op.outdated)) { await flushOutbox(); return; }
+  // After the flush (which never re-renders): unsaved Billing-grid input holds the reload itself.
+  if (billingGridDirty()) return;
   if (Date.now() - _lastRefresh < 8000) return;
   _refreshing = true;
   try {

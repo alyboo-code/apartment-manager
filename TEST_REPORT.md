@@ -1040,7 +1040,7 @@ wording present.
 Review should-fix recheck: full suite 192/192. Added assertion: a payment with legacy mode "cash"
 (₱70) appears as "Method not recorded: ₱70.00" and no "Physical cash" line.
 ## 2026-12-21 — TASK-005 Background refresh keeps unsaved Billing readings
-Full suite 197/197 (5 new in tests/billing-refresh.spec.js). The 5 new tests fail on origin/main
+Full suite 197/197 (5 new in tests/billing-refresh.spec.js; 198/198 after the recheck test). The 5 new tests fail on origin/main
 (1a5d45e…a22d08f index.html), proving they detect the defect.
 Worked cases (default seed, Billing tab, rooms 101/102 rendered with empty readings):
 1. Fresh render: billingGridDirty() false; refresh calls loadDB once.
@@ -1050,3 +1050,6 @@ Worked cases (default seed, Billing tab, rooms 101/102 rendered with empty readi
 4. Unsaved input but Dashboard active → refresh runs (guard is Billing-only).
 5. prev 1000 / curr 1100 held; Save Bill → grid re-rendered, outbox empty → refresh runs.
 Failed-refresh behaviour: existing read-failures tests still pass (db and UI kept, quiet toast).
+Review should-fix recheck: guard moved after the outbox flush. Added assertion: with unsaved grid input
+and a queued write, refreshFromCloud() flushes the queue (outbox empties) without reloading, and the
+typed reading stays.
