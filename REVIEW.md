@@ -3579,3 +3579,80 @@ classifyWriteError(), scoping, the schema or _headers). Worked examples are in T
 Tests: full suite at 3 workers 272/272 (billing-carry 14/14 included), no flakes. Worktree clean before commit.
 Verdict: **APPROVED** → status: approved. Gate: **approved**, held for the owner's merge. This is red zone:
 Hard Rule 7 bill and payment arithmetic, plus multi-row bill writes from recalcBill(). main is NOT merged.
+
+## 2026-12-22 — TASK-034 A carry lowered by hand is not charged twice — REWORK
+Reviewer: independent, fresh context (claude2). Branch task-034-partial-carry @ 79a1b17, base main 8ad6e4f. Port 4180
+served index.html byte-identical to the worktree (sha256 4de90a47…).
+Read: TASK-034 contract, CHANGELOG and TEST_REPORT entries, the three TASK-031 review entries, `git diff main..HEAD`,
+recalcBill(), carryBalanceChange(), carries(), partlyCarries(), ownBalance(), partCarriedNote(), carriedInto(),
+carryChainEnd(), getOverdueBills(), renderOverdueAlerts(), buildReminderMsg(), copyAllReminders(), payPrefill(),
+openPaymentModal(), updatePaymentInfo(), submitPayment() (edit path), addPayment(), deletePayment() and its undo,
+fixBillBalance(), recomputeBillsFrom(), computeBill(), openSettlementModal()/confirmSettlement(), roomLatestBill(),
+retotalBill(), executeTransfer().
+Counter-examples ran in a temporary spec (deleted). Today was pinned to 20 Jul 2026 22:00 Manila (22 Dec for Phase 1),
+and charges were entered as rent.
+Must-fix:
+1. A partial carry into a Phase 1 arrangement bill takes real debt off the overdue list. partlyCarries() and
+   ownBalance() count a next bill that carryBalanceChange() never lowers (an arrangement bill, whose previous balance
+   is frozen; the same applies to a managed room). Setup: legacy Oct 1,000 unpaid; Nov arrangement bill
+   (carryBlocked false) prev 800 + 500 = 1,300; today 22 Dec. This state is reached when a payment on Oct is deleted
+   or reduced after Nov was made, or when a charge is added to Oct.
+   - Overdue: one entry, Oct ₱200. Nov is not listed (it does not carry Oct in full, so the walk back finds no
+     dated legacy month). The room owes 1,500, the card shows 200, and Copy All Reminders asks for ₱200.00. On main
+     the card shows Oct 1,000.
+   - Payment form on Oct: prefill 200, with the note "₱800.00 of this balance is already in the November 2026 bill".
+     If the landlord types 1,000 anyway (what main prefilled), the result is Oct 0, Nov still prev 800, total
+     1,300. The 800 is charged twice. That is the double charge this task removes for legacy bills, and the note
+     implies it would not happen.
+   Fix direction: use the same scope as carryBalanceChange(). Treat a next bill as partly carrying only when it is
+   a legacy bill of a room without managed terms (no arrangementOf(next), no managementOf(room)); otherwise
+   ownBalance() returns the full balance, as on main. If the owner wants the arrangement case shown as a split
+   instead, the arrangement bill must also be listed (from Oct), and a payment above Oct's own part must be capped
+   or warned about. Add a test for this setup either way.
+Should-fix / owner decisions:
+- An overpayment on a partly carried bill strands the credit. Apr 1,000 / May prev 800 / Jun 4,300; pay Apr 1,200
+  → Apr −200, May prev 0, Jun 3,500. The overdue card and reminder ask ₱3,500, while the room's net debt is 3,300.
+  With a full carry, TASK-031 carries the −200 (May prev −200). Re-saving May's readings (computeBill takes April's
+  balance) would also give prev −200. "Never below 0" is in the contract, so this is spec-conformant. The owner
+  should decide whether the leftover credit should flow into the next bill (min(pb, new balance) without the 0
+  floor gives exactly that, and it agrees with the full-carry rule).
+- Pre-existing, not introduced here: the move-out settlement modal lists every bill with a balance. Chain Apr 1,000
+  / May 2,300 / Jun 4,300 shows "Total Outstanding ₱7,600.00", and its refund/still-owes line is based on 7,600. The
+  apply loop is right: deposit 5,000 → payments 1,000 + 1,500 + 2,000 = 4,500, every bill at 0. Record it in Known
+  issues.
+- The payment form's bill dropdown still labels April "Bal: ₱1,000.00" while the prefill and the note say 200. The
+  note explains it, but the dropdown label could show the own part.
+Nits:
+- A one-centavo difference makes its own overdue entry: Apr 1,000.01, May prev 1,000 → Apr listed for ₱0.01
+  (Jun chain 4,500 from May). Paying Apr 1,000.01 then settles correctly (May prev 0, Jun 3,500).
+- The contract says the TASK-031 reviewer named May prev 0 as correct for the "charge added later" case. The first
+  TASK-031 review actually wrote "Correct: May 1,500"; the recheck recorded the double charge as a limitation. The
+  new expectation is arithmetically right: April 1,200 includes the 1,000 that May carried, so 1,700 is owed in
+  all, and after paying 1,200 the tenant owes 500 (May prev 0, total 500). Only the citation is off.
+Verified correct (legacy rooms):
+- Contract examples: pay Apr 1,000 → May prev 0 / 1,500, Jun 3,500. Pay 200 → May unchanged, then 300 → May prev 500,
+  Jun 2,000. Overpay, then delete → Apr 1,000, May 1,500, Jun 3,500, overdue 1,000 + 3,500. A rise into a partial
+  carry is not moved. Overdue before payment: Apr 200 + Jun 4,300 = 4,500. Reminder ₱200.00. Form prefill 200 with
+  the note; typing 1,000 → May prev 0.
+- Two partial hops (Apr 1,000; May prev 800 + 1,500 = 2,300; Jun prev 2,000 + 2,000 = 4,000; owed 200 + 300 + 4,000
+  = 4,500):
+  - Pay Apr 1,000 → May prev 0, Jun prev 1,500, total 3,500.
+  - Edit the payment to 400 through submitPayment() → Apr 600, May prev 600, Jun 4,100.
+  - Delete → Apr 1,000, May 1,000 / 2,500, Jun 4,500, one entry (Jun from Apr) 4,500.
+  - Undo → 4,100 again. fixBillBalance() afterwards changes nothing.
+  The room total was right at every step, and nothing was counted twice.
+- Full hop, then a partial hop (Apr 1,000; May prev 1,000 = 2,500; Jun prev 2,000 = 4,000; overdue May 500 + Jun 4,000):
+  - Pay Apr 300 → May prev 700, Jun unchanged; overdue May 200 + Jun 4,000 = 4,200.
+  - Pay 700 more → May 1,500, Jun prev 1,500 = 3,500; one entry.
+- Move-out loop over a partial chain: applies exactly 4,500 (main would have over-applied).
+- Writes: one single-row persistUpsert per changed bill, carrying user_id, through the unchanged recalcBill() path.
+  No change to loadDB(), persistUpsert()/persistDelete(), the outbox, classifyWriteError(), user_id scoping, the
+  schema, _headers, Phase 1 amounts or Restore.
+- Float: partlyCarries() and carries() are exact complements for a positive balance (0.005 tolerance); d is passed
+  through money().
+Tests: tests/billing-carry.spec.js is included in the full suite. Full suite at 3 workers on port 4180: 276/277. The
+1 failure is bill-sheet cloud display ("another fresh browser"), which hard-codes port 4173 (known, unrelated).
+Reviewer counter-example spec (6 cases) deleted; worktree clean before commit.
+Verdict: **REWORK** → status: codex (one must-fix, contained to partlyCarries()/ownBalance() scope plus a test).
+Gate when approved: **approved**, held for the owner's merge (Hard Rule 7 red zone: bill and payment arithmetic,
+multi-row bill writes).

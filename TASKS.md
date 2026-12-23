@@ -1652,7 +1652,7 @@ URL. Existing mismatched carries in production are not repaired by this change (
 
 ### TASK-034 — A carry lowered by hand is not charged twice
 owner: builder (claude2)
-status: review
+status: codex
 Risk: High
 Execution: Solo
 Source: owner approval 2026-12-22 ("Go ahead with the dashboard crash, carry fix and credit display"); TASK-031
