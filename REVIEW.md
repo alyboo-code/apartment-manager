@@ -3650,3 +3650,28 @@ Verdict:
 - TASK-033: **REWORK** → status: codex (one must-fix, small, renderBillSheet() display only). Gate when approved:
   **done** — display only; no arithmetic, stored value, persistence or scoping changes.
 Both tasks are in the same commit 53c83af, so the branch should not be merged until TASK-033 is re-approved.
+
+## 2026-12-22 — TASK-033 recheck (rework bc3ac4b) — APPROVED
+Reviewer: independent, fresh context (claude2). Branch task-032-033-dashboard-display @ bc3ac4b. Diff 929359e..bc3ac4b:
+renderBillSheet() value() / totalValue() and the buildBillHTML() Previous Credit condition in index.html, plus one
+test, CHANGELOG, TEST_REPORT and the TASKS status. Display only; no arithmetic, persistence, scoping, schema or
+_headers change. money() is the global rounding helper (no local shadow in either function).
+Must-fix 1 (Bill Sheet tab): FIXED. Fixture data, June 2026: room 102 BALANCE "₱500.00 credit" (green), TOTAL row
+"₱500.00 credit". July (prevBalance −500): room 102 PREV. BAL "−₱500.00", and 4,500 + 510 + 150 − 500 = 4,660 = TOTAL
+DUE; TOTAL row PREV. BAL "−₱500.00", 14,000 + 1,870 + 450 + 300 − 500 = 16,120 = TOTAL DUE. No "₱-" in #bs-table in
+either month at 1280 or 360 px.
+Nit (tiny credit): FIXED. A prevBalance of −0.001 prints no Previous Credit line on the bill and "—" on the Bill Sheet.
+Should-fix (not blocking, carried):
+- Bill Sheet summary line above the table still reads "Balance: ₱-500.00" (red) when the month nets to a credit, and
+  the TOTAL row's "₱500.00 credit" is red while the room row's credit is green. Summed totals, outside the contract;
+  now visibly inconsistent on the same screen, so worth a small follow-up.
+- Edit Payment "Bal: ₱-500.00" and Billing TOTAL DUE: deferred by the builder to after TASK-034 lands (agreed).
+- Builder's new test seeds the July bill with totalDue 4,160 where its lines sum to 4,660. It only checks display text,
+  so it passes, but the fixture is inconsistent; correct it when the file is next touched.
+UI verification (rendered and viewed, session scratchpad): rev33b-billsheet-jun-1280.png, rev33b-billsheet-jul-1280.png,
+rev33b-billsheet-jun-360.png, rev33b-billsheet-jul-360.png. 360 px: stacked cards, no sideways scroll (scrollWidth =
+viewport), credit fits. Not verified: real device, printer output.
+Tests: dashboard-sort-credit 11/11 within the full suite; full suite on port 4181 at 3 workers 282/283, the one
+failure being the known bill-sheet "another fresh browser…" port-4173 test. Reviewer spec deleted before commit.
+Verdict: **APPROVED** → status: done. Gate: **done** — display only, reversible, no Hard Rule surface. TASK-032 was
+approved earlier (929359e), so the branch is clear to land under the D-032 `done` gate.
