@@ -1672,6 +1672,9 @@ Acceptance:
 - No change to data, amounts or the layout.
 
 Gate: UI only, reversible, no Hard Rule surface → `done`.
+Review 2026-12-22: APPROVED (929359e), gate `done`.
+Release evidence: released with TASK-033; main fast-forwarded 8ad6e4f → c6731f5 (no force); Pages run success; live
+index.html, sw.js, manifest = c6731f5; dashboard-sort-credit and smoke specs (16) pass against the live URL.
 
 ### TASK-033 — An overpaid balance reads "₱500.00 credit"
 owner: builder (claude2)
@@ -1701,3 +1704,7 @@ Acceptance:
 - 360 px: no sideways scroll. No change to any calculation, persistence or data.
 
 Gate: UI only, reversible, no Hard Rule surface → `done`.
+Review 2026-12-22: REWORK (929359e: Bill Sheet tab still showed "₱-"), recheck APPROVED (c6731f5), gate `done`.
+Release evidence: main fast-forwarded 8ad6e4f → c6731f5 (no force) with TASK-032; Pages run success; live files =
+c6731f5; 16 live checks pass. Follow-ups (review should-fix): Bill Sheet summary line and TOTAL colour for a net
+credit; Edit Payment "Bal: ₱-500.00" (after TASK-034 lands); Billing TOTAL DUE rare "₱-"; test July bill total.
