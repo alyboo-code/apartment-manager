@@ -1652,7 +1652,7 @@ URL. Existing mismatched carries in production are not repaired by this change (
 
 ### TASK-032 — A saved Dashboard sort no longer crashes on a room with no bill
 owner: builder (claude2)
-status: review
+status: done
 Risk: Low
 Execution: Solo
 Source: owner approval 2026-12-22 ("Go ahead with the dashboard crash, carry fix and credit display"); TASK-030
@@ -1675,7 +1675,7 @@ Gate: UI only, reversible, no Hard Rule surface → `done`.
 
 ### TASK-033 — An overpaid balance reads "₱500.00 credit"
 owner: builder (claude2)
-status: review
+status: codex
 Risk: Low
 Execution: Solo
 Source: owner approval 2026-12-22 (same message); TASK-030 review pre-existing finding.

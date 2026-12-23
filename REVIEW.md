@@ -3579,3 +3579,74 @@ classifyWriteError(), scoping, the schema or _headers). Worked examples are in T
 Tests: full suite at 3 workers 272/272 (billing-carry 14/14 included), no flakes. Worktree clean before commit.
 Verdict: **APPROVED** → status: approved. Gate: **approved**, held for the owner's merge. This is red zone:
 Hard Rule 7 bill and payment arithmetic, plus multi-row bill writes from recalcBill(). main is NOT merged.
+
+## 2026-12-22 — TASK-032 / TASK-033 Dashboard sort with a no-bill row; credits read as credit — TASK-032 APPROVED, TASK-033 REWORK
+Reviewer: independent, fresh context (claude2). Branch task-032-033-dashboard-display @ 53c83af, base main 8ad6e4f.
+Read: CLAUDE.md (Hard Rules, D-032), TASK-032 and TASK-033 contracts, their CHANGELOG.md and TEST_REPORT.md entries,
+`git diff main..HEAD` (index.html: fmtBal(), applySort(), renderDashboard(), renderBilling() summary, renderReports()
+per-room table, buildBillHTML(), printStatement(); new tests/dashboard-sort-credit.spec.js). Also read every other
+fmt() call on a balance (renderBillSheet(), openPaymentModal() / updatePaymentInfo(), getOverdueBills() and the
+reminder text, move-out settlement, printReceipt()) and the header-click sort handler.
+
+Must-fix (TASK-033):
+1. The Bill Sheet tab still shows a credit as "₱-500.00", and hides a carried credit. The contract says "bill sheet …
+   no '₱-' left there", and the app's tab is named Bill Sheet (it is printed and handed to the caretaker).
+   renderBillSheet() → value() still uses fmt(b[c.key]) for the balance column and returns "—" for any prevBalance
+   that is not > 0. Reproduction (fixture data; June 2026: room 102 total 5,160, paid 5,660, balance −500; July bill
+   prevBalance −500, total 4,660): Bill Sheet, June → room 102 BALANCE "₱-500.00" (green, see
+   rev33-billsheet-jun.png). July → room 102 PREV. BAL "—", so rent 4,500 + electricity 510 + water 150 does not
+   add up to TOTAL DUE 4,660; the TOTAL row's PREV. BAL then shows "₱-500.00". Fix: use fmtBal() for the balance
+   cell, and show a negative prevBalance in that row the same way the printed bill does ("−₱500.00" or
+   "₱500.00 credit"), and in the totals row. Add a test for both months.
+
+Should-fix (not blocking):
+- Edit Payment on an overpaid bill: the bill option reads "Bal: ₱-500.00" and the info line "Balance: ₱-500.00" in
+  red (openPaymentModal() option label, updatePaymentInfo() and the initial info line). Not claimed by the contract;
+  same one-word fix with fmtBal().
+- Billing tab summary: "Previous Balance ₱500.00 credit" is clear enough, but TOTAL DUE there (and the live update in
+  updateBillRow()) still uses fmt(), so a credit larger than the month's charges would show "₱-". Rare.
+- Totals that can net negative (Dashboard "Outstanding Balance" stat, Bill Sheet "Balance:" summary and TOTAL row)
+  still use fmt(). They are sums, not one room's balance, so outside this contract.
+Nits:
+- buildBillHTML(): a prevBalance between −0.005 and 0 would print a "Previous Credit −₱0.00" line. Compare against
+  −0.005 as the statement does.
+- Pre-existing, unchanged: at 200% text on a 360 px phone the whole page scrolls sideways (scrollWidth 624 on this
+  branch and on main 8ad6e4f alike); decorateTables() labels the note row's action cell with the "Paid" header.
+
+Verified correct:
+- TASK-032: cellAt() walks colspan correctly. The Dashboard note rows (room, tenant, one cell over columns 2–5,
+  action) return null for columns 2–5 and sort last in both directions; the action column (6) still finds the
+  action cell. Saved sort on every column 0–6 in both directions, with 3 bills (one credit, one partial) and a
+  no-bill row: renders, no page error, expected order every time (14 cases). Header clicks with a note row: no error.
+  Other sortable tables (rooms, payments, expenses, mortgage, maintenance, overdue card, Bill Sheet) have no colspan in
+  data rows, so ordinary sorting is unchanged; one-row empty states return early as before. Rows with no cell are
+  compared stably (0 between two of them).
+- toNum(): "₱500.00 credit" → −500; Balance asc → 102 (credit), 101 (0), 104 (3,650), 103 (no bill).
+- TASK-033 display only: no change to computeBill(), recalcBill(), payments, persistUpsert()/persistDelete(),
+  loadDB(), the outbox, user_id scoping, the schema or _headers. db balance stays −500 after render.
+- Printed bill: June overpaid bill ends "✅ PAID IN FULL  ₱500.00 credit"; July bill prints "Previous Credit
+  (overpaid last month) −₱500.00" and 4,500 + 510 + 150 − 500 = 4,660 = TOTAL DUE.
+- Statement: running balance "₱500.00 credit" after the overpayment; July charge 5,160, closing 4,660; no "₱-".
+  Reports per-room table: no "₱-".
+- Reminders, overdue card, move-out settlement and receipt only show positive balances (filters b.balance > 0 or
+  Math.max(0, …)), so they cannot show "₱-".
+
+UI verification (tier 1, rendered and viewed; screenshots in the session scratchpad):
+- rev33-dash-360.png, rev33-dash-390.png, rev33-dash-1280.png: Dashboard sorted Balance ▼ with a credit row and a
+  no-bill row; "₱500.00 credit" fits the compact row, no sideways scroll (scrollWidth = viewport at all three), no-bill
+  row last with its Generate button, same tokens.
+- rev33-dash-360-200pct.png: 200% text on a 360 px phone; the credit wraps under the amount inside the card. Page-wide
+  sideways scroll exists, identical on main (pre-existing).
+- rev33-print-bill-2.png, rev33-print-bill-3.png: print media; credit and Previous Credit lines as above.
+- rev33-billsheet-jun.png: Bill Sheet tab showing the must-fix "₱-500.00".
+Not verified: real device; actual printer output.
+
+Tests: tests/dashboard-sort-credit.spec.js 10/10. Full suite on port 4181 at 3 workers: 281/282; the one failure is
+bill-sheet "another fresh browser…" (hard-codes port 4173, known, unrelated). Reviewer spec (18 cases: 14 sort
+orders, screenshots, printed bills, Bill Sheet / payment modal / statement / reports text) deleted before commit.
+
+Verdict:
+- TASK-032: **APPROVED** → status: done. Gate: **done** — sort and display only, reversible, no Hard Rule surface.
+- TASK-033: **REWORK** → status: codex (one must-fix, small, renderBillSheet() display only). Gate when approved:
+  **done** — display only; no arithmetic, stored value, persistence or scoping changes.
+Both tasks are in the same commit 53c83af, so the branch should not be merged until TASK-033 is re-approved.
