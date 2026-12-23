@@ -229,7 +229,10 @@ this file, read-only, in a rolled-back READ ONLY transaction: rows with no or un
 total, paid amount, balance or status disagree; unknown status values; duplicate bills; bills whose
 previous balance no longer matches last month's balance (and whether that can charge a tenant twice);
 the same room number billed twice in a month under two room records; payments with no bill, a
-non-positive amount, a bad date or a likely double entry; and row counts per table. Money compares to
+non-positive amount, a bad date or a likely double entry; and row counts per table. A payment with no
+bill that the Cash Ledger currently marks as a refundable deposit (cash_ledger_events annotation,
+classification deposit) is INFO when exactly one room records that deposit amount on that date, the
+same match the Cash Ledger uses, and WARN otherwise. Money compares to
 the centavo. Output labels accounts "account 1, 2…" (most rooms first) and locates findings by room
 number and month only.
 

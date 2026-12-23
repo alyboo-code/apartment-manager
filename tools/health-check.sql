@@ -11,7 +11,8 @@
 --
 --  Severity:
 --    ERROR  the stored numbers disagree with each other, or a row is lost to
---           the app (no owner / unknown owner / payment with no bill).
+--           the app (no owner / unknown owner / payment with no bill, unless the
+--           Cash Ledger marks it as a security deposit: INFO when it matches a room).
 --    WARN   probably a mistake; needs a human look (possible double entry,
 --           carried balance that no longer matches, payment on a carried bill).
 --    INFO   counts and harmless facts.
@@ -51,6 +52,18 @@ bx as (
 paysum as (
   select p.user_id, p."billId", sum(coalesce(p.amount, 0)) as paid, count(*) as n
   from public.payments p group by p.user_id, p."billId"
+),
+-- payments the Cash Ledger marks as a refundable security deposit (current annotation, not corrected
+-- since). A deposit has no bill on purpose. Read through query_to_xml so the check runs without the table.
+dep as (
+  select split_part(v, '|', 1) as id, split_part(v, '|', 2)::uuid as user_id
+  from (select unnest(xpath('/table/row/v/text()', query_to_xml(
+          'select e.entry->>''sourceId'' || ''|'' || e.user_id as v from public.cash_ledger_events e
+           where e.entry->>''kind'' = ''annotation'' and e.entry->>''sourceType'' = ''payment''
+             and e.entry->>''classification'' = ''deposit''
+             and not exists (select 1 from public.cash_ledger_events x where x.supersedes = e.id)',
+          false, false, '')))::text as v
+        where to_regclass('public.cash_ledger_events') is not null) d
 ),
 -- where a bill is, for humans: room number (from the room, else the bill's snapshot) and month
 bw as (
@@ -158,6 +171,21 @@ findings as (
   select 'ERROR', 'payment without a bill', p.user_id, coalesce(p.date, '?'),
          'payment of ' || to_char(coalesce(p.amount,0), 'FM999G999G990D00') || ' points at a bill that does not exist'
   from public.payments p
+  where not exists (select 1 from public.bills b where b.id = p."billId" and b.user_id = p.user_id)
+    and not exists (select 1 from dep where dep.id = p.id and dep.user_id = p.user_id)
+  union all
+  -- a security deposit: fine with no bill when exactly one room records that deposit amount on that date
+  -- (the same match the Cash Ledger uses to name the room); otherwise a human should look
+  select case when m.n = 1 then 'INFO' else 'WARN' end,
+         case when m.n = 1 then 'security deposit (no bill needed)' else 'security deposit not matched to a room' end,
+         p.user_id, coalesce(m.room, coalesce(p.date, '?')),
+         'deposit of ' || to_char(coalesce(p.amount,0), 'FM999G999G990D00') || ' on ' || coalesce(p.date,'?') ||
+         case when m.n = 1 then ', matches the room''s deposit record'
+              else ': ' || m.n || ' rooms record that deposit amount and date (expected exactly 1)' end
+  from public.payments p join dep on dep.id = p.id and dep.user_id = p.user_id
+  cross join lateral (select count(*) n, 'Room ' || min(r.number) as room from public.rooms r
+                      where r.user_id = p.user_id and round(coalesce(r.deposit,0) * 100) = round(coalesce(p.amount,0) * 100)
+                        and r."depositDate" = p.date) m
   where not exists (select 1 from public.bills b where b.id = p."billId" and b.user_id = p.user_id)
   union all
   select 'ERROR', 'payment amount not positive', p.user_id, coalesce(bw.at, coalesce(p.date,'?')),
