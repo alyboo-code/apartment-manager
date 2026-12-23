@@ -1279,3 +1279,24 @@ Worked examples (chain Apr 1,000 / May 2,500 / Jun 4,500, nothing paid):
 - May and Jun Not confirmed, 20 Jul → Jun 4,500 from Apr, 76 days late (00137c4: room missing).
 Known (recorded, not changed): a carry lowered by hand (May prev 800 when Apr owed 1,000) still charges 800 twice
 if both are paid, as on main.
+## 2026-12-22 — TASK-034 A carry lowered by hand is not charged twice
+tests/billing-carry.spec.js 19/19; 4 of the new/changed tests fail on main 8ad6e4f (the "200 first" and "rise"
+tests are guards and pass on both). Full suite 276/277 at 3 workers; the 1 failure is bill-sheet "another fresh
+browser…", which hard-codes port 4173 and fails the same way on main when run on another port (scratch server on
+4174); it is unrelated.
+Worked examples (Room 102, today 20 Jul 2026; Apr 1,000 / May 1,500 + prev 800 = 2,300 / Jun 2,000 + prev 2,300 =
+4,300; 800 of April's 1,000 was carried):
+- Pay Apr 1,000 → Apr 0 paid; May prev 0, total 1,500; Jun prev 1,500, total 3,500 (main: May 2,300 and Jun
+  4,300 unchanged, so 800 was charged twice). Writes: apr, may, jun, one row each, user_id set.
+- Pay Apr 200 → Apr 800 partial; May 800 unchanged. Apr is now fully carried: Pay on Apr opens Jun. Pay 300 more on
+  Apr → Apr 500; May prev 500, total 2,000; Jun prev 2,000, total 4,000.
+- Overpay Apr 1,200 → Apr −200 paid; May prev 0, total 1,500; Jun 3,500. Delete it → Apr 1,000 unpaid; May 1,500,
+  Jun 3,500; overdue: Apr 1,000 + Jun 3,500 = 4,500.
+- Apr 1,000 with 100 paid (900), May prev 800: delete the 100 → Apr 1,000; May stays prev 800, total 2,300.
+- Before any payment: overdue Apr 200 + Jun 4,300 = 4,500 (main: Apr 1,000 + Jun 4,300 = 5,300). Reminder for April
+  "₱200.00". Payment form on April: prefill 200, note "₱800.00 of this balance is already in the May 2026 bill".
+  Typing 1,000 and recording → May prev 0, total 1,500.
+- Charge added later (TASK-031 case): Apr 1,200, May 500 + prev 1,000. Pay Apr 1,200 → May prev 0, total 500
+  (main: May stays 1,500, the 1,000 paid twice).
+Not verified: production data (Alyssa's account has carried-balance mismatches; not touched). Pending human: real
+device.

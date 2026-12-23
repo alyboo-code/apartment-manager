@@ -2025,15 +2025,24 @@ function recalcBill(billId) {
 // tenant is never charged twice (TASK-031). Same scope as recomputeBillsFrom(): legacy bills of rooms without
 // managed terms; Phase 1 arrangement bills keep their frozen previous balance. Only the change is applied, so a
 // hand-adjusted carry keeps its offset. One persistUpsert per changed bill.
+// A next bill that carried only part of the old balance (lowered by hand, or a charge added to the older bill
+// later) holds that part: a payment settles the part it did not carry first, then lowers the carried part, never
+// below 0, so the carried part is not charged twice (TASK-034). A rise is not moved into a partial carry.
 function carryBalanceChange(bill, delta) {
-  const d = money(delta);
+  let d = money(delta);
   if (!d) return;
   let prev = bill, prevOld = money((+bill.balance || 0) - d); // the balance the next bill may have carried
   for (let i = 0; i < 1200; i++) {
     const next = getBill(prev.roomId, nextPer(prev.period));
-    // Move the change only into a bill that really carried the old balance: an out-of-order month, a charge
-    // added later, or an older mismatch is left alone (the health check reports those).
-    if (!next || arrangementOf(next) || managementOf(getRoom(next.roomId)) || !carries(next, prevOld)) return;
+    // Move the change only into a bill that really carried the old balance: an out-of-order month or an older
+    // mismatch is left alone (the health check reports those).
+    if (!next || arrangementOf(next) || managementOf(getRoom(next.roomId))) return;
+    if (!carries(next, prevOld)) {
+      if (!(d < 0 && partlyCarries(next, prevOld))) return;
+      const pb = money(next.prevBalance);
+      d = money(Math.min(pb, Math.max(prevOld + d, 0)) - pb); // how much of the carried part is now settled
+      if (!d) return;
+    }
     prevOld = money(next.balance);
     next.prevBalance = money((+next.prevBalance || 0) + d);
     next.totalDue = money((+next.totalDue || 0) + d);
@@ -2060,6 +2069,29 @@ function carries(next, balance) {
   if (a && a.carryBlocked) return false;
   const pb = money(next.prevBalance), b = money(balance);
   return Math.abs(pb - b) <= 0.005 || (b > 0 && pb >= b);
+}
+// Does "next" carry only part of a positive previous balance (0 < its previous balance < that balance)?
+function partlyCarries(next, balance) {
+  const a = arrangementOf(next);
+  if (a && a.carryBlocked) return false;
+  const pb = money(next.prevBalance), b = money(balance);
+  return pb > 0.005 && b - pb > 0.005;
+}
+// The part of a bill's balance that is still owed on this bill itself: all of it, less what the next month's
+// bill already carried. 0 for a fully carried bill (it is paid through the later bill).
+function ownBalance(bill) {
+  const bal = money(bill && bill.balance);
+  if (!bill || !bill.period || bal <= 0) return bal;
+  const next = getBill(bill.roomId, nextPer(bill.period));
+  if (!next) return bal;
+  if (carries(next, bal)) return 0;
+  return partlyCarries(next, bal) ? money(bal - money(next.prevBalance)) : bal;
+}
+// One line for the payment form when part of a bill's balance is already in the next month's bill.
+function partCarriedNote(bill) {
+  if (!bill || !bill.period || ownBalance(bill) >= money(bill.balance)) return '';
+  const next = getBill(bill.roomId, nextPer(bill.period));
+  return next ? `<div id="pay-part-carried" style="margin-top:.375rem;color:var(--g700)">ℹ️ ${fmt(next.prevBalance)} of this balance is already in the ${perLabel(next.period)} bill. Still owed on this bill: ${fmt(ownBalance(bill))}.</div>` : '';
 }
 // The latest bill of a carried chain: where the room's running balance for these months now lives.
 function carryChainEnd(bill) {
@@ -2250,7 +2282,7 @@ function getOverdueBills(minDays = 7) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return db.bills
-    .filter(b => b.balance > 0 && !carriedInto(b))
+    .filter(b => ownBalance(b) > 0 && !carriedInto(b))
     .map(b => {
       // Walk back through the carried legacy months (undated ones included); "from" is the oldest dated one.
       let cur = b, from = !arrangementOf(b) && legacyDueDate(b) ? b : null;
@@ -2263,7 +2295,8 @@ function getOverdueBills(minDays = 7) {
       if (!from) return null;
       const due = legacyDueDate(from);
       const daysLate = due ? Math.floor((today - due) / 86400000) : 0;
-      return { bill: b, from, room: getRoom(b.roomId), due, daysLate };
+      // amount: what is still owed on this bill; a part carried into the next bill is counted there (TASK-034)
+      return { bill: b, from, room: getRoom(b.roomId), due, daysLate, amount: ownBalance(b) };
     })
     .filter(Boolean)
     .filter(x => x.due && x.room && roomStatus(x.room) === 'active' && x.daysLate >= minDays)
@@ -2276,7 +2309,7 @@ function renderOverdueAlerts() {
   const overdue = getOverdueBills(7);
   if (!overdue.length) { el.innerHTML = ''; return; }
 
-  const totalOverdue = overdue.reduce((s, x) => s + x.bill.balance, 0);
+  const totalOverdue = money(overdue.reduce((s, x) => s + x.amount, 0));
   el.innerHTML = `
     <div class="overdue-card">
       <div class="od-title">
@@ -2289,14 +2322,14 @@ function renderOverdueAlerts() {
         <table>
           <thead><tr><th>Room</th><th>Tenant</th><th>Bill Month</th><th>Due Date</th><th>Days Late</th><th style="text-align:right">Balance</th><th></th></tr></thead>
           <tbody>
-            ${overdue.map(({ bill, from, room, due, daysLate }, i) => `
+            ${overdue.map(({ bill, from, room, due, daysLate, amount }, i) => `
               <tr class="${i >= OVERDUE_PHONE_ROWS ? 'od-extra' : ''}">
                 <td class="dr-room"><strong>${esc(room.number)}</strong></td>
                 <td class="dr-tenant"><span class="dr-name">${esc(room.tenant)}</span></td>
                 <td class="od-month">${from !== bill ? `${perLabel(from.period)} – ${perLabel(bill.period)}` : perLabel(bill.period)}</td>
                 <td class="od-due">${due.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
                 <td class="od-days">${daysLate} days</td>
-                <td class="dr-bal" style="text-align:right;font-weight:700;color:var(--err)">${fmt(bill.balance)}</td>
+                <td class="dr-bal" style="text-align:right;font-weight:700;color:var(--err)">${fmt(amount)}</td>
                 <td class="dr-act" style="white-space:nowrap">
                   <button class="btn btn-ok btn-sm" onclick="openPaymentModal('${bill.id}')">💰 Pay</button>
                   <button class="btn btn-out btn-sm" onclick="copyReminder('${bill.id}')" title="Copy a polite reminder message to send">📋 Remind</button>
@@ -2325,7 +2358,7 @@ function buildReminderMsg(bill) {
   if (arrangementOf(bill)) return `Hi ${(who.tenant||'').split(' ')[0]}, your ${perLabel(bill.period)} recorded bill balance for Room ${who.number} is ${fmt(bill.balance)}. ${arrangementNotice(bill)} Please confirm the payment details with us. Thank you!`;
   const dd = dueDateInfo(bill);
   const firstName = (who.tenant || '').split(' ')[0];
-  return `Hi ${firstName}, gentle reminder from ${db.settings.name}: your ${perLabel(bill.period)} bill of ${fmt(bill.balance)} for Room ${who.number} ${dd.due ? `was due last ${dd.dateLabel}` : 'is still open'}. Kindly settle at your earliest convenience. You may pay via Cash, GCash, Maya, or Bank Transfer. Thank you!`;
+  return `Hi ${firstName}, gentle reminder from ${db.settings.name}: your ${perLabel(bill.period)} bill of ${fmt(ownBalance(bill))} for Room ${who.number} ${dd.due ? `was due last ${dd.dateLabel}` : 'is still open'}. Kindly settle at your earliest convenience. You may pay via Cash, GCash, Maya, or Bank Transfer. Thank you!`;
 }
 
 // ======================== DASHBOARD NOTICES ========================
@@ -4445,7 +4478,7 @@ function openPaymentModal(billId = null, editId = null) {
     </div>
     ${carriedNote ? `<p id="pay-carried" style="margin:-.25rem 0 .75rem;font-size:.8125rem;color:var(--g700)">ℹ️ ${carriedNote}</p>` : ''}
     <div id="pay-bill-info" style="background:var(--g50);border-radius:var(--r);padding:.75rem;margin-bottom:1rem;font-size:.875rem;display:${selectedBill ? 'block' : 'none'}">
-      ${selectedBill ? `<div style="margin-bottom:.375rem">${dueDateInfo(selectedBill).badge}</div><div><strong>Total Due:</strong> ${fmt(selectedBill.totalDue)} &nbsp; <strong>Paid:</strong> ${fmt(selectedBill.paidAmount)} &nbsp; <strong>Balance:</strong> ${fmt(selectedBill.balance)}</div>` : ''}
+      ${selectedBill ? `<div style="margin-bottom:.375rem">${dueDateInfo(selectedBill).badge}</div><div><strong>Total Due:</strong> ${fmt(selectedBill.totalDue)} &nbsp; <strong>Paid:</strong> ${fmt(selectedBill.paidAmount)} &nbsp; <strong>Balance:</strong> ${fmt(selectedBill.balance)}</div>${partCarriedNote(selectedBill)}` : ''}
     </div>
     <div class="frow">
       <div class="fgrp"><label>Date</label><input type="date" id="pay-date" value="${editPay ? editPay.date : today}"></div>
@@ -4471,7 +4504,7 @@ function openPaymentModal(billId = null, editId = null) {
 // A new payment starts at the bill's remaining balance, because most tenants pay the bill in full; the
 // amount stays editable for partial payments. Nothing is filled for a settled bill or a credit.
 function payPrefill(bill) {
-  const bal = bill ? Math.round((+bill.balance || 0) * 100) / 100 : 0;
+  const bal = bill ? ownBalance(bill) : 0; // a part already carried into the next bill is paid there (TASK-034)
   return bal > 0 ? String(bal) : '';
 }
 
@@ -4486,7 +4519,7 @@ function updatePaymentInfo() {
   const bill = db.bills.find(b => b.id === bid);
   if (followBill) { amt.value = payPrefill(bill); amt.dataset.auto = amt.value; }
   info.style.display = 'block';
-  info.innerHTML = `<div style="margin-bottom:.375rem">${dueDateInfo(bill).badge}</div><div><strong>Total Due:</strong> ${fmt(bill.totalDue)} &nbsp; <strong>Paid:</strong> ${fmt(bill.paidAmount)} &nbsp; <strong>Balance:</strong> <span style="color:var(--err);font-weight:700">${fmt(bill.balance)}</span></div>`;
+  info.innerHTML = `<div style="margin-bottom:.375rem">${dueDateInfo(bill).badge}</div><div><strong>Total Due:</strong> ${fmt(bill.totalDue)} &nbsp; <strong>Paid:</strong> ${fmt(bill.paidAmount)} &nbsp; <strong>Balance:</strong> <span style="color:var(--err);font-weight:700">${fmt(bill.balance)}</span></div>${partCarriedNote(bill)}`;
 }
 
 function submitPayment(editId) {

@@ -1649,3 +1649,43 @@ Release evidence (owner: "go ahead, do what you need to do", 2026-12-22): review
 APPROVED bb7825e; suite 272/272; main fast-forwarded 5653a92 → bb7825e (no force); Pages run success; live
 index.html, sw.js, manifest = bb7825e; billing-carry, payment-prefill and smoke specs (24) pass against the live
 URL. Existing mismatched carries in production are not repaired by this change (cleanup plan pending).
+
+### TASK-034 — A carry lowered by hand is not charged twice
+owner: builder (claude2)
+status: review
+Risk: High
+Execution: Solo
+Source: owner approval 2026-12-22 ("Go ahead with the dashboard crash, carry fix and credit display"); TASK-031
+review known limitation (hand-lowered carry), TEST_REPORT TASK-031 rework 2.
+
+Objective: when the next month's bill carried only part of an older bill's balance (May prev 800 while April
+owed 1,000: lowered by hand, or a charge added to April after May was made), paying April left May at prev 800, so
+the 800 was charged twice. Before the payment, the overdue card listed April 1,000 and May 2,300 (800 counted twice),
+and the payment form and reminder asked for April's full 1,000.
+
+Files: index.html (partlyCarries(), ownBalance(), partCarriedNote(); carryBalanceChange(), getOverdueBills(),
+renderOverdueAlerts(), buildReminderMsg(), payPrefill(), openPaymentModal() and updatePaymentInfo() info box);
+tests/billing-carry.spec.js; CHANGELOG.md, TEST_REPORT.md (worked examples), REVIEW.md (reviewer).
+
+Rule: a next bill "partly carries" an older balance b when 0 < its prevBalance < b (and no Phase 1 carryBlocked).
+It holds that part. A payment (balance down) settles the part not carried first, then lowers the carried part:
+next.prevBalance becomes min(prevBalance, max(new balance, 0)), never below 0, and the change moves on through
+later bills exactly as in TASK-031. A rise in the older balance is not moved into a partial carry.
+
+Acceptance:
+- Apr 1,000; May prev 800 (+1,500 = 2,300); Jun prev 2,300 (+2,000 = 4,300). Pay Apr 1,000 → May prev 0, total
+  1,500; Jun prev 1,500, total 3,500. One persistUpsert per bill, each with user_id.
+- Pay Apr 200 → May unchanged (800); April's 800 is then fully carried (Pay goes to June). Then 300 → May prev
+  500, Jun prev 2,000.
+- Overpay Apr 1,200 → Apr −200; May prev 0 (never negative). Deleting that payment: Apr 1,000 owed on April again,
+  May/Jun unchanged; room total still 4,500, counted once.
+- A rise in April (payment deleted) leaves a partial carry unchanged.
+- Overdue: April listed for 200 (its own part), June chain 4,300; card total 4,500. Reminder for April says
+  ₱200.00. Payment form on April: prefill 200 and a note "₱800.00 of this balance is already in the May 2026
+  bill. Still owed on this bill: ₱200.00." Typing 1,000 still lowers May by 800.
+- TASK-031 behaviour for full and raised carries, out-of-order months, Phase 1 bills and editing payments is
+  unchanged. The TASK-031 test "a charge added to April after May was made" now expects May prev 0 (was 1,000: the
+  double charge this task removes; the TASK-031 reviewer named 0 as correct).
+- No change to schema, loadDB, persistUpsert/persistDelete, outbox, user scoping, Phase 1 amounts or Restore.
+
+Gate: red zone (Hard Rule 7, bill and payment arithmetic) → `approved`, held for the owner's merge.

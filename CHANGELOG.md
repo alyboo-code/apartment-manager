@@ -740,3 +740,12 @@ legacy bills that have a due date; a Phase 1 bill is listed only when it carries
 ## 2026-12-22 — TASK-031 rework 2 (recheck must-fix)
 getOverdueBills() walks back through every carried legacy month with a balance, undated ones included, and sets
 "from" to the oldest one that has a due date (it used to stop at the first undated month).
+## 2026-12-22 — TASK-034 A carry lowered by hand is not charged twice
+New partlyCarries(next, balance) (0 < next.prevBalance < balance, no carryBlocked), ownBalance(bill) (balance less
+the part the next bill carried; 0 when fully carried) and partCarriedNote(bill). carryBalanceChange(): when the
+next bill does not fully carry the old balance but partly carries it and the balance went down, the next bill's
+prevBalance becomes min(prevBalance, max(new balance, 0)) and that change continues down the chain as before; a
+rise stops there. getOverdueBills() lists a bill when its own balance > 0 and returns amount = ownBalance;
+renderOverdueAlerts() shows and totals that amount; buildReminderMsg() (legacy) and payPrefill() use ownBalance;
+the payment info box shows partCarriedNote. tests/billing-carry.spec.js: 5 new tests; the TASK-031 "charge added
+later" test now expects May prev 0 instead of the double charge.
