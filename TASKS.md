@@ -1675,7 +1675,7 @@ Gate: UI only, reversible, no Hard Rule surface → `done`.
 
 ### TASK-033 — An overpaid balance reads "₱500.00 credit"
 owner: builder (claude2)
-status: codex
+status: review
 Risk: Low
 Execution: Solo
 Source: owner approval 2026-12-22 (same message); TASK-030 review pre-existing finding.

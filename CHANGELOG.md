@@ -747,3 +747,7 @@ used for the Dashboard balance cell, the billing summary Previous Balance and Ba
 the bill sheet TOTAL DUE and Remaining Balance, and the statement running balance and closing line ("✅ FULLY
 PAID · CREDIT"). buildBillHTML() prints a negative prevBalance as "Previous Credit (overpaid last month) −₱X".
 New tests/dashboard-sort-credit.spec.js (10 tests).
+## 2026-12-22 — TASK-033 rework (review must-fix)
+renderBillSheet(): value() and totalValue() show a negative prevBalance as "−₱X" (row and TOTAL) and the balance
+through fmtBal() (row and TOTAL), so the Bill Sheet tab no longer shows "₱-" and a carried credit is visible (the
+row adds up). buildBillHTML() prints the Previous Credit line only when the rounded prevBalance is negative.

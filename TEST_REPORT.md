@@ -1293,3 +1293,12 @@ Examples (June 2026: 101 paid 6,300; 102 overpaid by 500; 103 no bill):
 UI quick checks (tier 1): 360 px Dashboard rendered and viewed (credit-360.png in the session scratchpad): "₱500.00
 credit" fits the compact row, no sideways scroll, no-bill row last with its Generate button; same tokens and
 classes. Pending human: real device.
+## 2026-12-22 — TASK-033 rework
+tests/dashboard-sort-credit.spec.js 11/11 (the new Bill Sheet test fails on 53c83af); tests/bill-sheet.spec.js
+passes except the port-4173 test (known, unrelated). Full suite 281/283 at 3 workers: the port-4173 test and
+quick-entry-total (known flake; 16/16 when rerun alone).
+Examples: June Bill Sheet, room 102 Balance "₱500.00 credit" (was "₱-500.00"). July (prevBalance −500, total
+4,160): PREV. BAL "−₱500.00" in the row and the TOTAL row (was "—" and "₱-500.00"); no "₱-" anywhere in the table.
+Not changed (reviewer should-fix, outside the contract): Edit Payment on an overpaid bill shows "Bal: ₱-500.00"
+(that code is also edited by TASK-034; follow-up after both land); Billing tab TOTAL DUE and summed totals
+(Dashboard Outstanding Balance) still use fmt().

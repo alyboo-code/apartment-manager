@@ -80,3 +80,23 @@ test('phone 360: the credit fits the compact Dashboard row without sideways scro
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   if (process.env.SHOT_DIR) await page.locator('#tbl-dash-rooms').screenshot({ path: require('path').join(process.env.SHOT_DIR, 'credit-360.png') });
 });
+
+// ---- Review rework: the Bill Sheet tab ----
+async function billSheet(page, month) {
+  await page.evaluate(() => showTab('billsheet', document.querySelector('nav button[onclick*="billsheet"]')));
+  await page.selectOption('#bs-y', '2026'); await page.selectOption('#bs-m', month);
+}
+const bsCell = (page, room, key) => page.locator('#bs-table tbody tr').filter({ has: page.locator('td[data-bs-column="room"] strong', { hasText: new RegExp('^' + room + '$') }) }).locator(`td[data-bs-column="${key}"]`);
+
+test('Bill Sheet: an overpaid balance reads "credit"; a carried credit shows as −₱500.00 in the row and the total', async ({ app, page }) => {
+  const d = rows();
+  d.bills.push({ ...d.bills[1], id: 'bill-3', period: '2026-07', prevBalance: -500, totalDue: 4160, paidAmount: 0, balance: 4160, status: 'unpaid' });
+  await boot(app, page, d);
+  await billSheet(page, '5');                                                 // June
+  await expect(bsCell(page, '102', 'balance')).toHaveText('₱500.00 credit');
+  await expect(page.locator('#bs-table')).not.toContainText('₱-');
+  await billSheet(page, '6');                                                 // July
+  await expect(bsCell(page, '102', 'prevBalance')).toHaveText('−₱500.00');
+  await expect(page.locator('#bs-table tfoot td[data-bs-column="prevBalance"]')).toHaveText('−₱500.00');
+  await expect(page.locator('#bs-table')).not.toContainText('₱-');
+});

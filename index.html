@@ -4665,7 +4665,7 @@ function buildBillHTML(bill) {
         <tr><td>Water (${bill.persons} person${bill.persons > 1 ? 's' : ''}${arrangementOf(bill) ? ' × ₱'+arrangementOf(bill).terms.water : ''})</td><td class="amt">${fmt(bill.water)}</td></tr>
         <tr><td>WiFi</td><td class="amt">${bill.wifi > 0 ? fmt(bill.wifi) : '—'}</td></tr>
         ${bill.prevBalance > 0 ? `<tr><td style="color:#dc2626">Previous Balance</td><td class="amt" style="color:#dc2626">${fmt(bill.prevBalance)}</td></tr>` : ''}
-        ${bill.prevBalance < 0 ? `<tr><td style="color:#16a34a">Previous Credit (overpaid last month)</td><td class="amt" style="color:#16a34a">−${fmt(-bill.prevBalance)}</td></tr>` : ''}
+        ${money(bill.prevBalance) < 0 ? `<tr><td style="color:#16a34a">Previous Credit (overpaid last month)</td><td class="amt" style="color:#16a34a">−${fmt(-bill.prevBalance)}</td></tr>` : ''}
         ${+bill.carryIn > 0 ? `<tr><td style="color:#7e22ce">Transferred Balance (from previous room)</td><td class="amt" style="color:#7e22ce">${fmt(bill.carryIn)}</td></tr>` : ''}
         ${(Array.isArray(bill.extras) ? bill.extras : []).map(e => `<tr><td>${esc(e.label)}</td><td class="amt">${fmt(e.amount)}</td></tr>`).join('')}
       </table>
@@ -6512,7 +6512,11 @@ function renderBillSheet() {
       const cls = b.status === 'paid' ? 'b-paid' : b.status === 'partial' ? 'b-partial' : 'b-unpaid';
       return `<span class="badge ${cls}">${esc(b.status)}</span>`;
     }
+    // A credit carried in (negative previous balance) lowers the total, so it is shown as −₱X, as on the printed
+    // bill; a negative balance is an overpayment, "₱X credit" (TASK-033).
+    if (c.key === 'prevBalance' && money(b.prevBalance) < 0) return `−${fmt(-money(b.prevBalance))}`;
     if (['wifi', 'prevBalance', 'paidAmount'].includes(c.key) && !(b[c.key] > 0)) return '—';
+    if (c.key === 'balance') return fmtBal(b.balance);
     return fmt(b[c.key]);
   };
   const totalValue = c => {
@@ -6521,6 +6525,8 @@ function renderBillSheet() {
     if (c.key === 'tenant' || c.key === 'status' || c.note) return '';
     if (c.key === 'kWh') return fmtKwh(totals[c.key]);
     if (['wifi', 'prevBalance'].includes(c.key) && !totals[c.key]) return '—';
+    if (c.key === 'prevBalance' && money(totals.prevBalance) < 0) return `−${fmt(-money(totals.prevBalance))}`;
+    if (c.key === 'balance') return fmtBal(totals.balance);
     return fmt(totals[c.key]);
   };
 
