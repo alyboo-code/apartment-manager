@@ -4480,14 +4480,14 @@ function openPaymentModal(billId = null, editId = null) {
           const who = billRoomLabel(b);
           const dd = dueDateInfo(b);
           const lateTag = dd.daysLate >= 7 ? ` ⚠ ${dd.daysLate}d late` : dd.daysLate > 0 ? ` — ${dd.daysLate}d late` : '';
-          const own = ownBalance(b), bal = own < money(b.balance) ? `Owed here: ${fmt(own)} of ${fmt(b.balance)}` : `Bal: ${fmt(b.balance)}`;
+          const own = ownBalance(b), bal = own < money(b.balance) ? `Owed here: ${fmt(own)} of ${fmt(b.balance)}` : `Bal: ${fmtBal(b.balance)}`;
           return `<option value="${b.id}" ${billId === b.id ? 'selected' : ''}>Room ${esc(who.number)} — ${esc(who.tenant)} — ${perLabel(b.period)} (Due ${dd.dateLabel}${lateTag} · ${bal})</option>`;
         }).join('')}
       </select>
     </div>
     ${carriedNote ? `<p id="pay-carried" style="margin:-.25rem 0 .75rem;font-size:.8125rem;color:var(--g700)">ℹ️ ${carriedNote}</p>` : ''}
     <div id="pay-bill-info" style="background:var(--g50);border-radius:var(--r);padding:.75rem;margin-bottom:1rem;font-size:.875rem;display:${selectedBill ? 'block' : 'none'}">
-      ${selectedBill ? `<div style="margin-bottom:.375rem">${dueDateInfo(selectedBill).badge}</div><div><strong>Total Due:</strong> ${fmt(selectedBill.totalDue)} &nbsp; <strong>Paid:</strong> ${fmt(selectedBill.paidAmount)} &nbsp; <strong>Balance:</strong> ${fmt(selectedBill.balance)}</div>${partCarriedNote(selectedBill)}` : ''}
+      ${selectedBill ? `<div style="margin-bottom:.375rem">${dueDateInfo(selectedBill).badge}</div><div><strong>Total Due:</strong> ${fmt(selectedBill.totalDue)} &nbsp; <strong>Paid:</strong> ${fmt(selectedBill.paidAmount)} &nbsp; <strong>Balance:</strong> ${fmtBal(selectedBill.balance)}</div>${partCarriedNote(selectedBill)}` : ''}
     </div>
     <div class="frow">
       <div class="fgrp"><label>Date</label><input type="date" id="pay-date" value="${editPay ? editPay.date : today}"></div>
@@ -4528,7 +4528,7 @@ function updatePaymentInfo() {
   const bill = db.bills.find(b => b.id === bid);
   if (followBill) { amt.value = payPrefill(bill); amt.dataset.auto = amt.value; }
   info.style.display = 'block';
-  info.innerHTML = `<div style="margin-bottom:.375rem">${dueDateInfo(bill).badge}</div><div><strong>Total Due:</strong> ${fmt(bill.totalDue)} &nbsp; <strong>Paid:</strong> ${fmt(bill.paidAmount)} &nbsp; <strong>Balance:</strong> <span style="color:var(--err);font-weight:700">${fmt(bill.balance)}</span></div>${partCarriedNote(bill)}`;
+  info.innerHTML = `<div style="margin-bottom:.375rem">${dueDateInfo(bill).badge}</div><div><strong>Total Due:</strong> ${fmt(bill.totalDue)} &nbsp; <strong>Paid:</strong> ${fmt(bill.paidAmount)} &nbsp; <strong>Balance:</strong> <span style="color:${money(bill.balance) > 0 ? 'var(--err)' : 'var(--ok)'};font-weight:700">${fmtBal(bill.balance)}</span></div>${partCarriedNote(bill)}`;
 }
 
 function submitPayment(editId) {
@@ -6585,7 +6585,7 @@ function renderBillSheet() {
           <span>Total kWh: <strong style="color:var(--warn)">${fmtKwh(totalKwh)}</strong></span>
           <span>Total Billed: <strong style="color:var(--p)">${fmt(totalDue)}</strong></span>
           <span>Collected: <strong style="color:var(--ok)">${fmt(totalCollected)}</strong></span>
-          <span>Balance: <strong style="color:var(--err)">${fmt(totalBal)}</strong></span>
+          <span>Balance: <strong style="color:${money(totalBal) > 0 ? 'var(--err)' : 'var(--ok)'}">${fmtBal(totalBal)}</strong></span>
         </div>
       </div>
 
@@ -6633,7 +6633,7 @@ function renderBillSheet() {
           </tbody>
           <tfoot>
             <tr style="font-weight:700;border-top:2px solid var(--g200);background:var(--g50)">
-              ${columns.map(c => `<td data-bs-column="${c.key}" style="text-align:${c.align}">${totalValue(c)}</td>`).join('')}
+              ${columns.map(c => `<td data-bs-column="${c.key}" style="text-align:${c.align}${c.key === 'balance' && money(totals.balance) <= 0 ? ';color:var(--ok)' : ''}">${totalValue(c)}</td>`).join('')}
             </tr>
           </tfoot>
         </table>

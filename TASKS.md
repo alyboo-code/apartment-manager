@@ -1754,3 +1754,32 @@ Review 2026-12-22: REWORK (929359e: Bill Sheet tab still showed "₱-"), recheck
 Release evidence: main fast-forwarded 8ad6e4f → c6731f5 (no force) with TASK-032; Pages run success; live files =
 c6731f5; 16 live checks pass. Follow-ups (review should-fix): Bill Sheet summary line and TOTAL colour for a net
 credit; Edit Payment "Bal: ₱-500.00" (after TASK-034 lands); Billing TOTAL DUE rare "₱-"; test July bill total.
+### TASK-035 — Credits read as credit on the payment form and the Bill Sheet summary
+owner: builder (claude2)
+status: review
+Risk: Low
+Execution: Solo
+Source: owner approval 2026-12-23 ("Go ahead with the Edit Payment and Bill Sheet fixes"); TASK-033 review
+should-fix follow-ups.
+
+Objective: two places still showed an overpaid balance as "₱-500.00" and in red, as if it were a debt: the payment
+form (Edit Payment / Record Payment bill list and the Balance in the info box) and the Bill Sheet tab's summary line
+"Balance:" and its TOTAL row Balance (red even when the month nets to a credit).
+
+Files: index.html (openPaymentModal() bill option label "Bal:" and info box Balance; updatePaymentInfo() info box
+Balance and its colour; renderBillSheet() summary line Balance and TOTAL row Balance colour);
+tests/dashboard-sort-credit.spec.js; CHANGELOG.md, TEST_REPORT.md, REVIEW.md.
+
+Design (ui-design tier 1): existing fmtBal() and the existing --err / --ok tokens, as the Bill Sheet rows already
+do (balance > 0 red, otherwise green). No new components; 360 px and 200% text checked.
+
+Acceptance:
+- Edit Payment on a bill with balance −500: the bill option reads "Bal: ₱500.00 credit"; the info box Balance reads
+  "₱500.00 credit" (initial render and after updatePaymentInfo()), not red; no "₱-" in the form. Amount unchanged.
+- A bill that still owes: "Bal: ₱160.00", info box Balance ₱160.00 in red (as before). The TASK-034 "Owed here:
+  ₱X of ₱Y" label is unchanged.
+- Bill Sheet, month netting to a credit: summary "Balance: ₱500.00 credit" and TOTAL row "₱500.00 credit", both
+  green, not red. Month that owes: both red, as before.
+- 360 px: no sideways scroll from these changes. No change to any calculation, persistence or data.
+
+Gate: UI only, reversible, no Hard Rule surface → `done`.

@@ -1,5 +1,6 @@
 // TASK-032 — a saved Dashboard sort on Balance or Status no longer crashes when a room has no bill.
 // TASK-033 — an overpaid (negative) balance reads "₱500.00 credit", not "₱-500.00". Display only.
+// TASK-035 — the same on the payment form (Edit Payment) and the Bill Sheet summary line and TOTAL row.
 const { test, expect, seedRows } = require('./support/fixtures');
 
 const U = 'user-1';
@@ -90,7 +91,7 @@ const bsCell = (page, room, key) => page.locator('#bs-table tbody tr').filter({ 
 
 test('Bill Sheet: an overpaid balance reads "credit"; a carried credit shows as −₱500.00 in the row and the total', async ({ app, page }) => {
   const d = rows();
-  d.bills.push({ ...d.bills[1], id: 'bill-3', period: '2026-07', prevBalance: -500, totalDue: 4160, paidAmount: 0, balance: 4160, status: 'unpaid' });
+  d.bills.push({ ...d.bills[1], id: 'bill-3', period: '2026-07', prevBalance: -500, totalDue: 4660, paidAmount: 0, balance: 4660, status: 'unpaid' });
   await boot(app, page, d);
   await billSheet(page, '5');                                                 // June
   await expect(bsCell(page, '102', 'balance')).toHaveText('₱500.00 credit');
@@ -99,4 +100,59 @@ test('Bill Sheet: an overpaid balance reads "credit"; a carried credit shows as 
   await expect(bsCell(page, '102', 'prevBalance')).toHaveText('−₱500.00');
   await expect(page.locator('#bs-table tfoot td[data-bs-column="prevBalance"]')).toHaveText('−₱500.00');
   await expect(page.locator('#bs-table')).not.toContainText('₱-');
+});
+
+// ---- TASK-035: payment form and Bill Sheet summary/TOTAL ----
+const RED = 'rgb(220, 38, 38)';
+test('Edit Payment on an overpaid bill: "Bal: ₱500.00 credit" and Balance "₱500.00 credit", not "₱-"', async ({ app, page }) => {
+  const errors = await boot(app, page, rows());
+  await page.evaluate(() => openPaymentModal(null, 'pay-2'));
+  await expect(page.locator('.modal-title')).toHaveText('Edit Payment');
+  await expect(page.locator('#pay-bill option:checked')).toContainText('Bal: ₱500.00 credit');
+  await expect(page.locator('#pay-bill-info')).toContainText('Balance: ₱500.00 credit');
+  await expect(page.locator('#pay-amt')).toHaveValue('5660');               // the stored amount is unchanged
+  await page.evaluate(() => updatePaymentInfo());                           // the refreshed box reads the same
+  const bal = page.locator('#pay-bill-info span').filter({ hasText: 'credit' });
+  await expect(bal).toHaveText('₱500.00 credit');
+  expect(await bal.evaluate(e => getComputedStyle(e).color)).not.toBe(RED);
+  await expect(page.locator('.modal')).not.toContainText('₱-');
+  expect(errors).toEqual([]);
+});
+
+test('Record Payment on a bill that still owes keeps the red balance', async ({ app, page }) => {
+  const d = rows();
+  d.bills[1] = { ...d.bills[1], paidAmount: 5000, balance: 160, status: 'partial' };
+  d.payments[d.payments.length - 1].amount = 5000;
+  await boot(app, page, d);
+  await page.evaluate(() => openPaymentModal('bill-2'));
+  await page.evaluate(() => updatePaymentInfo());
+  const bal = page.locator('#pay-bill-info span').filter({ hasText: '₱160.00' });
+  await expect(bal).toHaveText('₱160.00');
+  expect(await bal.evaluate(e => getComputedStyle(e).color)).toBe(RED);
+  await expect(page.locator('#pay-bill option:checked')).toContainText('Bal: ₱160.00');
+});
+
+test('Bill Sheet: a month that nets to a credit reads "credit" in the summary and TOTAL, not red', async ({ app, page }) => {
+  await boot(app, page, rows());
+  await billSheet(page, '5');                                                 // June: 0 + (−500), room 103 no bill
+  const summary = page.locator('.bs-screen-header strong').last();
+  await expect(summary).toHaveText('₱500.00 credit');
+  expect(await summary.evaluate(e => getComputedStyle(e).color)).not.toBe(RED);
+  const total = page.locator('#bs-table tfoot td[data-bs-column="balance"]');
+  await expect(total).toHaveText('₱500.00 credit');
+  expect(await total.evaluate(e => getComputedStyle(e).color)).not.toBe(RED);
+  await expect(page.locator('.bs-screen-header')).not.toContainText('₱-');
+});
+
+test('Bill Sheet: a month that still owes shows the balance in red in the summary and TOTAL', async ({ app, page }) => {
+  const d = rows();
+  d.bills.push({ ...d.bills[1], id: 'bill-3', period: '2026-07', prevBalance: -500, totalDue: 4660, paidAmount: 0, balance: 4660, status: 'unpaid' });
+  await boot(app, page, d);
+  await billSheet(page, '6');                                                 // July: 4,660 owed
+  const summary = page.locator('.bs-screen-header strong').last();
+  await expect(summary).toHaveText('₱4,660.00');
+  expect(await summary.evaluate(e => getComputedStyle(e).color)).toBe(RED);
+  const total = page.locator('#bs-table tfoot td[data-bs-column="balance"]');
+  await expect(total).toHaveText('₱4,660.00');
+  expect(await total.evaluate(e => getComputedStyle(e).color)).toBe(RED);
 });

@@ -765,3 +765,9 @@ New tests/dashboard-sort-credit.spec.js (10 tests).
 renderBillSheet(): value() and totalValue() show a negative prevBalance as "−₱X" (row and TOTAL) and the balance
 through fmtBal() (row and TOTAL), so the Bill Sheet tab no longer shows "₱-" and a carried credit is visible (the
 row adds up). buildBillHTML() prints the Previous Credit line only when the rounded prevBalance is negative.
+## 2026-12-23 — TASK-035 Credits read as credit on the payment form and the Bill Sheet summary
+openPaymentModal(): the bill option "Bal:" and the info box Balance use fmtBal(); updatePaymentInfo(): the info box
+Balance uses fmtBal() and is red only when the balance is above zero (green otherwise). renderBillSheet(): the summary
+line Balance uses fmtBal() and is red only when the month's balance is above zero; the TOTAL row Balance cell gets
+var(--ok) inline when the month's balance is zero or a credit (the existing CSS keeps it red otherwise).
+tests/dashboard-sort-credit.spec.js: 4 new tests; the July test bill total corrected to 4,660 (4,500 + 660 − 500).

@@ -1337,3 +1337,16 @@ Examples: June Bill Sheet, room 102 Balance "₱500.00 credit" (was "₱-500.00"
 Not changed (reviewer should-fix, outside the contract): Edit Payment on an overpaid bill shows "Bal: ₱-500.00"
 (that code is also edited by TASK-034; follow-up after both land); Billing tab TOTAL DUE and summed totals
 (Dashboard Outstanding Balance) still use fmt().
+## 2026-12-23 — TASK-035 Credits read as credit on the payment form and the Bill Sheet summary
+tests/dashboard-sort-credit.spec.js 15/15; with main's index.html (afa6979) the 2 credit tests fail (Edit Payment
+"Bal: ₱-500.00"; Bill Sheet summary "₱-500.00"); the 2 "still owes, stays red" tests pass on both (no regression).
+Full suite 292/293 on port 4174: the 1 failure is bill-sheet "another fresh browser…" (hard-codes port 4173, known).
+Examples (June 2026: room 101 paid 6,300, balance 0; room 102 paid 5,660 on 5,160, balance −500):
+- Edit Payment on 102: "Bal: ₱500.00 credit"; Balance "₱500.00 credit" (green after updatePaymentInfo()); amount 5660.
+- 102 with 5,000 paid (balance 160): "Bal: ₱160.00"; Balance ₱160.00 red.
+- Bill Sheet June: summary Balance "₱500.00 credit" green; TOTAL Balance "₱500.00 credit" green.
+- Bill Sheet July (102 prevBalance −500, total 4,660 unpaid): summary and TOTAL ₱4,660.00, red.
+UI quick checks (tier 1): rendered and viewed in the session scratchpad shots035/ — Edit Payment at 360 px and 360 px
+with 200% text (wraps, readable), Bill Sheet header at 360 px, Bill Sheet at 1280 px. Same tokens and components.
+At 200% text the page is 511 px wide on a 360 px phone, identical on main (pre-existing header overflow, known).
+Green (--ok) on white is the existing colour already used for "Collected" and row balances. Pending human: real device.
