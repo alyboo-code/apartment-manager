@@ -3656,3 +3656,45 @@ Reviewer counter-example spec (6 cases) deleted; worktree clean before commit.
 Verdict: **REWORK** → status: codex (one must-fix, contained to partlyCarries()/ownBalance() scope plus a test).
 Gate when approved: **approved**, held for the owner's merge (Hard Rule 7 red zone: bill and payment arithmetic,
 multi-row bill writes).
+
+## 2026-12-22 — TASK-034 recheck (rework 29072e6) — APPROVED
+Reviewer: independent, fresh context (claude2). Branch task-034-partial-carry @ 29072e6. Diff a6e5816..29072e6:
+partlyCarries(), carryBalanceChange() and the payment-form option label in index.html; billing-carry tests (1 new,
+2 changed); CHANGELOG, TEST_REPORT and the TASK-034 contract.
+Must-fix 1: FIXED. partlyCarries() returns false for a Phase 1 arrangement bill or a managed room's bill, the same
+scope as carryBalanceChange(). Oct 1,000 / Nov arrangement prev 800 → overdue Oct ₱1,000, prefill 1,000, no note.
+That matches main. The new test covers this case through the form.
+Should-fix (credit): DONE. The partial carry is now min(pb, new balance), with no 0 floor. Counter-examples
+(temporary spec, deleted):
+- Two partial hops: Apr 1,000; May prev 800 + 1,500; Jun prev 2,000 + 2,000. Overdue at the start: Apr 200 + May 300
+  + Jun 4,000 = 4,500.
+  - Pay Apr 1,500 → Apr −500, May prev −500 / 1,000, Jun prev 1,000 / 3,000; overdue Jun 3,000.
+  - Edit the payment to 300 through submitPayment() → 4,200.
+  - Edit it back to 1,500 → 3,000.
+  - Delete → 4,500, one entry (Jun).
+  - Undo → 3,000.
+  The room total was right at every step.
+- Full hop, then partial hop: Apr 1,000; May prev 1,000 + 100; Jun prev 500 + 2,000. Overdue May 600 + Jun 2,500 =
+  3,100. Pay Apr 2,000 → May prev −1,000 / −900, Jun prev −900 / 1,100; overdue Jun 1,100 (3,100 − 2,000).
+- Move-out after an overpayment: Apr 1,200 on Apr 1,000 / May prev 800 / Jun, then deposit 5,000 → applies May
+  1,300 + Jun 2,000 = 3,300; every bill at 0; nothing applied to April's credit.
+Should-fix (label): DONE. The option for a split bill reads "Owed here: ₱200.00 of ₱1,000.00" (tested).
+Contract wording: corrected to the arithmetic (April 1,200 + May's own 500 = 1,700; after paying 1,200, May owes 500).
+Still open, not blocking:
+- Pre-existing: the move-out modal's "Total Outstanding" sums every bill with a balance. It shows 7,600 for a
+  4,500 debt, and its refund line uses that figure. The apply loop is right. This is recorded.
+- Pre-existing: paying more than a legacy bill's own part when the next bill is a Phase 1 arrangement bill leaves
+  the arrangement's frozen carry in place. Oct 1,000 paid in full → Nov stays prev 800 / 1,300. The new test
+  documents this as "as on main". The 800 is then owed twice. The fix needs a decision about Phase 1 frozen amounts
+  and is outside this task. Add it to Known issues.
+- Nit: a one-centavo difference gets its own overdue entry (₱0.01).
+Hard Rules 3–6: unchanged. Each changed bill gets one single-row persistUpsert carrying user_id. There is no change
+to loadDB(), the outbox, classifyWriteError(), scoping, the schema, _headers, Phase 1 amounts or Restore. Worked
+examples are in TEST_REPORT.md (Hard Rule 7).
+Tests: billing-carry 20/20, run together with the reviewer spec (3/3). Full suite at 3 workers on port 4180:
+276/278. The 2 failures:
+- bill-sheet "another fresh browser" hard-codes port 4173 (known).
+- quick-entry-total "away room" is a known flake; it passed when re-run alone.
+Worktree clean before commit.
+Verdict: **APPROVED** → status: approved. Gate: **approved**, held for the owner's merge. This is red zone: Hard
+Rule 7 bill and payment arithmetic, plus multi-row bill writes from recalcBill(). main is NOT merged.
