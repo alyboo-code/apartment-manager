@@ -740,3 +740,10 @@ legacy bills that have a due date; a Phase 1 bill is listed only when it carries
 ## 2026-12-22 — TASK-031 rework 2 (recheck must-fix)
 getOverdueBills() walks back through every carried legacy month with a balance, undated ones included, and sets
 "from" to the oldest one that has a due date (it used to stop at the first undated month).
+## 2026-12-22 — TASK-032 / TASK-033 Dashboard sort with a no-bill row; credits read as credit
+applySort(): new cellAt(row, col) counts colspan; rows with no single cell under the sorted column (note rows)
+sort last in either direction; toNum() reads "₱500.00 credit" as −500. New fmtBal(n) (negative → "₱X credit");
+used for the Dashboard balance cell, the billing summary Previous Balance and Balance, Reports per-room Balance,
+the bill sheet TOTAL DUE and Remaining Balance, and the statement running balance and closing line ("✅ FULLY
+PAID · CREDIT"). buildBillHTML() prints a negative prevBalance as "Previous Credit (overpaid last month) −₱X".
+New tests/dashboard-sort-credit.spec.js (10 tests).

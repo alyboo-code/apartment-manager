@@ -1649,3 +1649,55 @@ Release evidence (owner: "go ahead, do what you need to do", 2026-12-22): review
 APPROVED bb7825e; suite 272/272; main fast-forwarded 5653a92 → bb7825e (no force); Pages run success; live
 index.html, sw.js, manifest = bb7825e; billing-carry, payment-prefill and smoke specs (24) pass against the live
 URL. Existing mismatched carries in production are not repaired by this change (cleanup plan pending).
+
+### TASK-032 — A saved Dashboard sort no longer crashes on a room with no bill
+owner: builder (claude2)
+status: review
+Risk: Low
+Execution: Solo
+Source: owner approval 2026-12-22 ("Go ahead with the dashboard crash, carry fix and credit display"); TASK-030
+review pre-existing finding.
+
+Objective: applySort() read `(row.children[col] || {}).textContent.trim()`. A "No bill generated" / "On hold" row
+has one note cell spanning four columns, so sorting the Dashboard by Balance or Status (saved in apt_sort_prefs and
+re-applied on every render) threw a TypeError inside renderDashboard(), stopping the render.
+
+Files: index.html (applySort()); tests/dashboard-sort-credit.spec.js; CHANGELOG.md, TEST_REPORT.md, REVIEW.md.
+
+Acceptance:
+- applySort() finds the cell under the visual column (colspan counted). A row with no cell there, or whose cell
+  spans several columns, sorts after the others in either direction; other rows sort as before.
+- Saved sort on columns 2–5, both directions, with a no-bill row: the Dashboard renders, no page error, no-bill row last.
+- Clicking Balance / Status headers with a no-bill row present: no error.
+- No change to data, amounts or the layout.
+
+Gate: UI only, reversible, no Hard Rule surface → `done`.
+
+### TASK-033 — An overpaid balance reads "₱500.00 credit"
+owner: builder (claude2)
+status: review
+Risk: Low
+Execution: Solo
+Source: owner approval 2026-12-22 (same message); TASK-030 review pre-existing finding.
+
+Objective: a negative balance (the tenant overpaid) was shown as "₱-500.00", which reads like a debt or a typo. A
+credit carried into the next bill (negative prevBalance) was not shown on the printed bill at all, so its lines did
+not add up to TOTAL DUE.
+
+Files: index.html (fmtBal(); renderDashboard() balance cell, billing summary Previous Balance / Balance, Reports per
+room Balance, buildBillHTML() Previous Credit line / TOTAL DUE / Remaining Balance, tenant statement running balance
+and closing line; applySort() reads "credit" as negative); tests/dashboard-sort-credit.spec.js; CHANGELOG.md,
+TEST_REPORT.md, REVIEW.md.
+
+Design (ui-design tier 1): same tokens and classes; the word "credit" follows the amount; the bill's credit line is
+green with a minus sign ("Previous Credit (overpaid last month) −₱500.00"). 360 px: fits the compact row.
+
+Acceptance:
+- fmtBal(n): n rounded to the centavo; negative → "₱500.00 credit"; otherwise fmt(n). -0.001 → "₱0.00".
+- Dashboard row, billing summary, Reports per room, bill sheet and statement show credits this way; no "₱-" left
+  there. The stored balance stays negative (display only).
+- A bill with prevBalance −500 prints a "Previous Credit" line −₱500.00, so the bill adds up.
+- Sorting the Dashboard by Balance orders a credit below 0.
+- 360 px: no sideways scroll. No change to any calculation, persistence or data.
+
+Gate: UI only, reversible, no Hard Rule surface → `done`.
