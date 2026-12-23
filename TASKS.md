@@ -1756,7 +1756,7 @@ c6731f5; 16 live checks pass. Follow-ups (review should-fix): Bill Sheet summary
 credit; Edit Payment "Bal: ₱-500.00" (after TASK-034 lands); Billing TOTAL DUE rare "₱-"; test July bill total.
 ### TASK-035 — Credits read as credit on the payment form and the Bill Sheet summary
 owner: builder (claude2)
-status: review
+status: done
 Risk: Low
 Execution: Solo
 Source: owner approval 2026-12-23 ("Go ahead with the Edit Payment and Bill Sheet fixes"); TASK-033 review
@@ -1783,3 +1783,4 @@ Acceptance:
 - 360 px: no sideways scroll from these changes. No change to any calculation, persistence or data.
 
 Gate: UI only, reversible, no Hard Rule surface → `done`.
+Review 2026-12-23: APPROVED (fa94a0a), gate done.

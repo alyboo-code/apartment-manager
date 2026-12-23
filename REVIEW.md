@@ -3793,3 +3793,37 @@ Tests: dashboard-sort-credit 11/11 within the full suite; full suite on port 418
 failure being the known bill-sheet "another fresh browser…" port-4173 test. Reviewer spec deleted before commit.
 Verdict: **APPROVED** → status: done. Gate: **done** — display only, reversible, no Hard Rule surface. TASK-032 was
 approved earlier (929359e), so the branch is clear to land under the D-032 `done` gate.
+
+## 2026-12-23 — TASK-035 review (fa94a0a) — APPROVED
+Reviewer: independent, fresh context (claude2). Branch task-035-credit-display-2 @ fa94a0a, diff main...HEAD: index.html
+(openPaymentModal() bill option "Bal:" and info box Balance; updatePaymentInfo() info box Balance and colour;
+renderBillSheet() summary Balance and TOTAL row Balance colour), tests/dashboard-sort-credit.spec.js, CHANGELOG,
+TEST_REPORT, TASKS. Five lines in index.html, all inside template strings: fmt() → fmtBal() and a colour chosen by
+money(balance) > 0. No arithmetic, stored value, persistence, outbox, scoping, auth, schema or _headers change; the
+"Owed here: ₱X of ₱Y" label (TASK-034) and payPrefill() are untouched.
+Acceptance:
+- Edit Payment, bill balance −500: option "Bal: ₱500.00 credit" (builder test); info box "Balance: ₱500.00 credit" on
+  initial render (plain, not red) and after updatePaymentInfo() (green); no "₱-" in the modal; amount 5660 unchanged. PASS.
+- Bill that owes 160: "Bal: ₱160.00", Balance ₱160.00 red after updatePaymentInfo(). PASS.
+- Bill Sheet June (0 + −500): summary "Balance: ₱500.00 credit" green; TOTAL "₱500.00 credit" green (inline style beats
+  the #bs-table tfoot balance CSS rule). July (4,660 owed): both ₱4,660.00 red. Summary and TOTAL use the same number
+  (totals.balance = totalBal) and the same threshold (> 0 red), so they cannot disagree. PASS.
+- 360 px: scrollWidth = viewport on Edit Payment and the Bill Sheet. Reviewer check: in-memory bills and payments are
+  byte-identical before and after opening the modal and updatePaymentInfo(). PASS.
+Symmetric paths: Record Payment lists only bills with balance > 0, so a credit appears only on Edit (the same template
+line); initial render vs updatePaymentInfo() both use fmtBal(); Bill Sheet row, summary and TOTAL all fmtBal() with
+green for ≤ 0; printed Bill Sheet hides the summary and keeps the TOTAL green under print media (rgb(22,163,74)), no
+"₱-" in #bs-printable. No other "₱-" path for a balance remains on these two screens (partCarriedNote() and "Owed
+here" only show positive amounts).
+Must-fix: none.
+Should-fix (not blocking):
+- Initial render of the payment info box shows Balance uncoloured, while updatePaymentInfo() colours it red/green.
+  Pre-existing asymmetry (not red, so the criterion holds); make the initial render use the same span when next touched.
+- Still outside this contract (carried): Billing TOTAL DUE rare "₱-"; Dashboard Outstanding Balance summed with fmt().
+UI verification (rendered and viewed, session scratchpad review035/): edit-pay-360.png (initial),
+edit-pay-360-after-update.png (green credit), billsheet-jun-1280.png, billsheet-jun-360.png (stacked cards, summary and
+TOTAL green credit), billsheet-jun-print.png. Not verified: real device, 200% text (builder checked), printer output.
+Tests: dashboard-sort-credit 15/15; full suite on port 4175 292/293, the one failure the known bill-sheet "another
+fresh browser…" port-4173 test. Reviewer spec deleted before commit.
+Verdict: **APPROVED** → status: done. Gate: **done** — display only (formatting and colour of already-computed
+balances), reversible, touches no Hard Rule 3-7 surface; the stored numbers and all arithmetic are unchanged.
