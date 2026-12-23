@@ -1784,3 +1784,7 @@ Acceptance:
 
 Gate: UI only, reversible, no Hard Rule surface → `done`.
 Review 2026-12-23: APPROVED (fa94a0a), gate done.
+Release evidence: main fast-forwarded ade4c4d → 6850b83 (no force); Pages run success; live index.html, sw.js and
+manifest.webmanifest SHA-256 = commit; dashboard-sort-credit and smoke specs against the live URL: 20/20 pass.
+Follow-ups (review should-fix): the payment form's first render leaves Balance uncoloured (colour comes after
+updatePaymentInfo(), pre-existing); Billing TOTAL DUE rare "₱-"; Dashboard Outstanding Balance total uses fmt().

@@ -11,6 +11,11 @@ dashboard (4, TASK-030). All five approved audit fixes are live; no active task.
 
 ## Last shipped
 
+**TASK-035 — Credits read as credit on the payment form and the Bill Sheet summary — released 2026-12-23** (main
+6850b83, UI only, gate done). Edit Payment on an overpaid bill reads "Bal: ₱500.00 credit" instead of "₱-500.00";
+the Bill Sheet summary line and TOTAL row read "₱500.00 credit" in green when a month nets to a credit (red only when
+money is owed). Live files match 6850b83; 20 checks pass on the live page.
+
 **TASK-034 — A carry lowered by hand is not charged twice — released 2026-12-23** (main afa6979, red zone, owner
 go-ahead "Merge"). When a later bill carried only part of an older balance, paying the older bill now lowers the
 later bill by the carried part; the overdue list, reminder and payment form ask for the older bill's own part; an
