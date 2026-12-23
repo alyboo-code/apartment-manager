@@ -1608,7 +1608,7 @@ actions past the card edge at 768 px; credit shown as "₱-500.00".
 
 ### TASK-031 — Bills settle to the centavo; a carried balance cannot be paid twice
 owner: builder (claude2)
-status: approved
+status: done
 Risk: High
 Execution: Solo
 Source: owner approval 2026-12-22 ("Approve health check + billing follow-ups"); reviewer follow-ups in REVIEW.md
@@ -1645,3 +1645,7 @@ Acceptance:
 - Worked examples in TEST_REPORT.md for every rule above.
 
 Gate: red zone (Hard Rule 7, bill and payment arithmetic) → `approved`, held for the owner's merge.
+Release evidence (owner: "go ahead, do what you need to do", 2026-12-22): review REWORK 9b33589, REWORK 5f271e2,
+APPROVED bb7825e; suite 272/272; main fast-forwarded 5653a92 → bb7825e (no force); Pages run success; live
+index.html, sw.js, manifest = bb7825e; billing-carry, payment-prefill and smoke specs (24) pass against the live
+URL. Existing mismatched carries in production are not repaired by this change (cleanup plan pending).

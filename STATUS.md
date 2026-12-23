@@ -11,6 +11,12 @@ dashboard (4, TASK-030). All five approved audit fixes are live; no active task.
 
 ## Last shipped
 
+**TASK-031 — Bills settle to the centavo; a carried balance cannot be paid twice — released 2026-12-22** (main
+bb7825e, red zone, owner go-ahead). Paying an older bill now lowers later bills that carried it; Pay on a carried
+bill opens the bill that holds the balance; the overdue list shows each room once with its running total; a bill paid
+in full can no longer stay "partial" from a rounding tail. Live files match bb7825e; 24 checks pass on the live
+page. Existing double charges in production are not repaired by this (cleanup plan pending).
+
 **Data health check — added 2026-12-22.** tools/Check-DataHealth.ps1 runs a read-only consistency check of
 the production data (bill arithmetic, payments, carried balances, ownership, row counts). First run: largest
 table 153 rows (row-count question closed: nothing near 1,000); ERRORS FOUND — duplicate bills, payments whose
