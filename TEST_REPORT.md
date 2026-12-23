@@ -1300,3 +1300,17 @@ Worked examples (Room 102, today 20 Jul 2026; Apr 1,000 / May 1,500 + prev 800 =
   (main: May stays 1,500, the 1,000 paid twice).
 Not verified: production data (Alyssa's account has carried-balance mismatches; not touched). Pending human: real
 device.
+## 2026-12-22 — TASK-034 rework
+tests/billing-carry.spec.js 20/20; 3 new/changed tests fail on the first build a6e5816 (Phase 1 split, credit,
+label). Full suite 276/278 at 3 workers (run alongside another suite): bill-sheet "another fresh browser"
+(hard-codes port 4173; known) and bill-sheet "monthly notes … vacant rooms" (passed 3/3 when rerun alone: load flake).
+Worked examples:
+- Review must-fix: legacy Oct 1,000; Nov Phase 1 arrangement bill prev 800 + 500 = 1,300; 22 Dec. Overdue: Oct
+  1,000 (first build: Oct 200, the room under-asked); ownBalance 1,000, no note; Pay on Oct prefills 1,000; paying
+  it leaves Nov at prev 800, 1,300 (frozen, as on main and as for a full carry into an arrangement bill).
+- Overpay Apr 1,200 (Apr 1,000 / May prev 800 + 1,500 / Jun +2,000): Apr −200; May prev −200, total 1,300; Jun
+  prev 1,300, total 3,300; overdue Jun 3,300 = the room's net debt (first build: May prev 0, Jun 3,500, 200
+  stranded on April). Delete → May prev 1,000, total 2,500; Jun 4,500; overdue Jun 4,500.
+- Payment form list: April "Owed here: ₱200.00 of ₱1,000.00".
+Not changed (pre-existing, reviewer should-fix): the move-out settlement modal's "Total Outstanding" sums every
+unpaid bill's balance, so carried chains are counted more than once there (its deposit loop is correct).

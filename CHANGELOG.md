@@ -749,3 +749,8 @@ rise stops there. getOverdueBills() lists a bill when its own balance > 0 and re
 renderOverdueAlerts() shows and totals that amount; buildReminderMsg() (legacy) and payPrefill() use ownBalance;
 the payment info box shows partCarriedNote. tests/billing-carry.spec.js: 5 new tests; the TASK-031 "charge added
 later" test now expects May prev 0 instead of the double charge.
+## 2026-12-22 — TASK-034 rework (review must-fix)
+partlyCarries() now has the same scope as carryBalanceChange(): false for a Phase 1 arrangement bill or a managed
+room's bill, so ownBalance() keeps the older bill owed in full there (as on main) and no note is shown. A partial
+carry now passes an overpayment on as a credit (prevBalance = min(prevBalance, new balance)), as a full carry does.
+The payment form's bill list labels a split bill "Owed here: ₱200.00 of ₱1,000.00".

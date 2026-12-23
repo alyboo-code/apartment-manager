@@ -260,23 +260,24 @@ test('partial carry: a payment first settles the 200 May did not carry, then the
   expect(b.jun).toMatchObject({ prevBalance: 2000, totalDue: 4000, balance: 4000 });
 });
 
-test('partial carry: overpaying April never pushes May below 0; deleting the payment keeps the room total', async ({ app, page }) => {
+test('partial carry: an overpayment on April passes on as a credit, as for a full carry; deleting it keeps the room total', async ({ app, page }) => {
   await boot(app, page, chainRows({ mayPrev: 800 }));
   await page.evaluate(() => addPayment({ billId: 'apr', date: '2026-07-01', amount: 1200, mode: 'Cash', notes: '' }));
   let b = await bills(page);
   expect(b.apr).toMatchObject({ balance: -200, status: 'paid' });
-  expect(b.may).toMatchObject({ prevBalance: 0, totalDue: 1500, balance: 1500 });
-  expect(b.jun).toMatchObject({ prevBalance: 1500, totalDue: 3500, balance: 3500 });
+  expect(b.may).toMatchObject({ prevBalance: -200, totalDue: 1300, balance: 1300 });  // room owes 1,300 + 2,000 = 3,300
+  expect(b.jun).toMatchObject({ prevBalance: 1300, totalDue: 3300, balance: 3300 });
+  let od = await page.evaluate(() => getOverdueBills(7).filter(x => x.bill.roomId === 'room-2').map(x => [x.bill.id, x.amount]));
+  expect(od).toEqual([['jun', 3300]]);
   const payId = await page.evaluate(() => db.payments.find(p => p.billId === 'apr').id);
   await page.evaluate((id) => deletePayment(id), payId);
   b = await bills(page);
-  // April 1,000 is owed on April again; May and June are not re-merged (as for a raised carry in TASK-031), and
-  // the room still owes 1,000 + 1,500 + 2,000 once.
+  // April is carried in full now (the 200 split is not restored); the room still owes 1,000 + 1,500 + 2,000 once.
   expect(b.apr).toMatchObject({ balance: 1000, status: 'unpaid' });
-  expect(b.may).toMatchObject({ prevBalance: 0, totalDue: 1500, balance: 1500 });
-  expect(b.jun).toMatchObject({ prevBalance: 1500, totalDue: 3500, balance: 3500 });
-  const od = await page.evaluate(() => getOverdueBills(7).filter(x => x.bill.roomId === 'room-2').map(x => [x.bill.id, x.amount]).sort());
-  expect(od).toEqual([['apr', 1000], ['jun', 3500]]);
+  expect(b.may).toMatchObject({ prevBalance: 1000, totalDue: 2500, balance: 2500 });
+  expect(b.jun).toMatchObject({ prevBalance: 2500, totalDue: 4500, balance: 4500 });
+  od = await page.evaluate(() => getOverdueBills(7).filter(x => x.bill.roomId === 'room-2').map(x => [x.bill.id, x.amount]));
+  expect(od).toEqual([['jun', 4500]]);
 });
 
 test('partial carry: a rise in April is not moved into May', async ({ app, page }) => {
@@ -300,9 +301,31 @@ test('partial carry: overdue, reminder and payment form ask only for the 200 May
   await expect(page.locator('#pay-bill')).toHaveValue('apr');
   await expect(page.locator('#pay-amt')).toHaveValue('200');
   await expect(page.locator('#pay-part-carried')).toContainText('₱800.00 of this balance is already in the May 2026 bill');
+  await expect(page.locator('#pay-bill option[value="apr"]')).toContainText('Owed here: ₱200.00 of ₱1,000.00');
   // Typing over the amount and paying the full 1,000 still lowers May by 800.
   await page.locator('#pay-amt').fill('1000');
   await page.locator('.modal-ftr .btn-ok').click();
   const b = await bills(page);
   expect(b.may).toMatchObject({ prevBalance: 0, totalDue: 1500 });
+});
+
+test('partial carry into a Phase 1 arrangement bill: nothing is split, October stays owed in full (review must-fix)', async ({ app, page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-22T22:00:00+08:00'));
+  await app.seed(propertyRows()); await app.authenticate(); await app.goto();
+  await expect(page.locator('#app-root')).toBeVisible();
+  await page.evaluate(() => {
+    const arr = computeBill('R01', '2026-12', 100, 150, 2).arrangement;
+    db.rooms.push({ id: 't-room', number: 'T1', tenant: 'T', status: 'active', active: true });
+    const mk = (id, period, rent, prevBalance, extra) => ({ id, roomId: 't-room', period, rent, electricity: 0, water: 0, wifi: 0,
+      prevBalance, carryIn: 0, extras: [], totalDue: rent + prevBalance, paidAmount: 0, balance: rent + prevBalance, status: 'unpaid', ...extra });
+    db.bills.push(mk('t1', '2026-10', 1000, 0), mk('t2', '2026-11', 500, 800, { arrangement: { ...arr, carryBlocked: false } }));
+  });
+  const od = await page.evaluate(() => getOverdueBills(7).filter(x => x.room && x.room.id === 't-room').map(x => [x.bill.id, x.amount]).sort());
+  expect(od).toEqual([['t1', 1000]]);                 // as on main: October in full, no 200 split
+  expect(await page.evaluate(() => [ownBalance(getBill('t-room', '2026-10')), partCarriedNote(getBill('t-room', '2026-10'))])).toEqual([1000, '']);
+  await page.evaluate(() => openPaymentModal('t1'));
+  await expect(page.locator('#pay-amt')).toHaveValue('1000');
+  await expect(page.locator('#pay-part-carried')).toHaveCount(0);
+  await page.evaluate(() => submitPayment(''));
+  expect(await page.evaluate(() => [getBill('t-room', '2026-10').balance, getBill('t-room', '2026-11').prevBalance, getBill('t-room', '2026-11').balance])).toEqual([0, 800, 1300]);
 });

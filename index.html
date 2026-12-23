@@ -2026,8 +2026,9 @@ function recalcBill(billId) {
 // managed terms; Phase 1 arrangement bills keep their frozen previous balance. Only the change is applied, so a
 // hand-adjusted carry keeps its offset. One persistUpsert per changed bill.
 // A next bill that carried only part of the old balance (lowered by hand, or a charge added to the older bill
-// later) holds that part: a payment settles the part it did not carry first, then lowers the carried part, never
-// below 0, so the carried part is not charged twice (TASK-034). A rise is not moved into a partial carry.
+// later) holds that part: a payment settles the part it did not carry first, then lowers the carried part, so the
+// carried part is not charged twice (TASK-034). An overpayment passes on as a credit, as for a full carry. A rise
+// is not moved into a partial carry.
 function carryBalanceChange(bill, delta) {
   let d = money(delta);
   if (!d) return;
@@ -2040,7 +2041,7 @@ function carryBalanceChange(bill, delta) {
     if (!carries(next, prevOld)) {
       if (!(d < 0 && partlyCarries(next, prevOld))) return;
       const pb = money(next.prevBalance);
-      d = money(Math.min(pb, Math.max(prevOld + d, 0)) - pb); // how much of the carried part is now settled
+      d = money(Math.min(pb, prevOld + d) - pb); // how much of the carried part is now settled (beyond it: credit)
       if (!d) return;
     }
     prevOld = money(next.balance);
@@ -2070,10 +2071,11 @@ function carries(next, balance) {
   const pb = money(next.prevBalance), b = money(balance);
   return Math.abs(pb - b) <= 0.005 || (b > 0 && pb >= b);
 }
-// Does "next" carry only part of a positive previous balance (0 < its previous balance < that balance)?
+// Does "next" carry only part of a positive previous balance (0 < its previous balance < that balance)? Same scope
+// as carryBalanceChange(): only a legacy bill of a room without managed terms, the only bills a payment can lower.
+// A Phase 1 arrangement bill keeps its frozen previous balance, so the older bill stays owed in full (as before).
 function partlyCarries(next, balance) {
-  const a = arrangementOf(next);
-  if (a && a.carryBlocked) return false;
+  if (!next || arrangementOf(next) || managementOf(getRoom(next.roomId))) return false;
   const pb = money(next.prevBalance), b = money(balance);
   return pb > 0.005 && b - pb > 0.005;
 }
@@ -4472,7 +4474,8 @@ function openPaymentModal(billId = null, editId = null) {
           const who = billRoomLabel(b);
           const dd = dueDateInfo(b);
           const lateTag = dd.daysLate >= 7 ? ` ⚠ ${dd.daysLate}d late` : dd.daysLate > 0 ? ` — ${dd.daysLate}d late` : '';
-          return `<option value="${b.id}" ${billId === b.id ? 'selected' : ''}>Room ${esc(who.number)} — ${esc(who.tenant)} — ${perLabel(b.period)} (Due ${dd.dateLabel}${lateTag} · Bal: ${fmt(b.balance)})</option>`;
+          const own = ownBalance(b), bal = own < money(b.balance) ? `Owed here: ${fmt(own)} of ${fmt(b.balance)}` : `Bal: ${fmt(b.balance)}`;
+          return `<option value="${b.id}" ${billId === b.id ? 'selected' : ''}>Room ${esc(who.number)} — ${esc(who.tenant)} — ${perLabel(b.period)} (Due ${dd.dateLabel}${lateTag} · ${bal})</option>`;
         }).join('')}
       </select>
     </div>
