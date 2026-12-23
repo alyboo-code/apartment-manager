@@ -754,3 +754,14 @@ partlyCarries() now has the same scope as carryBalanceChange(): false for a Phas
 room's bill, so ownBalance() keeps the older bill owed in full there (as on main) and no note is shown. A partial
 carry now passes an overpayment on as a credit (prevBalance = min(prevBalance, new balance)), as a full carry does.
 The payment form's bill list labels a split bill "Owed here: ₱200.00 of ₱1,000.00".
+## 2026-12-22 — TASK-032 / TASK-033 Dashboard sort with a no-bill row; credits read as credit
+applySort(): new cellAt(row, col) counts colspan; rows with no single cell under the sorted column (note rows)
+sort last in either direction; toNum() reads "₱500.00 credit" as −500. New fmtBal(n) (negative → "₱X credit");
+used for the Dashboard balance cell, the billing summary Previous Balance and Balance, Reports per-room Balance,
+the bill sheet TOTAL DUE and Remaining Balance, and the statement running balance and closing line ("✅ FULLY
+PAID · CREDIT"). buildBillHTML() prints a negative prevBalance as "Previous Credit (overpaid last month) −₱X".
+New tests/dashboard-sort-credit.spec.js (10 tests).
+## 2026-12-22 — TASK-033 rework (review must-fix)
+renderBillSheet(): value() and totalValue() show a negative prevBalance as "−₱X" (row and TOTAL) and the balance
+through fmtBal() (row and TOTAL), so the Bill Sheet tab no longer shows "₱-" and a carried credit is visible (the
+row adds up). buildBillHTML() prints the Previous Credit line only when the rounded prevBalance is negative.

@@ -11,6 +11,13 @@ dashboard (4, TASK-030). All five approved audit fixes are live; no active task.
 
 ## Last shipped
 
+**TASK-032 / TASK-033 — Dashboard sort survives a no-bill room; credits read as credit — released 2026-12-22** (main
+c6731f5, UI only, gate done). A saved Dashboard sort on Balance or Status no longer crashes when a room has no bill
+(those rows sort last). An overpaid balance reads "₱500.00 credit" on the Dashboard, billing summary, Reports, Bill
+Sheet, printed bill and statement; a carried credit prints as "Previous Credit −₱500.00". Live files match c6731f5;
+16 checks pass on the live page. Held: TASK-034 (a carry lowered by hand is not charged twice), approved, awaiting
+the owner's merge.
+
 **TASK-031 — Bills settle to the centavo; a carried balance cannot be paid twice — released 2026-12-22** (main
 bb7825e, red zone, owner go-ahead). Paying an older bill now lowers later bills that carried it; Pay on a carried
 bill opens the bill that holds the balance; the overdue list shows each room once with its running total; a bill paid

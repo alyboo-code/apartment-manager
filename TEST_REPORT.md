@@ -1314,3 +1314,26 @@ Worked examples:
 - Payment form list: April "Owed here: ₱200.00 of ₱1,000.00".
 Not changed (pre-existing, reviewer should-fix): the move-out settlement modal's "Total Outstanding" sums every
 unpaid bill's balance, so carried chains are counted more than once there (its deposit loop is correct).
+## 2026-12-22 — TASK-032 / TASK-033 Dashboard sort with a no-bill row; credits read as credit
+tests/dashboard-sort-credit.spec.js 10/10; 8 fail on main 8ad6e4f (saved sort on Balance/Status with a no-bill row
+throws "Cannot read properties of undefined (reading 'trim')"; "₱-500.00" shown). Full suite 281/282 at
+3 workers; the 1 failure is bill-sheet "another fresh browser…", which hard-codes port 4173 and fails the same way
+on main when run on another port (scratch server on 4176); unrelated.
+Examples (June 2026: 101 paid 6,300; 102 overpaid by 500; 103 no bill):
+- Saved sort Balance desc/asc, Status asc, Total Due desc, Paid asc → renders, no page error, 103 last.
+- Balance asc → 102 (₱500.00 credit), 101 (₱0.00), 103; desc → 101, 102, 103.
+- Dashboard 102 balance "₱500.00 credit"; bill sheet "₱500.00 credit", no "₱-"; db balance still −500.
+- July bill with prevBalance −500 → "Previous Credit … −₱500.00" line.
+- fmtBal: −500 → ₱500.00 credit; 0 → ₱0.00; 1234.5 → ₱1,234.50; −0.001 → ₱0.00; null → ₱0.00.
+UI quick checks (tier 1): 360 px Dashboard rendered and viewed (credit-360.png in the session scratchpad): "₱500.00
+credit" fits the compact row, no sideways scroll, no-bill row last with its Generate button; same tokens and
+classes. Pending human: real device.
+## 2026-12-22 — TASK-033 rework
+tests/dashboard-sort-credit.spec.js 11/11 (the new Bill Sheet test fails on 53c83af); tests/bill-sheet.spec.js
+passes except the port-4173 test (known, unrelated). Full suite 281/283 at 3 workers: the port-4173 test and
+quick-entry-total (known flake; 16/16 when rerun alone).
+Examples: June Bill Sheet, room 102 Balance "₱500.00 credit" (was "₱-500.00"). July (prevBalance −500, total
+4,160): PREV. BAL "−₱500.00" in the row and the TOTAL row (was "—" and "₱-500.00"); no "₱-" anywhere in the table.
+Not changed (reviewer should-fix, outside the contract): Edit Payment on an overpaid bill shows "Bal: ₱-500.00"
+(that code is also edited by TASK-034; follow-up after both land); Billing tab TOTAL DUE and summed totals
+(Dashboard Outstanding Balance) still use fmt().

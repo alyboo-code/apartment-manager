@@ -1624,6 +1624,12 @@ function nextPer(p) {
 function fmt(n) {
   return '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+// A balance for people to read: a negative balance is money the tenant has overpaid, shown as "₱500.00 credit"
+// instead of "₱-500.00" (TASK-033). Display only; the stored number stays negative.
+function fmtBal(n) {
+  const v = Math.round((+n || 0) * 100) / 100;
+  return v < 0 ? `${fmt(-v)} credit` : fmt(v);
+}
 
 // Meter readings may be fractional, so kWh can carry long float tails. Cap at
 // one decimal; whole numbers stay whole.
@@ -2492,7 +2498,7 @@ function renderDashboard() {
       <td class="dr-tenant"><span class="dr-name">${esc(who.tenant)}</span>${isPast ? ' <span class="badge b-moved">Moved Out</span>' : ''}</td>
       <td class="dr-due">${fmt(b.totalDue)}</td>
       <td class="dr-paid">${fmt(b.paidAmount)}</td>
-      <td class="dr-bal"><strong>${fmt(b.balance)}</strong></td>
+      <td class="dr-bal"><strong>${fmtBal(b.balance)}</strong></td>
       <td class="dr-status"><span class="badge b-${b.status}">${b.status}</span></td>
       <td class="dr-act">
         <button class="btn btn-out btn-sm" onclick="printBill('${b.id}')">🖨 Bill</button>
@@ -2825,7 +2831,7 @@ function renderBilling(discardRooms) {
             ${caretaker ? '' : `
             <tr><td>Water</td><td style="text-align:right" id="s-water-${r.id}">${fmt(existing ? existing.water : preview.water)}</td></tr>
             <tr><td>WiFi</td><td style="text-align:right" id="s-wifi-${r.id}">${fmt(existing ? existing.wifi : preview.wifi)}</td></tr>`}
-            <tr><td>Previous Balance</td><td style="text-align:right" style="color:var(--err)">${fmt(prevBal)}</td></tr>
+            <tr><td>Previous Balance</td><td style="text-align:right" style="color:var(--err)">${fmtBal(prevBal)}</td></tr>
             ${carryIn > 0 ? `<tr><td style="color:#7e22ce">↳ Transferred Balance</td><td style="text-align:right;color:#7e22ce">${fmt(carryIn)}</td></tr>` : ''}
             ${extras.map(e => `<tr><td style="color:var(--warn)">➕ ${esc(e.label)}</td><td style="text-align:right;color:var(--warn)">${fmt(e.amount)}</td></tr>`).join('')}
             <tr style="font-weight:700;border-top:2px solid #93c5fd">
@@ -2841,7 +2847,7 @@ function renderBilling(discardRooms) {
             const actualPaid = pays.reduce((s, pp) => s + (+pp.amount || 0), 0);
             const mismatch = Math.abs(actualPaid - (+existing.paidAmount || 0)) > 0.005;
             return `<div style="font-size:.75rem;color:var(--g500);text-align:center;margin-top:.375rem">
-                Paid: ${fmt(existing.paidAmount)} | Balance: ${fmt(existing.balance)}
+                Paid: ${fmt(existing.paidAmount)} | Balance: ${fmtBal(existing.balance)}
                 <button class="btn btn-sec btn-sm" style="padding:0 .35rem;font-size:.7rem;margin-left:.25rem" title="Re-sync Paid/Balance from the actual recorded payments" onclick="fixBillBalance('${existing.id}')">↻</button>
               </div>
               ${mismatch ? `<div style="font-size:.7rem;color:var(--err);text-align:center;margin-top:.2rem">⚠ Stored paid ${fmt(existing.paidAmount)} ≠ recorded ${fmt(actualPaid)}. Tap ↻ to fix.</div>` : ''}
@@ -4092,7 +4098,7 @@ function renderReports() {
             <tbody>
               ${bills.length ? bills.map(b => {
                 const who = billRoomLabel(b);
-                return `<tr><td>${esc(who.number)}</td><td>${esc(who.tenant)}</td><td>${fmt(b.totalDue)}</td><td>${fmt(b.paidAmount)}</td><td><strong>${fmt(b.balance)}</strong></td></tr>`;
+                return `<tr><td>${esc(who.number)}</td><td>${esc(who.tenant)}</td><td>${fmt(b.totalDue)}</td><td>${fmt(b.paidAmount)}</td><td><strong>${fmtBal(b.balance)}</strong></td></tr>`;
               }).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--g500)">No bills</td></tr>'}
             </tbody>
           </table>
@@ -4695,12 +4701,13 @@ function buildBillHTML(bill) {
         <tr><td>Water (${bill.persons} person${bill.persons > 1 ? 's' : ''}${arrangementOf(bill) ? ' × ₱'+arrangementOf(bill).terms.water : ''})</td><td class="amt">${fmt(bill.water)}</td></tr>
         <tr><td>WiFi</td><td class="amt">${bill.wifi > 0 ? fmt(bill.wifi) : '—'}</td></tr>
         ${bill.prevBalance > 0 ? `<tr><td style="color:#dc2626">Previous Balance</td><td class="amt" style="color:#dc2626">${fmt(bill.prevBalance)}</td></tr>` : ''}
+        ${money(bill.prevBalance) < 0 ? `<tr><td style="color:#16a34a">Previous Credit (overpaid last month)</td><td class="amt" style="color:#16a34a">−${fmt(-bill.prevBalance)}</td></tr>` : ''}
         ${+bill.carryIn > 0 ? `<tr><td style="color:#7e22ce">Transferred Balance (from previous room)</td><td class="amt" style="color:#7e22ce">${fmt(bill.carryIn)}</td></tr>` : ''}
         ${(Array.isArray(bill.extras) ? bill.extras : []).map(e => `<tr><td>${esc(e.label)}</td><td class="amt">${fmt(e.amount)}</td></tr>`).join('')}
       </table>
       <div class="bp-total">
         <span>TOTAL DUE</span>
-        <span>${fmt(bill.totalDue)}</span>
+        <span>${fmtBal(bill.totalDue)}</span>
       </div>
       ${pays.length ? `
       <div style="margin-top:1rem;font-size:.875rem">
@@ -4710,7 +4717,7 @@ function buildBillHTML(bill) {
         </table>
         <div style="display:flex;justify-content:space-between;font-weight:700;border-top:1px solid #ddd;padding-top:.375rem">
           <span>${bill.status === 'paid' ? '✅ PAID IN FULL' : 'Remaining Balance'}</span>
-          <span style="color:${bill.balance > 0 ? '#dc2626' : '#16a34a'}">${fmt(bill.balance)}</span>
+          <span style="color:${bill.balance > 0 ? '#dc2626' : '#16a34a'}">${fmtBal(bill.balance)}</span>
         </div>
       </div>` : ''}
       <div class="bp-pay">
@@ -4814,7 +4821,7 @@ function printStatement(roomId) {
       <td>Bill — Rent ${rentText(b)}, Elec ${fmt(b.electricity)}, Water ${fmt(b.water)}${b.wifi > 0 ? ', WiFi ' + fmt(b.wifi) : ''}${carryDesc}${extrasDesc}</td>
       <td class="amt">${fmt(newCharges)}</td>
       <td class="amt"></td>
-      <td class="amt">${fmt(running)}</td>
+      <td class="amt">${fmtBal(running)}</td>
     </tr>`;
     const pays = db.payments.filter(x => x.billId === b.id).sort((a, c) => (a.date || '').localeCompare(c.date || ''));
     pays.forEach(x => {
@@ -4825,7 +4832,7 @@ function printStatement(roomId) {
         <td style="color:#16a34a">Payment — ${esc(x.mode)}${x.notes ? ' · ' + esc(x.notes) : ''}</td>
         <td class="amt"></td>
         <td class="amt" style="color:#16a34a">${fmt(x.amount)}</td>
-        <td class="amt">${fmt(running)}</td>
+        <td class="amt">${fmtBal(running)}</td>
       </tr>`;
     });
   });
@@ -4856,12 +4863,12 @@ function printStatement(roomId) {
           <td colspan="2" style="padding-top:.5rem">TOTALS</td>
           <td class="amt" style="padding-top:.5rem">${fmt(totalCharged)}</td>
           <td class="amt" style="padding-top:.5rem;color:#16a34a">${fmt(totalPaid)}</td>
-          <td class="amt" style="padding-top:.5rem;color:${running > 0 ? '#dc2626' : '#16a34a'}">${fmt(running)}</td>
+          <td class="amt" style="padding-top:.5rem;color:${running > 0 ? '#dc2626' : '#16a34a'}">${fmtBal(running)}</td>
         </tr>
       </table>
       <div class="bp-total">
-        <span>${running > 0 ? 'OUTSTANDING BALANCE' : '✅ FULLY PAID'}</span>
-        <span style="color:${running > 0 ? '#dc2626' : '#16a34a'}">${fmt(Math.max(0, running))}</span>
+        <span>${running > 0 ? 'OUTSTANDING BALANCE' : running <= -0.005 ? '✅ FULLY PAID · CREDIT' : '✅ FULLY PAID'}</span>
+        <span style="color:${running > 0 ? '#dc2626' : '#16a34a'}">${running <= -0.005 ? fmtBal(running) : fmt(Math.max(0, running))}</span>
       </div>
       ${(+r.deposit || 0) + (+r.advance || 0) > 0 ? `
       <p style="font-size:.8125rem;margin-top:.75rem;color:#555">
@@ -6541,7 +6548,11 @@ function renderBillSheet() {
       const cls = b.status === 'paid' ? 'b-paid' : b.status === 'partial' ? 'b-partial' : 'b-unpaid';
       return `<span class="badge ${cls}">${esc(b.status)}</span>`;
     }
+    // A credit carried in (negative previous balance) lowers the total, so it is shown as −₱X, as on the printed
+    // bill; a negative balance is an overpayment, "₱X credit" (TASK-033).
+    if (c.key === 'prevBalance' && money(b.prevBalance) < 0) return `−${fmt(-money(b.prevBalance))}`;
     if (['wifi', 'prevBalance', 'paidAmount'].includes(c.key) && !(b[c.key] > 0)) return '—';
+    if (c.key === 'balance') return fmtBal(b.balance);
     return fmt(b[c.key]);
   };
   const totalValue = c => {
@@ -6550,6 +6561,8 @@ function renderBillSheet() {
     if (c.key === 'tenant' || c.key === 'status' || c.note) return '';
     if (c.key === 'kWh') return fmtKwh(totals[c.key]);
     if (['wifi', 'prevBalance'].includes(c.key) && !totals[c.key]) return '—';
+    if (c.key === 'prevBalance' && money(totals.prevBalance) < 0) return `−${fmt(-money(totals.prevBalance))}`;
+    if (c.key === 'balance') return fmtBal(totals.balance);
     return fmt(totals[c.key]);
   };
 
@@ -6783,12 +6796,22 @@ function applySort(table, colIdx, dir) {
   if (rows.length < 2) return;
 
   const toNum = s => {
-    const cleaned = s.replace(/[₱,%\s]/g, '').replace(/days?|kWh/gi, '');
-    return cleaned !== '' && !isNaN(cleaned) ? parseFloat(cleaned) : null;
+    const credit = /credit$/i.test(s); // "₱500.00 credit" (fmtBal) sorts as -500
+    const cleaned = s.replace(/[₱,%\s]/g, '').replace(/days?|kWh|credit/gi, '');
+    return cleaned !== '' && !isNaN(cleaned) ? (credit ? -1 : 1) * parseFloat(cleaned) : null;
+  };
+  // The cell under visual column colIdx, or null when the row has none there or a note spans it
+  // ("No bill generated" / "On hold" rows have one cell over four columns). Such rows stay at the bottom.
+  const cellAt = (row, idx) => {
+    let col = 0;
+    for (const c of row.children) { const span = c.colSpan || 1; if (idx < col + span) return span === 1 ? c : null; col += span; }
+    return null;
   };
   rows.sort((a, b) => {
-    const va = (a.children[colIdx] || {}).textContent.trim();
-    const vb = (b.children[colIdx] || {}).textContent.trim();
+    const ca = cellAt(a, colIdx), cb = cellAt(b, colIdx);
+    if (!ca || !cb) return (!ca) - (!cb);
+    const va = ca.textContent.trim();
+    const vb = cb.textContent.trim();
     const na = toNum(va), nb = toNum(vb);
     let cmp = (na !== null && nb !== null) ? na - nb : va.localeCompare(vb, undefined, { numeric: true, sensitivity: 'base' });
     return dir === 'asc' ? cmp : -cmp;
