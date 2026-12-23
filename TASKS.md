@@ -1652,7 +1652,7 @@ URL. Existing mismatched carries in production are not repaired by this change (
 
 ### TASK-034 — A carry lowered by hand is not charged twice
 owner: builder (claude2)
-status: approved
+status: done
 Risk: High
 Execution: Solo
 Source: owner approval 2026-12-22 ("Go ahead with the dashboard crash, carry fix and credit display"); TASK-031
@@ -1692,6 +1692,10 @@ Acceptance:
 - No change to schema, loadDB, persistUpsert/persistDelete, outbox, user scoping, Phase 1 amounts or Restore.
 
 Gate: red zone (Hard Rule 7, bill and payment arithmetic) → `approved`, held for the owner's merge.
+
+Release evidence (owner: "Merge", 2026-12-23): main fast-forwarded 1da0822 → afa6979 (no force); Pages run
+success; live index.html, sw.js and manifest.webmanifest SHA-256 = commit; billing-carry, payment-prefill and smoke
+specs run against the live URL: 30/30 pass. No data changed. Rollback: revert the TASK-034 commits on main.
 ### TASK-032 — A saved Dashboard sort no longer crashes on a room with no bill
 owner: builder (claude2)
 status: done

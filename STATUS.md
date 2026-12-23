@@ -11,12 +11,17 @@ dashboard (4, TASK-030). All five approved audit fixes are live; no active task.
 
 ## Last shipped
 
+**TASK-034 — A carry lowered by hand is not charged twice — released 2026-12-23** (main afa6979, red zone, owner
+go-ahead "Merge"). When a later bill carried only part of an older balance, paying the older bill now lowers the
+later bill by the carried part; the overdue list, reminder and payment form ask for the older bill's own part; an
+overpayment passes on as credit. Phase 1 arrangement bills are unchanged. Live files match afa6979; 30 checks pass
+on the live page.
+
 **TASK-032 / TASK-033 — Dashboard sort survives a no-bill room; credits read as credit — released 2026-12-22** (main
 c6731f5, UI only, gate done). A saved Dashboard sort on Balance or Status no longer crashes when a room has no bill
 (those rows sort last). An overpaid balance reads "₱500.00 credit" on the Dashboard, billing summary, Reports, Bill
 Sheet, printed bill and statement; a carried credit prints as "Previous Credit −₱500.00". Live files match c6731f5;
-16 checks pass on the live page. Held: TASK-034 (a carry lowered by hand is not charged twice), approved, awaiting
-the owner's merge.
+16 checks pass on the live page.
 
 **TASK-031 — Bills settle to the centavo; a carried balance cannot be paid twice — released 2026-12-22** (main
 bb7825e, red zone, owner go-ahead). Paying an older bill now lowers later bills that carried it; Pay on a carried
