@@ -3827,3 +3827,66 @@ Tests: dashboard-sort-credit 15/15; full suite on port 4175 292/293, the one fai
 fresh browser…" port-4173 test. Reviewer spec deleted before commit.
 Verdict: **APPROVED** → status: done. Gate: **done** — display only (formatting and colour of already-computed
 balances), reversible, touches no Hard Rule 3-7 surface; the stored numbers and all arithmetic are unchanged.
+
+## 2026-12-25 — TASK-036 review (c3bb463) — REWORK
+Reviewer: independent, fresh context (claude1). Branch t3/maintenance-inventory-features @ c3bb463 against main 5641819.
+The design is sound and no billing, payment, handover or report arithmetic changed. Five small must-fixes remain.
+
+Must-fix (new in this change unless noted):
+1. A maintenance, reminder or inventory save that hangs (weak signal, no reply) blocks every later one and shows nothing.
+   persistOrdered() waits on _flushing without a limit and never calls updateSyncStatus(). Repro: make one maintenance
+   upsert never settle, then save a second record: 2 rows queued, badge hidden, the second never sent. On main the
+   second one is saved. Counts behaved the same after 3 s. A reload does recover both. Expected: the pending badge
+   appears after a short delay, and one stuck request cannot hold the others for ever.
+2. Restore re-sends the whole queue for every maintenance, reminder and inventory row once writes fail, because
+   persistOrdered() runs a full flushOutbox() per row. Repro: 284 rows with writes failing as offline: 10,744 requests
+   (main: 284). 60 refused maintenance rows alone: 2,491. It grows with rows x queue. Expected: about one try per row.
+3. "Check again" reports a failed read as "Still not set up": checkSetup() overwrites refreshFromCloud()'s error toast.
+   It also says so when nothing was checked, because any unsent change makes refreshFromCloud() return early. Repro:
+   tables missing, then rooms read fails, tap Check again; or tables present with one refused expense queued. No data
+   is written, but Hard Rule 4 and this contract require the two states to be told apart.
+4. Reopening a done entry and tapping Done keeps the OLD date, so the reminder is wrong. Repro: Roof check history
+   2025-12-20, Edit, Status Open, Save, then Done today (2026-12-25): toast "Marked as resolved", but last done stays
+   2025-12-20 and it is still "Overdue by 5 days". Cause: quickResolveMaintenance() keeps an existing resolvedDate. That
+   line is older, but this change makes the date drive reminders.
+5. The SQL verify query can pass when it should fail. has_table_privilege(role, table, 'select, insert, update, delete')
+   is true if ANY one is held. Proven: with only SELECT left on inventory_counts, signed_in_can_write was still true.
+   Test each privilege separately with AND; also check anon for writes, not only select. The grants themselves are right.
+
+Should-fix, new:
+- Marking a to-do done moves focus to the cost box, which is expected to open the phone keyboard on every tap.
+- The Edit form offers "Date Reported" and "Date Resolved"; only the second moves a reminder. Say so for linked entries.
+- Restoring an old file while a linked done entry is still queued: it reaches the server, but the screen says
+  "No date yet" until the next load.
+- uploadLegacyBackup() rows now replace a newer queued edit of the same maintenance row (read, not run; very rare).
+- Changing a room's number leaves its items under the old number with no message (recorded in D-058).
+
+Should-fix, already on main (same result reproduced on 5641819 with maintenance rows):
+- Two tabs: flushOutbox() sends from its starting snapshot, so a tab can send an old copy after another tab saved a
+  newer one (wanted 9, server 4, queue empty). Re-check that the op is still queued before each send. More relevant now
+  because every count uses the queue.
+- Full localStorage: the older queued copy replays over the newer save, and an offline save says "Saved offline" while
+  nothing is stored and the badge says all saved.
+- openModal() does not move focus into the dialog and Escape does not close it; the new sheets inherit this.
+- 200% text at 360 px: page 624 px wide, section overflow 273 (Dashboard) and 186 (Maintenance), identical on main.
+
+Checked and sound:
+- Save order: ten fast taps on a slow server with a bill saved meanwhile; reload mid-save (one row, no duplicate); a
+  refused payment does not block counts; sign-out and account switch with queued rows (nothing sent or shown to the
+  other account, then delivered to the owner).
+- Read path: PGRST205/42P01 only; a partial inventory set is "not set up"; other errors refuse the load.
+- Maintenance writes before the SQL never carry reminderId; after it, reminderId survives an edit in either version (read).
+- Backup and Restore scope; user_id on reads and writes; escaping in HTML, attributes and handlers; move limits; Manila
+  dates and month ends; Buys left out of the repair counts, badges, report and costs.
+- SQL executed on a throwaway local Postgres 17 (Supabase image, no network): current schema, then the task file twice,
+  the full schema twice, the documented drop, and re-apply. The existing row was unchanged apart from the new empty
+  column. Owner CRUD works; another user sees 0 rows and cannot insert, take over, change or delete; anon refused;
+  negative count and 0 months refused. The Phase 1 guard is on rooms, bills, payments and settings only.
+- Rendered at 360, 390 and 1280 px and 360 px with 200% text: no new overflow; measured controls in the new screens at
+  least 44 px. Keyboard: quick add and the count buttons work and keep focus.
+
+Tests: full suite 350/350 (117 + 117 + 116; own ports, one hard-coded port 4173 redirected locally, not committed).
+Bill Sheet width test repeated 30 times: 8 failures on main, 0 on this branch, so flaky on main is confirmed.
+Twelve deliberate breaks in the protected code were each caught by the new specs. No drift from Check-DocsConsistency.
+Not verified: real Supabase/PostgREST, real phones, two real devices, screen readers; two tabs were simulated in one page.
+Verdict: **REWORK** → status: codex. Gate after fixes: **approved** (red zone, held for the owner), never done.
