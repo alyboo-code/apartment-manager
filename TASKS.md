@@ -1791,7 +1791,7 @@ updatePaymentInfo(), pre-existing); Billing TOTAL DUE rare "₱-"; Dashboard Out
 
 ### TASK-036 — To-do list, maintenance reminders and a simple inventory
 owner: builder (claude1)
-status: review
+status: approved
 Risk: High
 Execution: Solo
 Source: owner requests 2026-12-25 (maintenance reminders and inventory; addition: to-do list, moving items between rooms).

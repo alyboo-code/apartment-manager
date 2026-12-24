@@ -3954,3 +3954,60 @@ server and one closed browser while my probes ran beside it; no app assertion fa
 Not verified: real Supabase/PostgREST and the real supabase-js client, real phones and networks, screen readers. Blocked
 storage was simulated by making the browser API throw.
 Verdict: **REWORK** → status: codex. Gate after fixes: **approved** (red zone, held for the owner), never done.
+
+## 2026-12-24 — TASK-036 second recheck (f2526bd) — APPROVED, held for the owner
+Reviewer: independent, fresh context (claude1), not the builder or an earlier reviewer. Diff dbe41da..f2526bd read closely.
+No must-fix. The new save engine follows its state table, and in every scenario compared it ends the same as main or better.
+
+Claimed fixes:
+1. Blocked storage: confirmed. Blocked for reading, writing, everything, or full: changes are sent, and called saved only
+   when accepted (create, edit, delete, count). See should-fix 1 for one retry gap.
+2. Late older save: confirmed. First count unanswered, second tapped, first lands late: server ends at the newer value. On
+   main it ends at the older one. Same with delete then Undo: main loses the entry, this branch keeps it.
+3. No endless re-sending: confirmed. 300 waiting records with a failing connection: 467 requests in what would be about ten
+   minutes, slowing down each round; 300 at once online: 300 requests.
+4. Every waiting change gets a retry: confirmed with working storage. Exception: should-fix 1.
+5. Unlinked reopen test: confirmed. It fails when the clearing line in submitMaintenance() is removed.
+Extra: "All changes saved" was never shown while screen and server differed or a save was open. Lost connection without a
+code: retried by itself. Real refusals are not: a coded refusal, a 502 page, an expired session, an outdated version and a
+coded error whose text says "Failed to fetch" each sent one request, then waited in red for the next save or focus.
+
+Billing tables: rooms, bills, payments, expenses, mortgages, settings run on main and here with eight server answers each
+(accepted, thrown, applied but reply lost, code-less, refused, outdated, 502, empty), save, delete, flush and recovery:
+328 steps, return value, messages, badge, queue, requests and rows byte-identical.
+
+Should-fix (none blocks):
+1. Reading storage blocked, and the connection returns while a sheet is open: the change stays pending (amber, visible) until
+   the sheet is closed and the app gets focus, or the next save. syncLocalBackup() reads apt_local_db outside a try, so the
+   reconnect flush never runs, and refreshFromCloud() returns early for the open sheet. main loses this change silently.
+2. Storage that stops accepting writes while an older copy is already in the queue: that copy cannot be removed, so it is
+   sent after the newer one. Server ends at the older value, badge stays "pending". Same end result on main.
+3. Restore while a change to a record that is not in the file waits: that record returns to the server after the Restore and
+   shows at the next load. main also replays its queue after a Restore.
+4. Safari's "The network connection was lost" is not in classifyReadError()'s list, so it shows as red "NOT saved" and waits
+   for the next save or focus instead of retrying by itself. Same as main; nothing is lost.
+5. Signing out and back in within seconds while a save is open can show the old count for a moment; it corrected itself.
+
+Known limits, judged for one household: acceptable, and no worse than bills on main. A request cancelled at 60 s that still
+lands later wins silently (reproduced: server 8, screen 9); on main ANY late older save does this, bills included. Waiting up
+to 60 s behind an unanswered save is shown as pending. Two tabs: last one wins. Full or blocked storage and closing the app:
+the app says to keep it open; main says "Saved offline" and loses it.
+
+How it was tested (own probes, times compressed):
+- Random order of counts, moves, edits, deletes, Undo, offline/online, focus, sign-out and account switch against a server
+  that accepts, delays, refuses, drops, drops after applying, hangs or answers late: 40 runs of 12 rounds. No lost change, no
+  false "saved", never two open requests for one record, never a write under another account. dbe41da fails the same probe.
+  Repeated with storage blocked or full: only should-fix 1 appeared.
+- The real supabase-js 2.108.2 file in the browser with every request answered locally: lost, applied but lost, 502, refused,
+  hung then cancelled, account switch with one save open and one waiting, two real tabs.
+- Reload with one save open and a newer one waiting: the newest reaches the server.
+- Nine deliberate breaks of the engine and the reopen rule: each caught by the specs.
+
+Tests: full suite alone 389/391; the two failures were a crashed browser, no app assertion. Second full run in two parallel
+halves 388/391: two start-up timeouts and one refused connection to the Python server. The two crashed tests passed in the
+second run; the two that timed out passed 25 repeats each and the third 12 of 12.
+Flaky on main confirmed: "new optional fields reorder…" failed 8 of 37 and "width controls…" 1 of 12 on 5641819, at the same
+page-width check (4 of 12 and 3 of 12 here).
+Not verified: real Supabase, real phones and mobile networks, two real devices, screen readers. The SQL is unchanged since
+dbe41da and was not run again.
+Verdict: **APPROVED** → status: approved. Gate: red zone (persistence, reads, schema), held for the owner's merge, never done.
