@@ -95,7 +95,7 @@ test('move with one half failing: nothing is lost or doubled, and the failed hal
   // The first of the two writes is accepted, the second is refused.
   await page.evaluate(() => {
     const real = _sb.from.bind(_sb);
-    _sb.from = t => { const q = real(t); if (t === 'inventory_counts') { const up = q.upsert.bind(q); q.upsert = (...a) => (window.__broken && a[0].place === 'room:102' ? Promise.resolve({ error: { message: 'server busy', code: '53300' } }) : up(...a)); } return q; };
+    _sb.from = t => { const q = real(t); if (t === 'inventory_counts') { const then = q.then.bind(q); q.then = (a, b) => (window.__broken && q._op === 'upsert' && q._payload.place === 'room:102' ? Promise.resolve({ error: { message: 'server busy', code: '53300' } }).then(a, b) : then(a, b)); } return q; };
     window.__broken = true; moveCount('it-bed', 'storage', 'room:102', 2); renderInventory();
   });
   await expect(page.locator('#sync-status')).toContainText('1 change NOT saved');

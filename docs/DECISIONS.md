@@ -373,10 +373,10 @@ Verify: index.html contains "function loadCashFacts"
 - Reminder and inventory places use the physical room number, not the rooms id, because a rooms row is one tenancy.
 - Each thing is in exactly one place (a room, storage or damaged). Total = in rooms + in storage + damaged.
 - Maintenance and the four new tables write through `persistOrdered()`: queue first, replacing this record's older
-  queued copy, then send. Each record takes its own turn (`sendOrdered()`): one request at a time per record. A
-  request with no reply is waited for 8 seconds, then the change stays queued, shows in the badge and is retried;
-  other records, bills and payments are never held back. If the old request arrives after all, the newest value is
-  sent again. Payloads and the persistUpsert()/persistDelete() entry points are unchanged.
+  queued copy, then send. A record has one unanswered request at a time (`sendRecord()`); the newest change stays queued
+  and pending until that request settles, then is sent. After 60 seconds without an answer the request is cancelled and
+  the newest change is sent. Other records, bills and payments never wait. The state table is in ARCHITECTURE.md.
+  Payloads and the persistUpsert()/persistDelete() entry points are unchanged.
 - Reopening a done entry clears its resolved date, so Done records the new date.
 - A missing new table (PGRST205 or 42P01) loads as null, "not set up yet". Every other read error refuses the load.
 
@@ -386,8 +386,11 @@ could win.
 
 **Tradeoff:** A move is two writes, not one transaction: if one fails it stays queued and visible in the badge.
 Two devices changing the same count: the last write wins. Two tabs on one device never send
-an old waiting copy, but if both are sending the same count at the same instant the last to arrive wins. With full
-storage an unsent change lives only in memory, says so, and is lost if the app is closed. Renaming a room number leaves its items under the old
+an old waiting copy, but if both are sending the same count at the same instant the last to arrive wins. With full or
+blocked storage an unsent change lives only in memory, says so, and is lost if the app is closed. While one save of a
+record has no answer, a newer change to that same record can wait up to 60 seconds. A request that was cancelled after
+60 seconds, or cut off by a reload, could still reach the server afterwards; if it lands after the newer change was
+accepted, the older value stays until the next change to that record. Renaming a room number leaves its items under the old
 number until they are moved; the app says so and leads there. An app version older than TASK-036 shows a Buy as a repair, and its edit form can
 change the category. Repairs logged before a reminder existed are not linked to it.
 Verify: index.html contains "async function persistOrdered"

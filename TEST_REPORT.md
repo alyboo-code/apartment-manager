@@ -1387,3 +1387,26 @@ signed_in_can_write = false each time; giving anon any one of the four gives ano
 UI: Edit hint, room number dialog and done strip viewed at 390 px and at 360 px with 200% text; no sideways overflow in
 the dialogs; new buttons at least 44 px.
 Untested: real phone keyboard, real Supabase, two real tabs or devices, a real stalled mobile connection.
+
+## 2026-12-24 — TASK-036 second rework
+Full suite, final code, four parallel shards: 389/391 (34 + 137 + 177 + 41); 17 more tests than before. The 2 failures
+are bill-sheet layout tests ("width controls…", "new optional fields reorder…"), both the same page-width check. They
+are intermittent without this change: 20 repeats each gave 9 failures of 40 on main (5641819) and 2 of 40 here, and all
+bill-sheet tests passed in the run just before with the same index.html.
+tests/ordered-saves.spec.js 41/41. An earlier version of it (40 tests) run on dbe41da: 16 failed, covering both must-fixes
+and items 3 and 4.
+Combinations: save/delete as first and second change x five outcomes each (accepted; applied but reply lost, thrown and as
+supabase-js reports it; never arrived; refused) x first answered at once or after callers stopped waiting x two gaps
+= 400 cases. Each ends with the newest change on the server, an empty queue, never two requests at once for the record,
+and no moment where "All changes saved" was shown while screen and server differed.
+Example: count 8 gets no reply, 9 is tapped: badge "1 change pending", 9 queued; 8 then lands and its reply is lost;
+9 is sent; server 9.
+Deliberate breaks: not clearing the date on reopen, not sending the waiting change, several requests per record and never
+giving up were each caught. Treating a lost reply as a refusal was not, so a test was added. The retry after each round
+was redundant and was removed.
+Bills, payments, expenses, rooms, mortgages, settings: 92 steps (accepted, offline, refused, outdated; two saves, delete,
+save again, recovery) run on main and here: return value, message, badge, queue and requests identical.
+Real supabase-js 2.108.2 (the pinned file) against a local fake server: a lost connection resolves as an error without a
+code, abortSignal() ends a hung request, a refusal carries its code.
+Test doubles changed: the stub accepts abortSignal(); the half-failed move test now refuses at the reply.
+Untested: real phones and mobile networks, real Supabase, two real devices.

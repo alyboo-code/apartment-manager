@@ -1260,18 +1260,20 @@ const _conflictCol = t => (t === 'settings' ? 'user_id' : 'id');
 // Every op carries a local opId so one op can be reviewed or discarded without touching any
 // other queued op. Ops queued by older versions get an opId the first time they are loaded.
 function loadOutbox() {
-  let q;
-  try { q = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch { return []; }
-  if (!Array.isArray(q)) return [];
+  let q = [];
+  try { q = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch {}
+  if (!Array.isArray(q)) q = [];
   if (_unstored.length) q = [...q, ..._unstored];
   if (q.some(op => op && !op.opId)) { q = q.map(op => (op && !op.opId ? { ...op, opId: uid() } : op)); writeOutbox(q); }
   return q;
 }
-// Ordered-table changes that did not fit in full storage. They are kept in memory, still counted and retried, and
-// the older stored copy they replace is dropped so it can never be sent over them.
+// Ordered-table changes this device could not store (full or blocked). They are kept in memory, still counted, sent and
+// retried, and the older stored copy they replace is dropped so it can never be sent over them.
 let _unstored = [];
 function writeOutbox(q) {
-  try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(q)); _unstored = []; return; } catch (e) {}
+  const text = JSON.stringify(q);
+  // Read back: a queue that cannot be read again is not stored.
+  try { localStorage.setItem(OUTBOX_KEY, text); if (localStorage.getItem(OUTBOX_KEY) === text) { _unstored = []; return; } } catch (e) {}
   let stored = [];
   try { stored = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch (e) {}
   const had = new Set((Array.isArray(stored) ? stored : []).map(op => op && op.opId));
@@ -1325,97 +1327,97 @@ function reportWriteRejection(table, message, quiet) {
 // Counts change by quick taps and a repair is marked done, then given a cost: several full-row writes of one
 // record within seconds. Sent side by side they can land out of order, and an older queued copy could replay over a
 // newer one. For these tables the change is put in the queue first, replacing any older queued copy of the same
-// record, then sent. A closed tab or dropped connection cannot lose it. Each record has its own turn: one request at a
-// time per record, and a record that gets no reply never holds back other records, bills or payments.
+// record, then sent. A closed tab or dropped connection cannot lose it.
+// Two rules (state table: docs/ARCHITECTURE.md, Write path):
+//   1. A record has at most ONE unanswered request. Whatever is newest waits until that request settles, in any way, and
+//      is sent after it. So nothing older can land on top of it, and it stays queued and shown as pending meanwhile.
+//   2. A change leaves the queue only when the server accepted it, or a newer change to the same record replaced it.
+// Records never wait for each other, and bills and payments never wait for them.
 const ORDERED_TABLES = new Set(['maintenance', ...ADDED_TABLES]);
-// Milliseconds: show "pending" after badge, stop waiting for a reply after reply, first retry after retry (then doubling).
-const ORDERED_WAIT = { badge: 2000, reply: 8000, retry: 15000, retryMax: 300000 };
+// Milliseconds. badge: show "pending" after this. reply: callers stop waiting, the request goes on. giveUp: the request is
+// cancelled and counts as failed. retry: first retry, then doubling up to retryMax.
+const ORDERED_WAIT = { badge: 2000, reply: 8000, giveUp: 60000, retry: 15000, retryMax: 300000 };
 let _orderedWrites = 0;
 const _freshOps = new Set(); // sent less than ORDERED_WAIT.badge ago: ordinary quick saves never flash the badge
 function opRowId(op) { return op.type === 'delete' ? op.id : op.payload && op.payload.id; }
 const recordKey = op => op.table + '|' + opRowId(op);
 const waitMs = ms => new Promise(resolve => setTimeout(resolve, ms));
 const queuedOp = opId => loadOutbox().find(o => o.opId === opId);
-const newerWaiting = key => loadOutbox().filter(o => ORDERED_TABLES.has(o.table) && recordKey(o) === key && isOwnOutboxOp(o) && !o.outdated).pop();
+const sendable = op => ORDERED_TABLES.has(op.table) && !op.outdated && isOwnOutboxOp(op);
+const newestQueued = key => loadOutbox().filter(o => sendable(o) && recordKey(o) === key).pop();
 
-const _sending = new Map();  // record -> the request it is waiting for
-const _accepted = new Map(); // record -> the newest change the server accepted from this page
-let _sendSeq = 0;
-// Send one queued change. Resolves when it is answered, or after ORDERED_WAIT.reply with the change still queued.
-async function sendOrdered(opId) {
-  for (;;) {
-    // Read the queue again every time: a newer tap or another tab may have replaced this change meanwhile.
-    const op = queuedOp(opId);
-    if (!op || op.outdated || !isOwnOutboxOp(op)) return;
-    const key = recordKey(op), busy = _sending.get(key);
-    if (busy) { await busy.done; if (busy.opId === opId) return; continue; }
-    const turn = { opId, seq: ++_sendSeq, answered: false, late: false };
-    const answer = postOp(op).then(() => null, e => e || {}).then(err => { turn.answered = true; settleOrdered(op, err, turn); });
-    turn.done = Promise.race([answer, waitMs(ORDERED_WAIT.reply)]).then(() => {
-      _sending.delete(key);
-      if (!turn.answered) { turn.late = true; updateSyncStatus(); retryOrderedLater(); }
-    });
-    _sending.set(key, turn);
-    return turn.done;
-  }
+const _open = new Map(); // record -> promise that ends when its request has settled and nothing newer is left to send
+function sendRecord(key) {
+  if (!_open.has(key) && newestQueued(key)) _open.set(key, (async () => {
+    try {
+      // The queue is read again before every request: a newer tap or another tab may have replaced the change.
+      for (let last = null, op; (op = newestQueued(key)) && op.opId !== last; last = op.opId) settleOrdered(op, await requestOp(op));
+    } finally { _open.delete(key); }
+  })());
+  return _open.get(key);
 }
-// Every removal or mark is by opId, so an old answer never touches a newer queued change.
-function settleOrdered(op, err, turn) {
+// The same, but the caller waits no longer than one slow reply.
+const sendRecordBriefly = key => Promise.race([sendRecord(key), waitMs(ORDERED_WAIT.reply)]);
+const NO_ANSWER = { message: 'no answer' };
+// Resolves null when the server accepted the change, else what went wrong.
+async function requestOp(op) {
+  const stop = new AbortController();
+  let timer;
+  const gaveUp = new Promise(resolve => { timer = setTimeout(() => { resolve(NO_ANSWER); stop.abort(); }, ORDERED_WAIT.giveUp); });
+  try { return await Promise.race([postOp(op, stop.signal).then(() => null, e => e || NO_ANSWER), gaveUp]); }
+  finally { clearTimeout(timer); }
+}
+// Everything here is by opId, so an answer never touches a newer change that is waiting.
+function settleOrdered(op, err) {
   const key = recordKey(op), q = loadOutbox();
-  if (err) {
+  if (!err) {
+    // Older queued copies of the same record (left by an earlier app version) go with it.
+    const at = q.findIndex(o => o.opId === op.opId), left = q.filter((o, i) => i > at || (i < at && !(sendable(o) && recordKey(o) === key)));
+    writeOutbox(left);
+    _retryDelay = 0;
+    if (!left.length && !_freshOps.has(op.opId)) _allSavedAt = Date.now();
+  } else {
     const cls = classifyWriteError(err);
+    // supabase-js returns a lost connection as an error without a code; that is no answer, not a refusal.
+    const lost = err === NO_ANSWER || cls.offline || classifyReadError(err).offline;
     writeOutbox(q.map(o => {
       if (o.opId !== op.opId) return o;
       const { hardError, ...next } = o;
-      return cls.offline ? next : { ...next, hardError: cls.message, ...(cls.outdated ? { outdated: true } : {}) };
+      return lost ? next : { ...next, hardError: cls.message, ...(cls.outdated ? { outdated: true } : {}) };
     }));
-  } else {
-    _retryDelay = 0;
-    // Older queued copies of the same record (left by an earlier app version) are replaced by this one.
-    const at = q.findIndex(o => o.opId === op.opId);
-    let next = q.filter((o, i) => i !== at && !(i < at && !o.outdated && isOwnOutboxOp(o) && recordKey(o) === key));
-    const accepted = _accepted.get(key);
-    // We stopped waiting for this one and it arrived after all, perhaps on top of a newer change: send the newest again.
-    const newest = turn.late ? newerWaiting(key) || (accepted && accepted.seq > turn.seq ? accepted.op : null) : null;
-    if (newest && newest.opId !== op.opId) {
-      const again = { ...newest, opId: uid() };
-      _orderedWrites++;
-      next = [...next.filter(o => o.opId !== newest.opId), again];
-      writeOutbox(next);
-      sendOrdered(again.opId);
-    } else writeOutbox(next);
-    if (!accepted || accepted.seq < turn.seq) _accepted.set(key, { seq: turn.seq, op });
-    if (!next.length && !_freshOps.has(op.opId)) _allSavedAt = Date.now();
   }
   updateSyncStatus();
+  retryOrderedLater();
 }
+// Called whenever a request settles, whatever the answer, so a waiting change always has a retry coming.
+// Refused changes wait for the next save, focus or reload; offline ones for the connection to return.
 let _retryTimer = null, _retryDelay = 0;
 function retryOrderedLater() {
-  if (_retryTimer) return;
+  if (_retryTimer || !navigator.onLine || !loadOutbox().some(op => sendable(op) && !op.hardError)) return;
   _retryDelay = Math.min(_retryDelay ? _retryDelay * 2 : ORDERED_WAIT.retry, ORDERED_WAIT.retryMax);
   _retryTimer = setTimeout(() => { _retryTimer = null; flushOrdered(); }, _retryDelay);
 }
-let _orderedFlush = null;
+let _orderedRound = null;
+async function sendAllOrdered() {
+  for (const key of new Set(loadOutbox().filter(sendable).map(recordKey))) await sendRecordBriefly(key);
+}
 function flushOrdered() {
-  if (!_orderedFlush) _orderedFlush = (async () => {
-    try { for (const op of loadOutbox()) if (ORDERED_TABLES.has(op.table)) await sendOrdered(op.opId); }
-    finally { _orderedFlush = null; }
-  })();
-  return _orderedFlush;
+  if (!_orderedRound) _orderedRound = sendAllOrdered().finally(() => { _orderedRound = null; });
+  return _orderedRound;
 }
 
 // Resolves true (saved, or replaced by a newer change) or false (kept unsaved).
 // opts.bulk: one of many rows (Restore), so other queued changes are not retried after every row.
 async function persistOrdered(op, gen, opts = {}) {
   const key = recordKey(op);
-  if (gen === 0 && newerWaiting(key)) return true; // very old device data never replaces a waiting edit
+  if (gen === 0 && newestQueued(key)) return true; // very old device data never replaces a waiting edit
   _orderedWrites++;
   const entry = { ...op, opId: uid(), queuedAt: Date.now(), ...(gen >= 1 ? { gen } : {}) };
-  const older = o => o.table === op.table && opRowId(o) === opRowId(op) && isOwnOutboxOp(o) && !o.outdated;
-  writeOutbox([...loadOutbox().filter(o => !older(o)), entry]);
+  writeOutbox([...loadOutbox().filter(o => !(sendable(o) && recordKey(o) === key)), entry]);
   _freshOps.add(entry.opId);
+  updateSyncStatus();
   const badgeTimer = setTimeout(() => { _freshOps.delete(entry.opId); updateSyncStatus(); }, ORDERED_WAIT.badge);
-  await sendOrdered(entry.opId);
+  await sendRecordBriefly(key);
   clearTimeout(badgeTimer);
   _freshOps.delete(entry.opId);
   updateSyncStatus();
@@ -1425,8 +1427,8 @@ async function persistOrdered(op, gen, opts = {}) {
     return true;
   }
   if (left.hardError) reportWriteRejection(op.table, left.hardError, opts.quiet);
-  else if (_unstored.some(o => o.opId === entry.opId)) toast('⚠ NOT saved yet, and this device\'s storage is full. Keep the app open until the badge clears.', 't-err');
-  else if (!opts.quiet) toast('Saved offline — will sync when back online', 't-err');
+  else if (_unstored.some(o => o.opId === entry.opId)) toast('⚠ NOT saved yet, and this device\'s storage is full or blocked. Keep the app open until the badge clears.', 't-err');
+  else if (!opts.quiet) toast(_open.has(key) && navigator.onLine ? 'No reply yet — kept on this device and still trying' : 'Saved offline — will sync when back online', 't-err');
   return false;
 }
 
@@ -1479,26 +1481,28 @@ async function persistDelete(table, id) {
 }
 
 // The request for one queued op. Throws what the server or the connection answered when it was not applied.
-async function postOp(op) {
+// signal (ordered tables only) can cancel it.
+async function postOp(op, signal) {
+  const send = request => (signal ? request.abortSignal(signal) : request);
   // An op queued by an older app version keeps that version's identity, so the server's
   // stale-client guard still judges it; upgrading never launders an old queued write.
   if (op.type === 'upsert') {
-    const { error } = await tagForGen(_sb.from(op.table).upsert(op.payload, { onConflict: _conflictCol(op.table) }), op.gen);
+    const { error } = await send(tagForGen(_sb.from(op.table).upsert(op.payload, { onConflict: _conflictCol(op.table) }), op.gen));
     if (error) throw error;
   } else if (op.type === 'delete' && op.owner) {
-    const { error } = await tagForGen(_sb.from(op.table).delete().eq('id', op.id).eq('user_id', _session.user.id), op.gen);
+    const { error } = await send(tagForGen(_sb.from(op.table).delete().eq('id', op.id).eq('user_id', _session.user.id), op.gen));
     if (error) throw error;
   } else if (op.type === 'delete') {
     // Queued before deletes recorded their owner: done only if it removed a row of THIS
     // account. A zero-row match may be another account's delete, so it is kept, not dropped.
-    const { data, error } = await tagForGen(_sb.from(op.table).delete().eq('id', op.id).eq('user_id', _session.user.id).select('id'), op.gen);
+    const { data, error } = await send(tagForGen(_sb.from(op.table).delete().eq('id', op.id).eq('user_id', _session.user.id).select('id'), op.gen));
     if (error) throw error;
     if (!data || !data.length) throw { message: 'Not applied: no matching record in this account (it may belong to another account, or was already removed).' };
   }
 }
 
 // Replay queued operations; keep any that still fail for next time. Returns true when nothing is left.
-// Ordered tables take their own turns (sendOrdered) and are waited for only as long as one reply may take.
+// Ordered tables take their own turns (sendRecord) and are waited for only as long as one reply may take.
 async function flushOutbox({ ordered = true } = {}) {
   if (!loadOutbox().length) return true;
   const turns = ordered ? flushOrdered() : null;
@@ -1550,7 +1554,7 @@ async function flushDirect() {
 // opts is passed through to persistUpsert (the legacy-backup upload writes as gen 0).
 async function bulkReplaceCloud(opts) {
   opts = { ...opts, bulk: true };
-  const waiting = loadOutbox().filter(op => ORDERED_TABLES.has(op.table)).map(op => op.opId);
+  const waiting = loadOutbox().filter(op => ORDERED_TABLES.has(op.table));
   const groups = [
     ['rooms', db.rooms], ['bills', db.bills], ['payments', db.payments],
     ['expenses', db.expenses], ['maintenance', db.maintenance], ['mortgages', db.mortgages || []],
@@ -1560,7 +1564,7 @@ async function bulkReplaceCloud(opts) {
     for (const row of rows || []) await persistUpsert(table, row, opts);
   }
   await persistUpsert('settings', db.settings, opts);
-  for (const opId of waiting) await sendOrdered(opId); // what was already waiting and is not part of this upload
+  for (const op of waiting) if (queuedOp(op.opId)) await sendRecordBriefly(recordKey(op)); // what was already waiting and is not part of this upload
 }
 
 // Replace ALL cloud rows with the current in-memory db: first delete any
@@ -1634,7 +1638,7 @@ function updateSyncStatus() {
     el.textContent = `✓ Your changes are saved · ${plural(foreign)} held for another account`;
     el.className = 'sync-badge';
     el.style.display = 'inline-flex';
-  } else if (Date.now() - _allSavedAt < 5000) {
+  } else if (Date.now() - _allSavedAt < 5000 && !loadOutbox().length) { // not while a quick save is still on its way
     el.textContent = '✓ All changes saved';
     el.className = 'sync-badge ok';
     el.style.display = 'inline-flex';
@@ -1742,7 +1746,7 @@ async function copyOutboxOp(opId) {
 // server and this device's other still-valid queued edits to it are re-applied on top.
 async function discardOutboxOp(opId) {
   const op = queuedOp(opId);
-  if (_flushing || (op && _sending.has(recordKey(op)))) { toast('Sync in progress — try again in a moment', 't-err'); return; }
+  if (_flushing || (op && _open.has(recordKey(op)))) { toast('Sync in progress — try again in a moment', 't-err'); return; }
   if (!op || !op.hardError || !isOwnOutboxOp(op)) return;
   if (!confirm(`Discard this unsaved change?\n\n${describeOutboxOp(op).what}\n\nIt was NOT saved to the cloud. Only this change is removed from this device; nothing already saved is deleted. Copy the details first if you need them.`)) return;
   writeOutbox(loadOutbox().filter(o => o.opId !== opId));

@@ -74,12 +74,32 @@ Collapsing these two is a Hard Rule 6 violation. The code comment records why: a
 once stayed invisible behind a cheerful "Saved offline".
 
 Maintenance, reminders and inventory (`ORDERED_TABLES`, D-058) go through `persistOrdered()` inside those two
-functions: the op is queued first, replacing this record's older queued copy, then sent by `sendOrdered()`, one
-request at a time per record. Quick taps reach the server in order and survive a closed tab. After
-`ORDERED_WAIT.reply` without an answer the op stays queued and `retryOrderedLater()` tries again; `settleOrdered()`
-handles late answers by `opId` and re-sends the newest value when an older one arrived last. If storage is full,
-`writeOutbox()` keeps the newest ordered ops in memory (`_unstored`) and drops the older stored copy.
-Restore writes with `bulk`, so failed ordered rows are tried once, not once per following row.
+functions. Two rules: a record has at most one unanswered request, and the newest change waits in the queue until that
+request settles in any way; a change leaves the queue only when the server accepted it or a newer change replaced it.
+So an older save can never land on top of a newer one while the app says "saved". Other records never wait.
+
+State of one record (`sendRecord()`, `requestOp()`, `settleOrdered()`):
+
+| Event | Saved: nothing queued, nothing open | Sending: its request is open | Sending an older change, newest waits | Waiting: queued, nothing open | Refused: queued, nothing open |
+|---|---|---|---|---|---|
+| Tap (save or delete) | queue it, send → Sending | queue it → newest waits | replaces the waiting one | replaces it, send → Sending | replaces it, send → Sending |
+| Accepted | – | leave the queue → Saved | send the newest → Sending | – | – |
+| Refused | – | → Refused, red badge | send the newest → Sending | – | – |
+| Connection failure | – | → Waiting, retry timer | send the newest → Sending | – | – |
+| No reply for 2 s / 8 s | – | badge "pending" / caller stops waiting; the request goes on | same | – | – |
+| Late settle (8 to 60 s) | – | same as the three rows above | same | – | – |
+| No settle for 60 s | – | request cancelled → Waiting, retry timer | request cancelled, send the newest | – | – |
+| Retry timer (15 s, doubling to 5 min) | – | nothing | nothing | send → Sending | nothing |
+| Another save, focus, reconnect | – | nothing | nothing | send → Sending | send → Sending |
+| Reload | – | still queued: sent at start | only the newest is queued: sent at start | sent at start | sent at start |
+| Sign-out | – | the open request ends by itself; if not accepted it stays queued for its owner | same; the newest is not sent until its owner signs in | kept for its owner | kept for its owner |
+
+A change refused as coming from an outdated app version stays Refused and is never retried. A lost connection that
+supabase-js reports as an error without a code counts as a connection failure. Remaining limits: D-058.
+
+Storage: `writeOutbox()` reads the queue back. Ordered changes the device cannot store (full or blocked) stay in memory
+(`_unstored`), are sent, counted and retried the same way, and are lost only if the app is closed first. Restore writes
+with `bulk`, so failed ordered rows are tried once, not once per following row.
 
 ### Offline queue — `apt_outbox`
 

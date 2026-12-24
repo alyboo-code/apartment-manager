@@ -799,3 +799,16 @@ To-do Done focuses the strip, not the cost box. An old backup restored while a d
 a room number says what stays under the old number (tellLeftBehind()).
 SQL: the verify query tests each privilege separately; anon_can_read is now anon_has_access (all four privileges).
 Tests: new tests/ordered-saves.spec.js; the half-failed move test now refuses that place until released.
+
+## 2026-12-24 — TASK-036 second rework (recheck of dbe41da)
+index.html: the save engine for maintenance, reminders and inventory is simpler. sendRecord() keeps one unanswered request
+per record; the newest change stays queued and pending until that request settles, then is sent. This replaces
+sendOrdered(), the late-reply tracking and the re-sent copies. A request with no answer for 60 s is cancelled (new
+optional signal in postOp(), used by these tables only). A lost connection reported by supabase-js counts as no answer,
+not as a refusal. Every settled request schedules the retry of whatever still waits.
+Blocked storage: loadOutbox() keeps the changes held in memory and writeOutbox() reads the queue back, so changes are
+sent and called saved only when the server accepted them. The green "All changes saved" never shows while a save is on
+its way.
+Tests: ordered-saves.spec.js covers every pair of save/delete with every outcome, never answered, reload, sign-out, slow
+replies, the retry gap, blocked storage and reopening an unlinked entry. The Supabase stub accepts abortSignal().
+Docs: state table in ARCHITECTURE.md; limits in D-058.

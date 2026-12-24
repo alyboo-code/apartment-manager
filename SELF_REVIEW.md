@@ -93,3 +93,9 @@ Each fix checked on its symmetric paths: create/edit/delete, done/reopen/undo, o
 save/reload, old/new backup, bulk/single. Bill, payment and expense writes keep their request code, order and queue
 rules; only the function around them was split. Reviewer should look hardest at sendOrdered(), settleOrdered() (late
 replies) and writeOutbox() when storage is full. Known limits are in D-058. Ship-pending-human-review for real phones.
+
+## TASK-036 second rework self-check — 2026-12-24
+Wrote the state table first and rebuilt the engine to it: fewer states, no sequence numbers, no accepted map, no re-sent
+copies. The combination test found one more fault, fixed here: the green badge could stay up while a new save was on its
+way. Cost of the simpler rule: a newer change to a record waits for the older answer, at most 60 s, shown as pending.
+Reviewer should look hardest at sendRecord(), requestOp() and the limits in D-058. Real phones still pending.

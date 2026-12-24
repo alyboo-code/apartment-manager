@@ -5,7 +5,7 @@ test.use({ serviceWorkers: 'block' });
 
 // The next `times` writes to `table` get no reply until release(n, reach): reach = the server applies it only then.
 const hang = (page, table, times = 1) => page.evaluate(([table, times]) => {
-  if (typeof ORDERED_WAIT !== 'undefined') Object.assign(ORDERED_WAIT, { badge: 100, reply: 400, retry: 60000 });
+  if (typeof ORDERED_WAIT !== 'undefined') Object.assign(ORDERED_WAIT, { badge: 100, reply: 400, giveUp: 60000, retry: 60000 });
   const real = _sb.from.bind(_sb); let left = times; window.__hung = [];
   _sb.from = t => { const q = real(t); if (t !== table) return q;
     const then = q.then.bind(q);
@@ -32,51 +32,216 @@ test('a save with no reply shows as pending and does not hold back later saves o
 test('a save with no reply is retried without a reload or another tap', async ({ app, page }) => {
   await boot(app, page, { tab: 'inventory' });
   await hang(page, 'inventory_counts');
-  await page.evaluate(() => { if (typeof ORDERED_WAIT !== 'undefined') ORDERED_WAIT.retry = 200; setCount('it-bed', 'storage', 9); });
+  await page.evaluate(() => { if (typeof ORDERED_WAIT !== 'undefined') Object.assign(ORDERED_WAIT, { giveUp: 600, retry: 200 }); setCount('it-bed', 'storage', 9); });
   await drained(app);
   expect(await bed(page)).toBe(9);
   await expect(badge(page)).toContainText('All changes saved');
 });
 
-test('a late reply never leaves the older value on the server', async ({ app, page }) => {
+// ---- Every combination of two changes to one record (state table in docs/ARCHITECTURE.md) ----
+// A scripted server for one maintenance record: each write takes `ms`, then does what its script entry says.
+const OUTCOMES = {
+  success: { apply: true },
+  'reply lost, applied': { apply: true, lost: 'TypeError' },
+  'reply lost, applied (as supabase-js reports it)': { apply: true, lost: 'resolved' },
+  'never arrived': { lost: 'TypeError' },
+  refusal: { refuse: true },
+};
+const script = page => page.evaluate(() => {
+  const real = _sb.from.bind(_sb); window.__s = { plan: [], sent: 0, open: 0, maxOpen: 0, lies: [] };
+  _sb.from = t => { const q = real(t); if (t !== 'maintenance') return q;
+    const then = q.then.bind(q);
+    q.then = (a, b) => { if (q._op === 'select') return then(a, b);
+      const step = __s.plan.shift() || { ms: 5, apply: true }; __s.sent++; __s.maxOpen = Math.max(__s.maxOpen, ++__s.open);
+      return new Promise(r => setTimeout(r, step.ms)).then(async () => {
+        __s.open--;
+        if (step.apply) await q._run();
+        if (step.lost === 'TypeError') throw new TypeError('Failed to fetch');
+        if (step.lost) return { error: { message: 'TypeError: Failed to fetch', details: '', hint: '', code: '' } };
+        return { error: step.refuse ? { message: 'nope', code: '42501' } : null };
+      }).then(a, b); };
+    return q; };
+  // Whenever the app says everything is saved, the server must hold what the screen shows and nothing may be under way.
+  const row = list => { const r = list.find(m => m.id === 'h-air'); return r ? r.cost : 'deleted'; };
+  window.__state = () => ({ screen: row(db.maintenance), server: row(__TEST__.rows.maintenance), queue: loadOutbox().length, open: __s.open });
+  new MutationObserver(() => { const el = document.getElementById('sync-status'), s = __state();
+    if (/All changes saved/.test(el.textContent) && el.style.display !== 'none' && (s.screen !== s.server || s.open || s.queue)) __s.lies.push(s);
+  }).observe(document.getElementById('sync-status'), { attributes: true, childList: true });
+});
+for (const first of ['upsert', 'delete']) for (const second of ['upsert', 'delete']) for (const late of [true, false]) {
+  test(`${first} then ${second}, the first one ${late ? 'settling late' : 'answered at once'}: the newest change always ends on the server`, async ({ app, page }) => {
+    await boot(app, page, { tab: 'maintenance' });
+    await script(page);
+    const wrong = await page.evaluate(async ([first, second, late, outcomes]) => {
+      Object.assign(ORDERED_WAIT, { badge: 10, reply: 40, giveUp: 5000, retry: 60 });
+      const bad = [], base = { ...db.maintenance.find(m => m.id === 'h-air') };
+      const change = (kind, cost) => {
+        db.maintenance = db.maintenance.filter(m => m.id !== 'h-air');
+        if (kind === 'delete') return persistDelete('maintenance', 'h-air');
+        const row = { ...base, cost }; db.maintenance.push(row); return persistUpsert('maintenance', row);
+      };
+      for (const [n1, o1] of Object.entries(outcomes)) for (const [n2, o2] of Object.entries(outcomes)) for (const gap of [1, 60]) {
+        __TEST__.rows.maintenance = [...__TEST__.rows.maintenance.filter(m => m.id !== 'h-air'), { ...base }];
+        writeOutbox([]); Object.assign(__s, { sent: 0, maxOpen: 0, plan: [{ ms: late ? 100 : 5, ...o1 }, { ms: 5, ...o2 }] });
+        change(first, 8);
+        await new Promise(r => setTimeout(r, gap));
+        change(second, 9);
+        const t0 = performance.now();
+        const refused = () => loadOutbox().some(o => o.hardError);
+        while (performance.now() - t0 < 1500 && (loadOutbox().length || __s.open)) {
+          if (refused() && !__s.open) { // a refusal is shown, then retried by the next save, focus or reload
+            if (!/NOT saved/.test(document.getElementById('sync-status').textContent)) bad.push([n1, n2, gap, 'refusal not shown']);
+            await flushOutbox();
+          }
+          await new Promise(r => setTimeout(r, 5));
+        }
+        await new Promise(r => setTimeout(r, 120));
+        const s = __state(), want = second === 'delete' ? 'deleted' : 9;
+        if (s.server !== want || s.screen !== want || s.queue || s.open || __s.sent > 5) bad.push([n1, n2, gap, { ...s, sent: __s.sent }]);
+        if (__s.maxOpen > 1) bad.push([n1, n2, gap, 'two requests for one record at once']);
+      }
+      return { bad, lies: __s.lies };
+    }, [first, second, late, OUTCOMES]);
+    expect(wrong).toEqual({ bad: [], lies: [] });
+  });
+}
+
+test('while an older save has no answer, the newer one waits and is never called saved', async ({ app, page }) => {
+  await boot(app, page, { tab: 'inventory' });
+  await hang(page, 'inventory_counts');
+  await page.evaluate(() => { setCount('it-bed', 'storage', 8); });
+  await page.waitForTimeout(500);
+  await page.evaluate(() => { setCount('it-bed', 'storage', 9); });
+  await page.waitForTimeout(700);
+  await expect(badge(page)).toContainText('1 change pending');
+  expect((await app.outbox()).map(o => o.payload.count)).toEqual([9]);
+  // The older one reaches the server only now, and its reply is lost.
+  await page.evaluate(() => { __TEST__.rows.inventory_counts.find(c => c.id === 'it-bed|storage').count = 8; __TEST__.failures = { inventory_counts: { kind: 'network', writesOnly: true } }; __hung[0](); });
+  await page.waitForTimeout(100);
+  await expect(badge(page)).toContainText('1 change pending');
+  await page.evaluate(() => { __TEST__.failures = {}; ORDERED_WAIT.retry = 100; return flushOutbox(); });
+  await drained(app);
+  expect(await bed(page)).toBe(9);
+});
+
+test('a save that never gets an answer is given up and cancelled, then the newest is sent', async ({ app, page }) => {
+  await boot(app, page, { tab: 'inventory' });
+  await hang(page, 'inventory_counts');
+  await page.evaluate(() => { const f = _sb.from; window.__signals = []; _sb.from = t => { const q = f(t); if (q.abortSignal) { const a = q.abortSignal.bind(q); q.abortSignal = s => { __signals.push(s); return a(s); }; } return q; };
+    ORDERED_WAIT.giveUp = 900; setCount('it-bed', 'storage', 8); });
+  await page.evaluate(() => { setCount('it-bed', 'storage', 9); });
+  await drained(app);
+  expect(await bed(page)).toBe(9);
+  expect(await page.evaluate(() => __signals.map(s => s.aborted))).toEqual([true, false]);
+});
+
+test('reload while the older save has no answer: the newest change is still sent', async ({ app, page }) => {
+  await boot(app, page, { tab: 'maintenance' });
+  await hang(page, 'maintenance');
+  await page.evaluate(() => { saveMaintenance({ cost: 8 }, 'h-air'); });
+  await page.evaluate(() => { deleteMaintenance('h-air'); });
+  expect((await app.outbox()).map(o => o.type)).toEqual(['delete']);
+  await page.waitForTimeout(600);
+  expect((await app.outbox()).map(o => o.type)).toEqual(['delete']); // not called saved while the first is unanswered
+  await page.reload();
+  await expect(page.locator('#app-root')).toBeVisible();
+  expect(await page.evaluate(() => db.maintenance.some(m => m.id === 'h-air'))).toBe(false);
+  await drained(app);
+});
+
+test('sign-out while a save has no answer: nothing goes out as the next account, and the owner gets it later', async ({ app, page }) => {
   await boot(app, page, { tab: 'inventory' });
   await hang(page, 'inventory_counts');
   await page.evaluate(() => { setCount('it-bed', 'storage', 8); });
   await page.evaluate(() => { setCount('it-bed', 'storage', 9); });
-  await expect.poll(() => bed(page)).toBe(9); // the newer one got through
+  const login = id => page.evaluate(async id => { await doLogout(); __TEST__.userId = id; document.getElementById('login-email').value = 'a@test.dev'; document.getElementById('login-pass').value = 'x'; await doLogin(); }, id);
+  await login('user-2');
+  await page.evaluate(() => { __TEST__.writeLog.length = 0; });
+  await release(page); await page.waitForTimeout(300);
+  expect((await app.writeLog()).map(w => w.payload.count)).toEqual([8]); // only the one already on its way
+  expect((await app.outbox()).map(o => o.payload.count)).toEqual([9]);
+  await login('user-1');
   await drained(app);
-  await release(page);                        // only now does the older one reach the server
-  await expect.poll(() => bed(page)).toBe(9);
-  await page.waitForTimeout(200);
-  expect(await bed(page)).toBe(9);
-  expect(await app.outbox()).toEqual([]);
-});
-
-test('a late reply does not remove or refuse a newer change that is still waiting', async ({ app, page }) => {
-  await boot(app, page, { tab: 'inventory' });
-  await hang(page, 'inventory_counts', 2);
-  await page.evaluate(() => { setCount('it-bed', 'storage', 8); });
-  await page.evaluate(() => { setCount('it-bed', 'storage', 9); });
-  await expect.poll(() => page.evaluate(() => __hung.length)).toBe(2);
-  await release(page, 0);
-  await expect.poll(() => bed(page)).toBe(9);
-  await drained(app);
-  await release(page, 1);
-  await page.waitForTimeout(200);
   expect(await bed(page)).toBe(9);
 });
 
-test('a deleted entry stays deleted when its earlier save arrives late', async ({ app, page }) => {
+test('a lost reply, as supabase-js reports it, is pending and retried by itself, not shown as refused', async ({ app, page }) => {
   await boot(app, page, { tab: 'maintenance' });
-  await hang(page, 'maintenance');
-  await page.evaluate(() => { saveMaintenance({ cost: 7 }, 'h-air'); });
-  await page.evaluate(() => { deleteMaintenance('h-air'); });
-  await expect.poll(async () => (await server(page, 'maintenance')).some(m => m.id === 'h-air')).toBe(false);
+  await script(page);
+  await page.evaluate(() => { Object.assign(ORDERED_WAIT, { badge: 10, retry: 600 }); __s.plan = [{ ms: 5, apply: true, lost: 'resolved' }]; saveMaintenance({ cost: 8 }, 'h-air'); });
+  await expect(badge(page)).toContainText('1 change pending');
+  expect((await app.outbox())[0].hardError).toBeUndefined();
   await drained(app);
-  await release(page);
-  await page.waitForTimeout(300);
-  expect((await server(page, 'maintenance')).some(m => m.id === 'h-air')).toBe(false);
-  expect(await app.outbox()).toEqual([]);
+  expect(await page.evaluate(() => __s.sent)).toBe(2);
+});
+
+test('every reply slower than the wait: two quick taps settle by themselves with two requests', async ({ app, page }) => {
+  await boot(app, page, { tab: 'maintenance' });
+  await script(page);
+  await page.evaluate(() => { Object.assign(ORDERED_WAIT, { badge: 10, reply: 50, retry: 50 }); __s.plan = Array.from({ length: 200 }, () => ({ ms: 150, apply: true }));
+    saveMaintenance({ cost: 8 }, 'h-air'); saveMaintenance({ cost: 9 }, 'h-air'); });
+  await drained(app);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => ({ ...__state(), sent: __s.sent }))).toEqual({ screen: 9, server: 9, queue: 0, open: 0, sent: 2 });
+});
+
+test('a change whose retry comes due during a long retry round is still retried', async ({ app, page }) => {
+  await boot(app, page, { tab: 'maintenance' });
+  await page.evaluate(() => { Object.assign(ORDERED_WAIT, { reply: 300, giveUp: 500, retry: 200 }); });
+  await offline(app, page, ['maintenance']);
+  await page.evaluate(() => { for (let i = 0; i < 4; i++) saveMaintenance({ date: '2026-12-25', description: 'q' + i, status: 'open', cost: 0 }); });
+  await expect(badge(page)).toContainText('4 changes pending');
+  await page.context().setOffline(false); await app.clearFailures();
+  // The first repair and the count get no answer; the other repairs are slow, so the round outlasts the retry timer.
+  await page.evaluate(() => { const f = _sb.from.bind(_sb), n = {}; _sb.from = t => { const q = f(t), then = q.then.bind(q);
+    q.then = (a, b) => { if (q._op === 'select' || !['maintenance', 'inventory_counts'].includes(t)) return then(a, b);
+      n[t] = (n[t] || 0) + 1; return n[t] === 1 ? new Promise(() => {}) : new Promise(r => setTimeout(r, 280)).then(() => then(a, b)); }; return q; };
+    flushOutbox(); });
+  await page.waitForTimeout(100);
+  await page.evaluate(() => { setCount('it-bed', 'storage', 9); });
+  await drained(app);
+  expect(await bed(page)).toBe(9);
+});
+
+// ---- Browser storage that throws ----
+for (const blocked of ['everything', 'reading', 'writing']) {
+  test(`storage blocked for ${blocked}: changes are sent, and called saved only when the server accepts them`, async ({ app, page }) => {
+    await page.addInitScript(blocked => {
+      const no = () => { throw new DOMException('blocked', 'SecurityError'); };
+      if (blocked !== 'writing') Storage.prototype.getItem = no;
+      if (blocked !== 'reading') Storage.prototype.setItem = no;
+    }, blocked);
+    await boot(app, page, { tab: 'maintenance' });
+    const run = cost => page.evaluate(async cost => {
+      Object.assign(ORDERED_WAIT, { retry: 60000 });
+      const entry = db.maintenance.find(m => m.id === 'h-roof-1');
+      const results = [await persistUpsert('maintenance', { id: 'new', date: '2026-12-25', description: 'new', status: 'open', cost }),
+        await persistUpsert('maintenance', { ...db.maintenance.find(m => m.id === 'h-air'), cost }), await persistUpsert('inventory_counts', { ...countRow('it-bed', 'storage'), count: cost })];
+      if (entry) deleteMaintenance('h-roof-1');
+      await new Promise(r => setTimeout(r, 100));
+      return results;
+    }, cost);
+    const onServer = async () => { const m = await server(page, 'maintenance'); return [(m.find(x => x.id === 'new') || {}).cost, m.find(x => x.id === 'h-air').cost, await bed(page), m.some(x => x.id === 'h-roof-1')]; };
+    await page.evaluate(() => { __TEST__.failures = Object.fromEntries(['maintenance', 'inventory_counts'].map(t => [t, { kind: 'reject', message: 'nope', writesOnly: true }])); });
+    expect(await run(6)).toEqual([false, false, false]);
+    expect(await onServer()).toEqual([undefined, 0, 3, true]);
+    await expect(badge(page)).toContainText('4 changes NOT saved');
+    await badge(page).click();
+    await expect(page.locator('#outbox-review .ob-item')).toHaveCount(4);
+    await page.evaluate(() => { closeModal(); __TEST__.failures = {}; return flushOutbox(); });
+    await expect.poll(onServer).toEqual([6, 6, 6, false]);
+    await expect(badge(page)).not.toContainText('NOT saved');
+    expect(await run(7)).toEqual([true, true, true]);
+    expect(await onServer()).toEqual([7, 7, 7, false]);
+  });
+}
+test('storage blocked and no connection: the owner is told it is not saved', async ({ app, page }) => {
+  await boot(app, page, { tab: 'inventory' });
+  await page.evaluate(() => { Storage.prototype.getItem = Storage.prototype.setItem = () => { throw new DOMException('blocked', 'SecurityError'); }; __TEST__.failures = { inventory_counts: { kind: 'network' } }; setCount('it-bed', 'storage', 9); });
+  await expect(page.locator('#toast')).toContainText('NOT saved');
+  await expect(badge(page)).toContainText('1 change pending');
+  await page.evaluate(() => { __TEST__.failures = {}; return flushOutbox(); });
+  await expect.poll(() => bed(page)).toBe(9);
 });
 
 test('a stuck expense does not hold back a count', async ({ app, page }) => {
@@ -238,6 +403,15 @@ for (const [name, status, finish] of [
   await drained(app);
   const row = (await server(page, 'maintenance')).find(m => m.id === 'h-roof-2');
   expect([row.status, row.resolvedDate, row.cost]).toEqual(['done', '2026-12-25', 2500]);
+});
+test('an unlinked repair that is reopened also records the new date when it is done', async ({ app, page }) => {
+  const rows = newRows();
+  rows.maintenance.push(mine({ id: 'plain', date: '2026-01-05', roomId: '', category: 'Other', description: 'plain', status: 'done', resolvedDate: '2026-01-06', cost: 0 }));
+  await boot(app, page, { rows, tab: 'maintenance' });
+  await reopen(page, 'plain');
+  expect(await page.evaluate(() => db.maintenance.find(m => m.id === 'plain').resolvedDate)).toBe('');
+  await page.evaluate(() => finishTodo('plain'));
+  expect(await page.evaluate(() => db.maintenance.find(m => m.id === 'plain').resolvedDate)).toBe('2026-12-25');
 });
 test('dates stay put when an entry was not reopened', async ({ app, page }) => {
   const rows = newRows();

@@ -151,6 +151,8 @@
     eq(col, val) { this._filters.push({ col, val }); return this; }
     // postgrest-js PostgrestBuilder.setHeader: per-request header (recorded only when used).
     setHeader(name, value) { this._headers = { ...(this._headers || {}), [name]: value }; return this; }
+    // postgrest-js: cancelling is recorded only; a hung request in a test stays hung.
+    abortSignal(signal) { this._signal=signal; return this; }
     order(col) { this._order=col; return this; }
     range(from,to) { this._range=[from,to]; return this; }
     limit(n) { this._limit=n; return this; }
