@@ -771,3 +771,17 @@ Balance uses fmtBal() and is red only when the balance is above zero (green othe
 line Balance uses fmtBal() and is red only when the month's balance is above zero; the TOTAL row Balance cell gets
 var(--ok) inline when the month's balance is zero or a credit (the existing CSS keeps it red otherwise).
 tests/dashboard-sort-credit.spec.js: 4 new tests; the July test bill total corrected to 4,660 (4,500 + 660 − 500).
+
+## 2026-12-25 — TASK-036 To-do list, maintenance reminders and a simple inventory (status: review, not released)
+index.html: Maintenance opens with To-do (addTodo(), finishTodo(), undo, optional cost) and Reminders
+(reminderState(), addReminderDone(), openReminderHistory(), common jobs). New Inventory tab (renderInventory(),
+openItemSheet(), openRoomSheet(), moveCount(), checkRoom()). Dashboard "Needs attention" card (attentionHTML())
+replaces the open-repairs notice. Buys are left out of the repair stats, Total Repair Costs, tenant repair badges and
+Repairs This Month; the log footer shows "Repair cost" and "Bought" separately.
+Data paths: loadDB() reads four new tables (missing = not set up yet); maintenance and the new tables use
+persistOrdered(); Backup/Restore, the unsaved-changes review and logout cover them.
+Existing code touched: the maintenance edit form keeps a vacant or deleted room selected; ids, dates and room
+numbers are escaped in the maintenance table and the "No bill yet" notice.
+SQL (not run): docs/sql/task-036-reminders-inventory.sql, mirrored in supabase-schema.sql.
+Tests: reminders, todo, inventory and new-tables-safety specs; the Supabase stub accepts an error code.
+Why: owner request; D-058 records the design.

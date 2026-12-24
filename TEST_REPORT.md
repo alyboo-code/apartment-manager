@@ -1350,3 +1350,23 @@ UI quick checks (tier 1): rendered and viewed in the session scratchpad shots035
 with 200% text (wraps, readable), Bill Sheet header at 360 px, Bill Sheet at 1280 px. Same tokens and components.
 At 200% text the page is 511 px wide on a 360 px phone, identical on main (pre-existing header overflow, known).
 Green (--ok) on white is the existing colour already used for "Collected" and row balances. Pending human: real device.
+
+## 2026-12-25 — TASK-036 To-do list, reminders and inventory
+Full suite on the final code, three parallel shards: 349/350 (30 + 171 + 148 passed). Before this task: 293 tests;
+new: 57. The 1 failure is bill-sheet "width controls, Auto-fit and Reset…", which is intermittent without this change:
+repeated 40 times, it failed 10 times on this branch and 11 times on untouched main (5641819).
+SQL: both files parse with a PostgreSQL parser. They were NOT executed against any database; RLS, grants and the
+verify query are unproven until the approved run.
+Examples (Manila today = 2026-12-25):
+- Next due: 2026-01-31 + 1 month = 2026-02-28; 2023-08-31 + 6 = 2024-02-29; 2026-11-30 + 3 = 2027-02-28;
+  2026-09-25 + 3 = due today while UTC is still the 24th; 2026-09-24 + 3 = overdue by 1 day; no date = "No date yet".
+- Costs: a ₱300 repair and a ₱150 bought item: Total Repair Costs ₱300.00; footer "Repair cost: ₱300.00 · Bought:
+  ₱150.00"; Repairs This Month ₱300.00.
+- Beds: 3 in rooms + 3 in storage + 1 damaged = 7. Move 2 from storage to Room 102 with the second write refused:
+  total stays 7, badge "1 change NOT saved"; after retry the server has storage 1, Room 102 2.
+- Missing tables: rooms and bills load, both features say not set up, a Fix still saves without the new column.
+UI (tier 2; the app is light-only): rendered and viewed at 390 px, 1280 px and 360 px with 200% text, plus the
+not-set-up states. Automated at 360, 390, 1280 px and 360 px with 200% text: new content does not spill sideways and
+its controls are at least 44 px. Changed after viewing: the desktop quick add is one row; room lines read "Beds 2".
+Known, not changed: at 200% text the existing page header is wider than a 360 px phone (same as TASK-035 noted).
+Untested: real phones, real Supabase, two real devices at once.

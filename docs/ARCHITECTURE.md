@@ -50,6 +50,10 @@ On login, fires seven parallel selects (`Promise.all`) — one per table — eac
 > empty array on failure and the app renders as a real-looking empty database. See Hard Rule 4 and
 > `planning/ROADMAP.md` → Known issues.
 
+The four TASK-036 tables are read in the same call. A table that does not exist yet (`isMissingTable()`) loads as
+null and its feature says "not set up yet"; any other error refuses the load. `withQueuedOps()` lays this account's
+unsent changes over the loaded rows, and a background refresh gives way when something was changed while it read.
+
 ### Write path — `persistUpsert()`, `persistDelete()`
 
 The only sanctioned way to write. Per-row, never whole-db (Hard Rule 3) — this is what stops a
@@ -68,6 +72,10 @@ On failure, `classifyWriteError()` separates two very different situations:
 
 Collapsing these two is a Hard Rule 6 violation. The code comment records why: a missing-column bug
 once stayed invisible behind a cheerful "Saved offline".
+
+Maintenance, reminders and inventory (`ORDERED_TABLES`, D-058) go through `persistOrdered()` inside those two
+functions: the op is queued first, replacing this record's older queued copy, then sent by `flushOutbox()`. Quick
+taps therefore reach the server in order and survive a closed tab.
 
 ### Offline queue — `apt_outbox`
 
@@ -99,6 +107,8 @@ The most destructive code in the app. `replaceCloudWithDb()` builds a `keep` set
 deletes every cloud row *not* in that set, then upserts everything via `bulkReplaceCloud()`. A
 restore genuinely replaces rather than merges.
 
+A backup file without the TASK-036 tables leaves those tables, and the done history linked to reminders, untouched.
+
 Reached only from an explicit user-initiated Restore. It is the sanctioned exception to Hard Rule 3.
 
 ### Legacy migration — `syncLocalBackup()`
@@ -123,7 +133,8 @@ degrades to a cheap flush instead of throwing.
 | `renderBillSheet()` | `#billsheet-content`, `#bs-table`, `#bs-printable` |
 | `renderPayments()` | payment history |
 | `renderExpenses()` | `#exp-body`, `#exp-total` |
-| `renderMaintenance()` | `#maint-body`, `#maint-stats`, `#maint-total` |
+| `renderMaintenance()` | `#maint-body`, `#maint-stats`, `#maint-total`; calls `renderTodos()` and `renderReminders()` |
+| `renderInventory()` | `#inv-body` |
 | `renderMortgage()`, `renderMortgageProgress()` | `#mort-body` |
 | `renderReports()`, `renderYearReport()` | reports |
 | `renderNotices()`, `renderOverdueAlerts()` | dashboard alerting |

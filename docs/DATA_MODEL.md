@@ -56,11 +56,12 @@ db = {
   expenses:    [],   // Expense[]
   maintenance: [],   // Maintenance[]
   mortgages:   [],   // Mortgage[]
-  settings:    {}    // Settings (single object, not an array)
+  settings:    {},   // Settings (single object, not an array)
+  // TASK-036, null until their tables exist: maintenance_reminders, inventory_items, inventory_counts, room_checks
 }
 ```
 
-The six arrays map 1:1 to Supabase tables of the same name. `settings` is the exception: it is a
+The arrays map 1:1 to Supabase tables of the same name. `settings` is the exception: it is a
 single object stored in the `config` jsonb column of one `settings` row keyed by `user_id`.
 
 **Settings defaults** (from `newDB()`) — these are also the fallback `loadDB()` uses when no
@@ -126,7 +127,24 @@ Payments reference a bill; a bill's `"paidAmount"` and `balance` are the running
 
 ### `maintenance`
 `id`, `user_id`, `date`, `"roomId"`, `category`, `description`, `"reportedBy"`, `"assignedTo"`,
-`status` (default `'open'`), `"resolvedDate"`, `cost`, `notes`, `"createdAt"`.
+`status` (default `'open'`), `"resolvedDate"`, `cost`, `notes`, `"createdAt"`, `"reminderId"` (nullable, TASK-036).
+
+A row that is not done is a to-do. `category` `'Buy'` marks a thing to buy: not a repair, left out of repair counts
+and repair cost. `"reminderId"` links a done row to the reminder it completed; it is sent only when set.
+
+### Reminders and inventory (TASK-036, D-058)
+Created by docs/sql/task-036-reminders-inventory.sql (also in supabase-schema.sql). All have `id`, `user_id` and
+owner-only RLS. In `db` each is an array, or `null` when its tables do not exist yet ("not set up", never empty).
+
+- `maintenance_reminders`: `job`, `"roomNumber"` (`''` = Building / Common Area), `"everyMonths"` (1 to 240),
+  `"createdAt"`. Last done and next due are derived (`reminderHistory()`, `reminderState()`), never stored.
+- `inventory_items`: `name`, `"createdAt"`.
+- `inventory_counts`: `"itemId"`, `place` (`storage`, `damaged` or `room:<number>`), `count` (0 or more). Id is
+  `<itemId>|<place>`, so two devices share one row. No row means not counted there.
+- `room_checks`: `"roomNumber"`, `"checkedOn"`. Id is `<user_id>|<number>`: only the last check is kept.
+
+Rooms are referenced by number because a rooms row is one tenancy. Backups contain these tables. Restoring a file
+without them keeps the current reminders, their linked done rows and the inventory.
 
 ### `mortgages`
 `id`, `user_id`, `date`, `amount`, `type`, `notes`, `"createdAt"`.

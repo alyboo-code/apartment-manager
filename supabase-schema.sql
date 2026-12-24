@@ -109,6 +109,36 @@ alter table public.mortgages add column if not exists type        text;
 alter table public.mortgages add column if not exists notes       text;
 alter table public.mortgages add column if not exists "createdAt" bigint;
 
+-- ---------- REMINDERS + INVENTORY (TASK-036; also docs/sql/task-036-reminders-inventory.sql) ----------
+-- A recurring job. "roomNumber" is '' for Building / Common Area. Last done is NOT stored here: it is the latest
+-- done maintenance row whose "reminderId" is this id.
+create table if not exists public.maintenance_reminders (id text primary key);
+alter table public.maintenance_reminders add column if not exists user_id       uuid not null references auth.users(id) on delete cascade;
+alter table public.maintenance_reminders add column if not exists job           text not null;
+alter table public.maintenance_reminders add column if not exists "roomNumber"  text not null default '';
+alter table public.maintenance_reminders add column if not exists "everyMonths" int  not null check ("everyMonths" between 1 and 240);
+alter table public.maintenance_reminders add column if not exists "createdAt"   bigint;
+
+alter table public.maintenance add column if not exists "reminderId" text;
+
+create table if not exists public.inventory_items (id text primary key);
+alter table public.inventory_items add column if not exists user_id     uuid not null references auth.users(id) on delete cascade;
+alter table public.inventory_items add column if not exists name        text not null;
+alter table public.inventory_items add column if not exists "createdAt" bigint;
+
+-- One row per item and place. place is 'storage', 'damaged' or 'room:<room number>'.
+create table if not exists public.inventory_counts (id text primary key);
+alter table public.inventory_counts add column if not exists user_id  uuid not null references auth.users(id) on delete cascade;
+alter table public.inventory_counts add column if not exists "itemId" text not null;
+alter table public.inventory_counts add column if not exists place    text not null;
+alter table public.inventory_counts add column if not exists count    int  not null default 0 check (count >= 0);
+
+-- The last date a room's items were checked: one row per room.
+create table if not exists public.room_checks (id text primary key);
+alter table public.room_checks add column if not exists user_id      uuid not null references auth.users(id) on delete cascade;
+alter table public.room_checks add column if not exists "roomNumber" text not null;
+alter table public.room_checks add column if not exists "checkedOn"  text not null;
+
 -- ---------- SETTINGS (one row per user) ----------
 create table if not exists public.settings (
   user_id uuid primary key references auth.users(id) on delete cascade,
@@ -125,7 +155,8 @@ create table if not exists public.settings (
 do $$
 declare t text;
 begin
-  foreach t in array array['rooms','bills','payments','expenses','maintenance','mortgages','settings']
+  foreach t in array array['rooms','bills','payments','expenses','maintenance','mortgages','settings',
+    'maintenance_reminders','inventory_items','inventory_counts','room_checks']
   loop
     execute format('create index if not exists %I on public.%I(user_id);', 'idx_'||t||'_user_id', t);
     execute format('alter table public.%I enable row level security;', t);
@@ -141,13 +172,20 @@ begin
   end loop;
 end $$;
 
+-- New tables are not always exposed to signed-in users by default, so grant exactly what the app needs.
+revoke all on public.maintenance_reminders, public.inventory_items, public.inventory_counts, public.room_checks
+  from public, anon, authenticated;
+grant select, insert, update, delete on public.maintenance_reminders, public.inventory_items, public.inventory_counts,
+  public.room_checks to authenticated;
+
 
 -- ---------- VERIFY ----------
 select c.relname as table_name, c.relrowsecurity as rls_on, count(p.polname) as policies
 from pg_class c
 left join pg_policy p on p.polrelid = c.oid
 where c.relnamespace = 'public'::regnamespace
-  and c.relname in ('rooms','bills','payments','expenses','maintenance','mortgages','settings')
+  and c.relname in ('rooms','bills','payments','expenses','maintenance','mortgages','settings',
+    'maintenance_reminders','inventory_items','inventory_counts','room_checks')
 group by c.relname, c.relrowsecurity
 order by c.relname;
 

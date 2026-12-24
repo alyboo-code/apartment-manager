@@ -50,8 +50,8 @@
   // an RLS denial, a constraint violation. Note it is a plain object, NOT an
   // Error — classifyWriteError() relies on that to distinguish it from fetch's
   // TypeError.
-  function postgrestError(message, hint) {
-    const e = { message: message || 'permission denied', details: null, hint: hint || null, code: '42501' };
+  function postgrestError(message, hint, code) {
+    const e = { message: message || 'permission denied', details: null, hint: hint || null, code: code || '42501' };
     return e;
   }
 
@@ -188,14 +188,14 @@
             data: null,
             error: fail.kind === 'network'
               ? { message: fail.message || 'TypeError: Failed to fetch', details: null, hint: null, code: '' }
-              : postgrestError(fail.message, fail.hint),
+              : postgrestError(fail.message, fail.hint, fail.code),
           });
         }
         // Writes: a network failure THROWS (fetch rejects) so that
         // classifyWriteError() sees a TypeError; a server rejection resolves
         // with { error }, which persistUpsert() re-throws itself.
         if (fail.kind === 'network') return Promise.reject(networkError());
-        return Promise.resolve({ error: postgrestError(fail.message, fail.hint) });
+        return Promise.resolve({ error: postgrestError(fail.message, fail.hint, fail.code) });
       }
 
       if (this._op === 'select' && __TEST__.failNextSelect === table) {

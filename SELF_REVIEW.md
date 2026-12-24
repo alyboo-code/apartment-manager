@@ -79,3 +79,11 @@ Date selection is shared by projection and acknowledgement gathering. Duplicate 
 canonical effective dates, and separate confirmation keys include type plus full raw fingerprint and
 effective date. Historical overrides remain intact; no automatic source matching/deletion. Existing
 completeness/account/SQL safeguards unchanged.25 focused regressions pass; independent recheck pending.
+
+## TASK-036 self-check — 2026-12-25
+Diff read against the contract. Handlers, element ids and new functions all resolve and are used; no debug output,
+secrets or new dependencies. No billing or payment code changed. Every new read filters user_id and checks .error;
+every write uses persistUpsert()/persistDelete(). User text is escaped and reaches handlers through data attributes.
+Reviewer should look hardest at: persistOrdered()/flushOutbox() (also changes how existing maintenance writes travel),
+the Restore skip rules, and the SQL, which has only been parsed. Would ship after independent review, a backup and the
+approved SQL run; ship-pending-human-review for real-phone feel.

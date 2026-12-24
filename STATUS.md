@@ -5,9 +5,11 @@
 **Milestone:** Fix the billing-correctness defects the code audit surfaced (BQ-002…BQ-006)
 **Active task:** owner-approved stability fixes from the 2026-12-22 audit. Released: Manila dates (1, TASK-026),
 payment prefill (3, TASK-028), paged loading past 1,000 rows (2, TASK-027), error banner (5, TASK-029), compact phone
-dashboard (4, TASK-030). All five approved audit fixes are live; no active task.
+dashboard (4, TASK-030). All five approved audit fixes are live.
+**In review:** TASK-036 to-do list, maintenance reminders and inventory (branch t3/maintenance-inventory-features).
+Not merged, SQL not run. Next: independent review, then the owner's go-ahead for backup, SQL and merge.
 **Owner:** Builder / independent reviewer
-**Blockers:** none. Updated 2026-12-22.
+**Blockers:** none. Updated 2026-12-25.
 
 ## Last shipped
 
@@ -376,3 +378,7 @@ insufficient privileges. Used only GET and SELECT with API read_only=true / read
 No credential files outside the explicit secure inputs accessed; no production mutations performed.
 No backup or matching-environment rehearsal claimed. Qualification remains NO-GO pending a usable
 existing connection and project-authorized access; no automatic new secret prompts or role changes.
+
+## TASK-036 — Needs human verification (2026-12-25)
+On a real phone (iOS Safari and Android Chrome): quick add and one-tap Done, the − number + controls, Move, and wording.
+After the approved SQL run: its verify query, then one reminder and one count saved and re-read on a second device.

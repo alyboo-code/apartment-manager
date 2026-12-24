@@ -362,3 +362,28 @@ not new cash collection. Never infer receipt of deposit from rooms.deposit or ro
 
 Verify: index.html contains "function deriveCashLedger"
 Verify: index.html contains "function loadCashFacts"
+
+## D-058 — To-dos and reminders reuse maintenance; places are room numbers; quick writes are ordered (TASK-036)
+
+**Decision:**
+- A to-do is an ordinary maintenance row that is not done. "Buy" is a category value, not a new column. Every
+  repair count, badge and repair cost leaves Buys out; the log shows their cost separately as "Bought".
+- A reminder stores only job, place and interval. Last done is read from the newest done maintenance row whose
+  `reminderId` points at it, so Done is one write and the date cannot disagree with the history.
+- Reminder and inventory places use the physical room number, not the rooms id, because a rooms row is one tenancy.
+- Each thing is in exactly one place (a room, storage or damaged). Total = in rooms + in storage + damaged.
+- Maintenance and the four new tables write through `persistOrdered()`: queue first, replacing this record's older
+  queued copy, then send in order. Payloads and the persistUpsert()/persistDelete() entry points are unchanged.
+- A missing new table (PGRST205 or 42P01) loads as null, "not set up yet". Every other read error refuses the load.
+
+**Why:** The owner wants few fields and nothing entered twice. Quick taps write the same row several times in
+seconds; sent side by side, or replayed from an old queued copy, an older count or a done mark without its cost
+could win.
+
+**Tradeoff:** A move is two writes, not one transaction: if one fails it stays queued and visible in the badge.
+Two devices changing the same count: the last write wins. Renaming a room number leaves its items under the old
+number until they are moved. An app version older than TASK-036 shows a Buy as a repair, and its edit form can
+change the category. Repairs logged before a reminder existed are not linked to it.
+Verify: index.html contains "async function persistOrdered"
+Verify: index.html contains "const MAINT_BUY = 'Buy'"
+Verify: index.html contains "['PGRST205', '42P01'].includes(r.error.code)"

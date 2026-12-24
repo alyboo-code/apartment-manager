@@ -1788,3 +1788,60 @@ Release evidence: main fast-forwarded ade4c4d → 6850b83 (no force); Pages run 
 manifest.webmanifest SHA-256 = commit; dashboard-sort-credit and smoke specs against the live URL: 20/20 pass.
 Follow-ups (review should-fix): the payment form's first render leaves Balance uncoloured (colour comes after
 updatePaymentInfo(), pre-existing); Billing TOTAL DUE rare "₱-"; Dashboard Outstanding Balance total uses fmt().
+
+### TASK-036 — To-do list, maintenance reminders and a simple inventory
+owner: builder (claude1)
+status: review
+Risk: High
+Execution: Solo
+Source: owner requests 2026-12-25 (maintenance reminders and inventory; addition: to-do list, moving items between rooms).
+
+Objective: answer three questions in one or two taps on a phone: what needs doing, when was a job last done, and
+which rooms have which items. Few fields, plain words.
+
+Files: index.html; supabase-schema.sql; docs/sql/task-036-reminders-inventory.sql; tests/reminders.spec.js,
+tests/todo.spec.js, tests/inventory.spec.js, tests/new-tables-safety.spec.js; tests/support/supabase-stub.js;
+docs/DECISIONS.md (D-058), docs/DATA_MODEL.md, docs/FEATURES.md, docs/ARCHITECTURE.md; TASKS.md, STATUS.md,
+SELF_REVIEW.md, CHANGELOG.md, TEST_REPORT.md.
+
+Design brief (ui-design tier 2; the app is light-only, existing tokens and components):
+- Maintenance tab order: To-do (primary: quick add, ✓ Done), Reminders, then the existing stats, filters and log.
+- Inventory tab: By item (totals) and By room (what is here, Checked today). Counts change in a sheet with − number +.
+- Move is a secondary button at the bottom of an item's or room's sheet, because it is rare.
+- States: empty, not set up yet, saved, offline/rejected (existing sync badge), long text, removed room.
+- 360 px first, targets at least 44 px, visible labels, no colour-only meaning, 200% text without sideways scroll.
+- Verification: rendered at 360, 390 and 1280 px and at 200% text.
+
+Acceptance, to-do:
+- Quick add takes what, Fix or Buy, and place (a physical room, vacant ones included, or Building / Common Area).
+- A Fix is an ordinary open repair; existing open and in-progress repairs appear in the list. Nothing is entered twice.
+- A Buy is a maintenance row with category "Buy" (no new column). It is not counted or labelled as a repair in the
+  maintenance stats and total, tenant repair badges, the Dashboard or Repairs This Month.
+- One tap marks it done; cost is optional afterwards; Undo is offered. Done ones stay in the log. A Buy never changes
+  inventory; at most a hint is shown.
+- The Dashboard has one "Needs attention" card: open repairs, things to buy, and due reminders; nothing when none.
+
+Acceptance, reminders:
+- Job, place, repeat every N months; last done is read from the history (done rows linked by maintenance."reminderId"),
+  never stored twice. Next due = last done + N months with month-end clamping, Manila dates. No date: "No date yet".
+- Done asks date (default today in Manila), cost and who; it is one write. Editing or deleting the history entry moves
+  the next due date. Tapping a job shows past dates, costs and who.
+- Dashboard lists overdue jobs and those due within 14 days. Add common jobs offers an untickable starter list.
+
+Acceptance, inventory:
+- Each thing is in exactly one place: a room, storage or damaged. Total = in rooms + in storage + damaged, stated on screen.
+- Counts never go below zero; moves work between any two places, never more than is there; a failed half stays queued
+  and visible. By room records the date it was checked. Items of a removed room stay visible and can be moved out.
+- Starter items by button, with no counts ("Not counted yet").
+
+Acceptance, safety:
+- Missing new tables: rooms and bills load, both features say "not set up yet", no writes. Any other read error keeps
+  the refuse-to-load screen. No maintenance write carries the new column unless the tables exist.
+- Every read filters user_id, every row carries it, writes go through persistUpsert()/persistDelete().
+- Backup includes the new tables; restoring a file without them keeps the current reminders, their done history and the
+  inventory. Queued ops stay with their account. All user text is escaped, also in handlers and attributes.
+- SQL is additive, idempotent, owner-only RLS, with a read-only check and a rollback note. Not run by the builder.
+
+Constraints: no billing or payment change; no photos, prices, suppliers, bookings, notifications, due dates or
+priorities for to-dos; no push, merge, deploy or SQL run. Verification: npm test, docs checks, rendered checks,
+fresh-context independent review. Gate: red zone, lands `approved` (held for human merge).

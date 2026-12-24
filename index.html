@@ -418,6 +418,59 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
 }
 /* The overdue "show all" control exists only for phones. */
 @media screen and (min-width: 641px) { #dash-overdue .od-more { display: none; } }
+/* TO-DO, REMINDERS, INVENTORY (TASK-036): phone-first rows, existing tokens only. */
+#tab-inventory [hidden], #tab-maintenance [hidden] { display: none; }
+.row-list { list-style: none; display: grid; gap: .5rem; }
+.row-item { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .25rem .5rem .25rem .25rem; background: #fff; border: 1px solid var(--g200); border-radius: var(--r); }
+.row-main { flex: 1 1 10rem; min-width: 0; min-height: 2.75rem; padding: .375rem .5rem; border: none; background: none; font: inherit; color: var(--g900); text-align: left; overflow-wrap: anywhere; }
+button.row-main { cursor: pointer; }
+.row-split { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.row-split > span:first-child { min-width: 0; }
+.row-title { display: block; font-size: .9375rem; font-weight: 600; }
+.row-sub { font-size: .8125rem; font-weight: 400; color: var(--g700); line-height: 1.5; }
+.row-main > .row-sub, .row-split > span > .row-sub { display: block; }
+.row-total { flex: none; font-size: 1.375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.row-item > .btn, .list-more, #tab-inventory .btn, #todo-card .btn, #reminders-card .btn, .attn-card .btn { min-height: 2.75rem; min-width: 2.75rem; justify-content: center; }
+.list-more { width: 100%; margin-top: .5rem; }
+.list-empty { font-size: .875rem; color: var(--g700); margin-bottom: .75rem; }
+#todo-card, #reminders-card { padding: 1rem; }
+.todo-add { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-bottom: 1rem; }
+.todo-add .fgrp { margin: 0; }
+.todo-add input[type=text], .todo-add select, .done-strip input { font-size: 1rem; min-height: 2.75rem; border-color: var(--g500); }
+.todo-kind { border: none; display: flex; flex-wrap: wrap; gap: .5rem; }
+.todo-kind legend { font-size: .875rem; font-weight: 500; color: var(--g700); margin-bottom: .3rem; }
+.todo-kind label { flex: 1 1 6rem; display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: 0 .75rem; margin: 0; border: 1px solid var(--g500); border-radius: 6px; cursor: pointer; }
+.todo-kind label:has(input:checked) { border-color: var(--p); background: #eff6ff; color: var(--pd); font-weight: 600; }
+.todo-kind input { width: auto; }
+@media screen and (min-width: 641px) {
+  .todo-add { grid-template-columns: minmax(0, 2fr) minmax(0, 15rem) minmax(0, 1fr) auto; align-items: end; }
+  .todo-add #todo-err { grid-column: 1 / -1; order: 1; }
+}
+.sheet-err { color: var(--err); font-size: .875rem; }
+.sheet-err:empty { display: none; }
+.done-strip { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: var(--r); padding: .75rem; margin-bottom: 1rem; overflow-wrap: anywhere; }
+.done-strip p { font-size: .875rem; margin-bottom: .5rem; }
+.done-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.done-actions input { flex: 1 1 7rem; width: 7rem; min-width: 0; }
+.link-btn { border: none; background: none; font: inherit; color: var(--pd); text-decoration: underline; cursor: pointer; min-height: 2.75rem; }
+.setup-note { background: #fff7ed; border: 1px solid #fed7aa; border-radius: var(--r); padding: .75rem; font-size: .875rem; line-height: 1.5; }
+.setup-note p { margin-bottom: .75rem; }
+.attn-card { background: #fff7ed; border: 1px solid #fed7aa; border-left: 4px solid var(--warn); border-radius: var(--r); padding: .75rem 1rem; margin-bottom: .75rem; font-size: .875rem; }
+.attn-card > * { margin-bottom: .5rem; }
+.attn-card > :last-child { margin-bottom: 0; }
+.attn-late { color: #b91c1c; font-weight: 700; }
+.inv-views { display: flex; gap: .5rem; margin-bottom: 1rem; }
+.inv-views .btn { flex: 1 1 0; }
+.inv-views .btn[aria-pressed="true"] { background: var(--p); color: #fff; }
+.inv-hint { margin-bottom: .75rem; }
+.step { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; padding: .375rem 0; border-top: 1px solid var(--g200); }
+.step-label { flex: 1 1 6rem; min-width: 0; font-weight: 600; font-size: .9375rem; overflow-wrap: anywhere; }
+.step-ctl { display: flex; gap: .5rem; flex: 0 1 auto; min-width: 0; }
+.step-ctl .btn { flex: 0 1 2.75rem; min-width: 44px; justify-content: center; padding: 0; font-size: 1.25rem; }
+.management-form .step-ctl input { flex: 0 1 4rem; width: 4rem; min-width: 44px; text-align: center; padding: .25rem; font-variant-numeric: tabular-nums; }
+.check-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .75rem; font-size: .875rem; }
+.management-form .row-list { margin-bottom: 1rem; }
+.row-main:focus-visible, .row-item .btn:focus-visible, .list-more:focus-visible, .link-btn:focus-visible, #todo-card :focus-visible, #reminders-card :focus-visible, #tab-inventory :focus-visible, .attn-card :focus-visible { outline: 2px solid var(--pd); outline-offset: 2px; }
 /* APP ERROR BANNER: shown only when a script error escapes; bottom bar = thumb reach, no layout shift */
 .app-error { position: fixed; left: .75rem; right: .75rem; bottom: calc(.75rem + env(safe-area-inset-bottom, 0px)); z-index: 2000; max-width: 40rem; margin: 0 auto; max-height: calc(100vh - 1.5rem); max-height: calc(100dvh - 1.5rem - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; border-radius: var(--r); box-shadow: 0 4px 16px rgba(0,0,0,.18); padding: .875rem 1rem; font-size: .875rem; line-height: 1.4; }
 .app-error[hidden] { display: none; }
@@ -523,6 +576,7 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
   <button onclick="showTab('expenses', this)">📋 Expenses</button>
   <button onclick="showTab('mortgage', this)">🏦 Mortgage</button>
   <button onclick="showTab('maintenance', this)">🔧 Maintenance</button>
+  <button onclick="showTab('inventory', this)">📦 Inventory</button>
   <button onclick="showTab('billsheet', this)">🖨 Bill Sheet</button>
   <button onclick="showTab('reports', this)">📈 Reports</button>
 </nav>
@@ -706,6 +760,26 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
     <button class="btn btn-p" onclick="openMaintenanceModal()">+ Log Repair</button>
   </div>
 
+  <div class="card" id="todo-card">
+    <div class="card-header"><h2 class="card-title">To-do <span id="todo-count"></span></h2></div>
+    <form class="todo-add" onsubmit="addTodo(event)">
+      <div class="fgrp"><label for="todo-what">What needs doing?</label><input type="text" id="todo-what" maxlength="300" autocomplete="off" aria-describedby="todo-err" placeholder="e.g. Fix dripping tap"></div>
+      <p id="todo-err" class="sheet-err" role="alert"></p>
+      <fieldset class="todo-kind"><legend>Fix or buy?</legend>
+        <label><input type="radio" name="todo-kind" id="todo-fix" checked> Fix</label>
+        <label><input type="radio" name="todo-kind" id="todo-buy"> Buy</label></fieldset>
+      <div class="fgrp"><label for="todo-place">Where</label><select id="todo-place"></select></div>
+      <button class="btn btn-p">Add to list</button>
+    </form>
+    <div id="todo-done"></div>
+    <div id="todo-list"></div>
+  </div>
+
+  <div class="card" id="reminders-card">
+    <div class="card-header"><h2 class="card-title">Reminders</h2><button type="button" class="btn btn-out" id="reminder-add" onclick="openReminderModal()">+ Add reminder</button></div>
+    <div id="reminders-body"></div>
+  </div>
+
   <!-- Summary stats -->
   <div class="stats-grid" id="maint-stats"></div>
 
@@ -732,6 +806,7 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
         <option>Painting</option>
         <option>Common Area</option>
         <option>Other</option>
+        <option>Buy</option>
       </select>
     </div>
   </div>
@@ -749,6 +824,19 @@ th .sort-arrow { font-size: .625rem; margin-left: .25rem; color: var(--p); }
     </div>
     <div id="maint-total" style="text-align:right;padding:.75rem;font-weight:600;border-top:1px solid var(--g200)"></div>
   </div>
+</section>
+
+<!-- INVENTORY -->
+<section id="tab-inventory">
+  <div class="sec-hdr">
+    <div class="sec-title">📦 Inventory</div>
+    <button type="button" class="btn btn-p" id="inv-add" onclick="openItemForm()">+ Add item</button>
+  </div>
+  <div class="inv-views" id="inv-views" role="group" aria-label="Inventory view">
+    <button type="button" class="btn btn-out" id="inv-by-item" onclick="setInventoryView('item')">By item</button>
+    <button type="button" class="btn btn-out" id="inv-by-room" onclick="setInventoryView('room')">By room</button>
+  </div>
+  <div id="inv-body"></div>
 </section>
 
 <!-- BILL SHEET -->
@@ -989,6 +1077,9 @@ async function doLogin() {
 async function doLogout() {
   await _sb.auth.signOut();
   _hoState = { owner: null, status: 'idle', rows: [] };
+  // Nothing typed, just marked done or undoable by this account may carry over to the next one.
+  undoFn = null; _todoDone = null; renderTodoDone();
+  document.querySelector('.todo-add').reset();
   showLoginScreen();
 }
 
@@ -1076,10 +1167,34 @@ function loadedOrder(table, rows) {
   return rows.sort((a, b) => at(a) - at(b) || 0);
 }
 
-async function loadDB() {
-  const uid_user = _session.user.id;
+// Tables added in TASK-036. Their SQL may not have run when this version goes live, so a table that does not
+// exist loads as null ("not set up yet"), never as an empty list; each group is usable only as a whole.
+// Every other read error still refuses the load (Hard Rule 4).
+const REMINDER_TABLES = ['maintenance_reminders'];
+const INVENTORY_TABLES = ['inventory_items', 'inventory_counts', 'room_checks'];
+const ADDED_TABLES = [...REMINDER_TABLES, ...INVENTORY_TABLES];
+// Text every row must have to be usable; a backup file with broken rows is refused as a whole.
+const ADDED_REQUIRED = { maintenance_reminders: ['id', 'job'], inventory_items: ['id', 'name'], inventory_counts: ['id', 'itemId', 'place'], room_checks: ['id', 'roomNumber'] };
+const isMissingTable = r => !!r && !!r.error && ['PGRST205', '42P01'].includes(r.error.code);
+// Rows this device changed but has not sent yet stay on top of what the server returned; otherwise a reload
+// would show an old count and the next tap would save over the queued one.
+function withQueuedOps(table, rows) {
+  for (const op of ownOutbox()) {
+    if (op.table !== table || op.outdated) continue;
+    const id = opRowId(op);
+    if (!id) continue;
+    const i = rows.findIndex(r => r.id === id);
+    if (op.type === 'delete') { if (i >= 0) rows.splice(i, 1); }
+    else if (i >= 0) rows[i] = { ...op.payload }; else rows.push({ ...op.payload });
+  }
+  return rows;
+}
 
-  const [rooms, bills, payments, expenses, maintenance, mortgages, settings] = await Promise.all([
+// refresh: a background reload gives way (returns false) if something was changed here while it was reading.
+async function loadDB({ refresh = false } = {}) {
+  const uid_user = _session.user.id, writesBefore = _orderedWrites;
+
+  const [rooms, bills, payments, expenses, maintenance, mortgages, settings, ...added] = await Promise.all([
     selectAllOwned('rooms', uid_user),
     selectAllOwned('bills', uid_user),
     selectAllOwned('payments', uid_user),
@@ -1087,6 +1202,7 @@ async function loadDB() {
     selectAllOwned('maintenance', uid_user),
     selectAllOwned('mortgages', uid_user),
     _sb.from('settings').select('*').eq('user_id', uid_user).maybeSingle(),
+    ...ADDED_TABLES.map(t => selectAllOwned(t, uid_user)),
   ]);
 
   // Supabase RESOLVES a failed query as { data: null, error } — it does not
@@ -1096,9 +1212,11 @@ async function loadDB() {
   const results = [
     ['rooms', rooms], ['bills', bills], ['payments', payments], ['expenses', expenses],
     ['maintenance', maintenance], ['mortgages', mortgages], ['settings', settings],
+    ...ADDED_TABLES.map((t, i) => [t, added[i]]).filter(([, r]) => !isMissingTable(r)),
   ];
   const failed = results.filter(([, r]) => !r || r.error);
   if (failed.length) throw readFailure(failed);
+  if (refresh && writesBefore !== _orderedWrites) return false;
 
   // Only now is it safe to touch the global. Built off to the side and swapped in
   // whole, because a PARTIAL swap — six good tables and one empty one — is the
@@ -1109,8 +1227,13 @@ async function loadDB() {
   next.bills       = loadedOrder('bills', bills.data       || []);
   next.payments    = loadedOrder('payments', payments.data    || []);
   next.expenses    = loadedOrder('expenses', expenses.data    || []);
-  next.maintenance = loadedOrder('maintenance', maintenance.data || []);
+  next.maintenance = withQueuedOps('maintenance', loadedOrder('maintenance', maintenance.data || []));
   next.mortgages   = loadedOrder('mortgages', mortgages.data   || []);
+  for (const group of [REMINDER_TABLES, INVENTORY_TABLES]) {
+    const reads = group.map(t => added[ADDED_TABLES.indexOf(t)]);
+    if (reads.some(isMissingTable)) continue; // newDB() leaves these null: not set up yet
+    group.forEach((t, i) => { next[t] = withQueuedOps(t, loadedOrder(t, reads[i].data || [])); });
+  }
   // A null settings row is a legitimate empty read (a brand-new account), so
   // defaults are correct HERE — but only because a settings *error* threw above.
   // Falling back on failure would silently reset the electric rate to 17 and bill
@@ -1119,6 +1242,7 @@ async function loadDB() {
   db = next;
 
   migrateBillSnapshots();
+  return true;
 }
 
 // ============================================================
@@ -1186,6 +1310,34 @@ function reportWriteRejection(table, message, quiet) {
   updateSyncStatus();
 }
 
+// ---- Ordered per-row writes (TASK-036) ----
+// Counts change by quick taps and a repair is marked done, then given a cost: several full-row writes of one
+// record within seconds. Sent side by side they can land out of order, and an older queued copy could replay over a
+// newer one. For these tables the change is put in the queue first, replacing any older queued copy of the same
+// record, then sent through flushOutbox(), one at a time. A closed tab or dropped connection cannot lose it.
+const ORDERED_TABLES = new Set(['maintenance', ...ADDED_TABLES]);
+let _orderedWrites = 0;
+const _freshOps = new Set(); // being sent for the first time: no "all saved" badge flash on every tap
+function opRowId(op) { return op.type === 'delete' ? op.id : op.payload && op.payload.id; }
+// Resolves true (saved, or replaced by a newer change), false (kept unsaved) or null (no local storage: send directly).
+async function persistOrdered(op, gen, quiet) {
+  _orderedWrites++;
+  const entry = { ...op, opId: uid(), queuedAt: Date.now(), ...(gen >= 1 ? { gen } : {}) };
+  const older = o => o.table === op.table && opRowId(o) === opRowId(op) && isOwnOutboxOp(o) && !o.outdated;
+  writeOutbox([...loadOutbox().filter(o => !older(o)), entry]);
+  const queued = () => loadOutbox().find(o => o.opId === entry.opId);
+  if (!queued()) return null;
+  _freshOps.add(entry.opId);
+  while (_flushing) await new Promise(resolve => setTimeout(resolve, 25));
+  if (queued()) await flushOutbox();
+  _freshOps.delete(entry.opId);
+  const left = queued();
+  if (!left) return true;
+  if (left.hardError) reportWriteRejection(op.table, left.hardError, quiet);
+  else if (!quiet) toast('Saved offline — will sync when back online', 't-err');
+  return false;
+}
+
 // Upsert a single row now. On failure: queue + gentle notice if offline; queue
 // + loud warning if the server rejected it (so it can never look like success).
 // opts.gen: write under another client generation (0 = legacy identity), used only for data
@@ -1193,6 +1345,10 @@ function reportWriteRejection(table, message, quiet) {
 async function persistUpsert(table, row, opts = {}) {
   const payload = rowPayload(table, row);
   const gen = opts.gen === undefined ? APT_CLIENT_GENERATION : opts.gen;
+  if (ORDERED_TABLES.has(table)) {
+    const saved = await persistOrdered({ type: 'upsert', table, payload }, gen, opts.quiet);
+    if (saved !== null) return saved;
+  }
   try {
     const { error } = await tagForGen(_sb.from(table).upsert(payload, { onConflict: _conflictCol(table) }), gen);
     if (error) throw error;
@@ -1215,6 +1371,8 @@ async function persistUpsert(table, row, opts = {}) {
 
 // Delete a single row now; same offline-vs-rejected handling as persistUpsert.
 async function persistDelete(table, id) {
+  if (ORDERED_TABLES.has(table) &&
+    await persistOrdered({ type: 'delete', table, id, owner: _session.user.id }, APT_CLIENT_GENERATION) !== null) return;
   try {
     const { error } = await _sb.from(table).delete().eq('id', id).eq('user_id', _session.user.id);
     if (error) throw error;
@@ -1279,7 +1437,7 @@ async function flushOutbox() {
     writeOutbox(remaining);
     _flushing = false;
   }
-  if (done.size && !remaining.length) _allSavedAt = Date.now();
+  if (!remaining.length && [...done].some(id => !_freshOps.has(id))) _allSavedAt = Date.now();
   updateSyncStatus();
   return remaining.length === 0;
 }
@@ -1291,6 +1449,7 @@ async function bulkReplaceCloud(opts) {
   const groups = [
     ['rooms', db.rooms], ['bills', db.bills], ['payments', db.payments],
     ['expenses', db.expenses], ['maintenance', db.maintenance], ['mortgages', db.mortgages || []],
+    ...ADDED_TABLES.filter(t => Array.isArray(db[t]) && !(opts && opts.skip || []).includes(t)).map(t => [t, db[t]]),
   ];
   for (const [table, rows] of groups) {
     for (const row of rows || []) await persistUpsert(table, row, opts);
@@ -1301,7 +1460,8 @@ async function bulkReplaceCloud(opts) {
 // Replace ALL cloud rows with the current in-memory db: first delete any
 // cloud rows the db no longer contains, then upsert everything. Used by
 // Restore so a restore truly REPLACES rather than merging into existing data.
-async function replaceCloudWithDb() {
+// skip: tables the backup file does not contain; their cloud rows are neither deleted nor rewritten.
+async function replaceCloudWithDb(skip = []) {
   const keep = {
     rooms:       new Set(db.rooms.map(r => r.id)),
     bills:       new Set(db.bills.map(r => r.id)),
@@ -1310,6 +1470,7 @@ async function replaceCloudWithDb() {
     maintenance: new Set(db.maintenance.map(r => r.id)),
     mortgages:   new Set((db.mortgages || []).map(r => r.id)),
   };
+  ADDED_TABLES.filter(t => Array.isArray(db[t]) && !skip.includes(t)).forEach(t => { keep[t] = new Set(db[t].map(r => r.id)); });
   for (const t of Object.keys(keep)) {
     const { data: existing, error } = await _sb.from(t).select('id').eq('user_id', _session.user.id);
     if (error) throw error;
@@ -1320,7 +1481,7 @@ async function replaceCloudWithDb() {
       }
     }
   }
-  await bulkReplaceCloud();
+  await bulkReplaceCloud({ skip });
 }
 
 // Legacy name kept so any un-migrated caller degrades to a cheap
@@ -1386,7 +1547,8 @@ function outboxOpOwner(op) { return op.type === 'upsert' ? op.payload && op.payl
 function isOwnOutboxOp(op) { const o = outboxOpOwner(op); return !o || (!!_session && o === _session.user.id); }
 function ownOutbox() { return loadOutbox().filter(isOwnOutboxOp); }
 const OUTBOX_TABLE_LABEL = { rooms: 'Room', bills: 'Bill', payments: 'Payment', expenses: 'Expense',
-  maintenance: 'Maintenance', mortgages: 'Mortgage payment', settings: 'Settings' };
+  maintenance: 'Maintenance', mortgages: 'Mortgage payment', settings: 'Settings',
+  maintenance_reminders: 'Reminder', inventory_items: 'Inventory item', inventory_counts: 'Inventory count', room_checks: 'Room check' };
 function outboxRecord(op) {
   if (op.type === 'upsert') return op.table === 'settings' ? (op.payload && op.payload.config) : op.payload;
   return (db && Array.isArray(db[op.table]) ? db[op.table].find(r => r.id === op.id) : null) || null;
@@ -1407,6 +1569,12 @@ function describeOutboxOp(op) {
     const b = (db && db.bills || []).find(x => x.id === rec.billId);
     what = `Payment · ${rec.amount != null ? fmt(rec.amount) : '?'}${rec.date ? ' on ' + rec.date : ''}${b ? ` · Room ${roomNumberOf(b.roomId, b.roomNumber)} · ${per(b.period)}` : ''}`;
   } else if (op.table === 'settings') what = 'Settings (rates and starting balances)';
+  else if (op.table === 'maintenance_reminders') what = `${kind} · ${rec.job || '?'}`;
+  else if (op.table === 'inventory_items') what = `${kind} · ${rec.name || '?'}`;
+  else if (op.table === 'inventory_counts') {
+    const item = (db && db.inventory_items || []).find(i => i.id === rec.itemId);
+    what = `${kind} · ${item ? item.name : '?'} · ${rec.place ? placeName(rec.place) : '?'} · ${rec.count}`;
+  } else if (op.table === 'room_checks') what = `${kind} · Room ${rec.roomNumber || '?'} · ${rec.checkedOn || ''}`;
   else what = `${kind}${rec.description ? ' · ' + rec.description : ''}${rec.amount != null ? ' · ' + fmt(rec.amount) : ''}${rec.date ? ' · ' + rec.date : ''}`;
   if (!outboxRecord(op) && op.type === 'delete') what = `${kind} (record ${op.id})`;
   return { kind, what: (op.type === 'delete' ? 'Delete: ' : '') + what };
@@ -1603,6 +1771,7 @@ function newDB() {
     expenses: [],
     maintenance: [],
     mortgages: [],
+    maintenance_reminders: null, inventory_items: null, inventory_counts: null, room_checks: null, // null = not set up
     settings: { electricity: 17, wifi: 300, water: 150, name: 'My Apartment', wifiSubscription: 0, mortgageTotal: 0 }
   };
 }
@@ -1894,7 +2063,9 @@ function deleteRoom(id) {
   const msg = hasHistory
     ? `Room ${r ? r.number : ''} has billing history. Past bills and payments will be KEPT and still show ${r ? r.tenant : 'the tenant'}'s name in your records.\n\nTip: if the tenant just moved out, press Cancel and use Edit → Status: Moved Out instead, to keep their full profile.\n\nDelete this room anyway?`
     : 'Delete this room?';
-  if (!confirm(msg)) return;
+  const left = r && !db.rooms.some(x => x.id !== id && roomNo(x.number) === roomNo(r.number)) ? roomCount(roomNo(r.number)) : 0;
+  const invNote = left ? `\n\nInventory still lists ${left} thing(s) in Room ${r.number}. They stay there until you move them (Inventory → By room).` : '';
+  if (!confirm(msg + invNote)) return;
   const removed = getRoom(id);
   db.rooms = db.rooms.filter(r => r.id !== id);
   persistDelete('rooms', id);
@@ -2217,7 +2388,7 @@ function showTab(name, btn) {
   document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
   document.getElementById('tab-' + name).classList.add('active');
   if (btn) btn.classList.add('active');
-  const renders = { dashboard: renderDashboard, rooms: renderRooms, tenants: renderTenants, billing: renderBilling, payments: renderPayments, expenses: renderExpenses, maintenance: renderMaintenance, billsheet: renderBillSheet, reports: renderReports };
+  const renders = { dashboard: renderDashboard, rooms: renderRooms, tenants: renderTenants, billing: renderBilling, payments: renderPayments, expenses: renderExpenses, maintenance: renderMaintenance, inventory: renderInventory, billsheet: renderBillSheet, reports: renderReports };
   if (renders[name]) renders[name]();
 }
 
@@ -2379,16 +2550,8 @@ function renderNotices() {
     notices.push(`<div class="card">Room ${esc(r.number)} · Deposit reminder: ${esc(managementOf(r).depositDeadline)}. Payment needs confirmation; this reminder creates no charge.</div>`);
   });
 
-  // Open maintenance issues
-  const openIssues = db.maintenance.filter(m => m.status !== 'done');
-  const overdueIssues = openIssues.filter(m => m.date && (Date.now() - new Date(m.date + 'T00:00:00')) > 7 * 86400000);
-  if (openIssues.length) {
-    notices.push(`
-      <div style="background:#fff7ed;border:1px solid #fed7aa;border-left:4px solid var(--warn);border-radius:var(--r);padding:.75rem 1rem;margin-bottom:.75rem;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;font-size:.875rem">
-        <span>🔧 <strong>${openIssues.length} open repair issue${openIssues.length > 1 ? 's' : ''}</strong>${overdueIssues.length ? ` — <span style="color:var(--err);font-weight:700">${overdueIssues.length} overdue 7+ days</span>` : ''}</span>
-        <button class="btn btn-out btn-sm" style="margin-left:auto" onclick="showTab('maintenance', navBtn('maintenance'))">View Maintenance</button>
-      </div>`);
-  }
+  const attention = attentionHTML();
+  if (attention) notices.push(attention);
   const checkMonth = (y, m, label, urgent) => {
     const p = `${y}-${String(m + 1).padStart(2, '0')}`;
     const monthEnd = new Date(y, m + 1, 0);
@@ -2400,7 +2563,7 @@ function renderNotices() {
     if (!missing.length) return;
     notices.push(`
       <div style="background:${urgent ? '#fef2f2' : '#eff6ff'};border:1px solid ${urgent ? '#fecaca' : '#bfdbfe'};border-left:4px solid ${urgent ? 'var(--err)' : 'var(--p)'};border-radius:var(--r);padding:.75rem 1rem;margin-bottom:.75rem;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;font-size:.875rem">
-        <span>🧾 No <strong>${label}</strong> bill yet for Room ${missing.map(r => r.number).join(', ')}.</span>
+        <span>🧾 No <strong>${label}</strong> bill yet for Room ${missing.map(r => esc(r.number)).join(', ')}.</span>
         <button class="btn ${urgent ? 'btn-err' : 'btn-p'} btn-sm" style="margin-left:auto" onclick="goGenerateBill(null, '${p}')">Go to Billing</button>
       </div>`);
   };
@@ -2596,7 +2759,7 @@ function renderTenants() {
           ${statusBadge(r)}
           <button class="btn btn-out btn-sm" onclick="openManagementModal('${r.id}')">Manage arrangement</button>
           <button class="btn btn-out btn-sm" onclick="printStatement('${r.id}')">📄 Statement</button>
-          ${(() => { const cnt = db.maintenance.filter(m => m.roomId === r.id).length; return cnt ? `<span class="badge b-gray" title="Repair history">🔧 ${cnt} repair${cnt > 1 ? 's' : ''}</span>` : ''; })()}
+          ${(() => { const cnt = db.maintenance.filter(m => m.roomId === r.id && !isBuy(m)).length; return cnt ? `<span class="badge b-gray" title="Repair history">🔧 ${cnt} repair${cnt > 1 ? 's' : ''}</span>` : ''; })()}
           <button class="btn btn-sec btn-sm" onclick="openRoomModal('${r.id}')">✏ Edit</button>
         </div>
       </div>
@@ -4107,6 +4270,7 @@ function renderReports() {
       ${(() => {
         const { y, m } = perParts(p);
         const monthMaint = db.maintenance.filter(rec => {
+          if (isBuy(rec)) return false;
           const d = rec.date ? new Date(rec.date + 'T00:00:00') : null;
           return d && d.getFullYear() === y && d.getMonth() === m;
         });
@@ -5088,6 +5252,18 @@ async function saveQuickEntry() {
 const MAINT_CATS = ['Plumbing','Electrical','Structural','Appliance','Pest Control','Painting','Common Area','Other'];
 const MAINT_STATUS = { open: { label: 'Open', cls: 'b-unpaid' }, 'in-progress': { label: 'In Progress', cls: 'b-partial' }, done: { label: 'Done', cls: 'b-paid' } };
 
+// "Buy" is a to-do, not a repair: kept in the same table by category, left out of every repair count and cost.
+const MAINT_BUY = 'Buy';
+function isBuy(m) { return m.category === MAINT_BUY; }
+function maintStatus(m) {
+  const st = MAINT_STATUS[m.status] || MAINT_STATUS.open;
+  return !isBuy(m) || m.status === 'in-progress' ? st : { ...st, label: m.status === 'done' ? 'Bought' : 'To buy' };
+}
+function maintCostText(items) {
+  const sum = list => fmt(list.reduce((s, m) => s + (+m.cost || 0), 0)), buys = items.filter(isBuy);
+  return `Repair cost: ${sum(items.filter(m => !isBuy(m)))}${buys.length ? ` · Bought: ${sum(buys)}` : ''}`;
+}
+
 function saveMaintenance(data, id = null) {
   let row;
   if (id) {
@@ -5119,20 +5295,22 @@ function openMaintenanceModal(id = null) {
   const today = manilaToday();
   const roomOpts = [
     `<option value="">— Building / Common Area —</option>`,
-    ...db.rooms.filter(r => isCurrentRoom(r))
+    // The record's own room stays selectable when vacant or deleted, so saving an edit never moves it to Building.
+    ...(v('roomId') && !getRoom(v('roomId')) ? [`<option value="${escAttr(v('roomId'))}" selected>Room (deleted)</option>`] : []),
+    ...db.rooms.filter(r => isCurrentRoom(r) || r.id === v('roomId'))
       .sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }))
-      .map(r => `<option value="${r.id}" ${v('roomId') === r.id ? 'selected' : ''}>Room ${esc(r.number)} — ${esc(r.tenant)}</option>`)
+      .map(r => `<option value="${escAttr(r.id)}" ${v('roomId') === r.id ? 'selected' : ''}>Room ${esc(r.number)} — ${esc(r.tenant)}</option>`)
   ].join('');
 
   openModal(`
     <div class="modal-hdr">
-      <span class="modal-title">${rec ? 'Edit Repair Log' : '🔧 Log Repair / Maintenance'}</span>
+      <span class="modal-title">${rec ? isBuy(rec) ? 'Edit item to buy' : 'Edit Repair Log' : '🔧 Log Repair / Maintenance'}</span>
       <button class="modal-close" onclick="closeModal()">✕</button>
     </div>
     <div class="frow">
       <div class="fgrp">
         <label>Date Reported</label>
-        <input type="date" id="mt-date" value="${v('date', today)}">
+        <input type="date" id="mt-date" value="${escAttr(v('date', today))}">
       </div>
       <div class="fgrp">
         <label>Room / Area</label>
@@ -5143,7 +5321,7 @@ function openMaintenanceModal(id = null) {
       <div class="fgrp">
         <label>Category</label>
         <select id="mt-cat">
-          ${MAINT_CATS.map(c => `<option ${v('category') === c ? 'selected' : ''}>${c}</option>`).join('')}
+          ${[...MAINT_CATS, MAINT_BUY].map(c => `<option ${v('category') === c ? 'selected' : ''}>${c}</option>`).join('')}
         </select>
       </div>
       <div class="fgrp">
@@ -5170,7 +5348,7 @@ function openMaintenanceModal(id = null) {
     <div class="frow">
       <div class="fgrp">
         <label>Date Resolved</label>
-        <input type="date" id="mt-resolved" value="${v('resolvedDate')}">
+        <input type="date" id="mt-resolved" value="${escAttr(v('resolvedDate'))}">
       </div>
       <div class="fgrp">
         <label>Cost (₱)</label>
@@ -5186,7 +5364,7 @@ function openMaintenanceModal(id = null) {
     </div>
     <div class="modal-ftr">
       <button class="btn btn-sec" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-p" onclick="submitMaintenance('${id || ''}')">Save</button>
+      <button class="btn btn-p" data-id="${escAttr(id || '')}" onclick="submitMaintenance(this.dataset.id)">Save</button>
     </div>
   `);
 }
@@ -5215,6 +5393,8 @@ function submitMaintenance(id) {
 }
 
 function renderMaintenance() {
+  renderTodos();
+  renderReminders();
   // Populate room filter dropdown
   const roomSel = document.getElementById('maint-room-filter');
   if (roomSel) {
@@ -5223,7 +5403,7 @@ function renderMaintenance() {
       [...new Set(db.maintenance.map(m => m.roomId))].map(rid => {
         const r = getRoom(rid);
         const label = rid ? (r ? `Room ${esc(r.number)} — ${esc(r.tenant)}` : `Room (deleted)`) : 'Building / Common';
-        return `<option value="${rid || ''}" ${cur === (rid || '') ? 'selected' : ''}>${label}</option>`;
+        return `<option value="${escAttr(rid || '')}" ${cur === (rid || '') ? 'selected' : ''}>${label}</option>`;
       }).join('');
   }
 
@@ -5241,10 +5421,11 @@ function renderMaintenance() {
 
   // Stats
   const all      = db.maintenance;
-  const open     = all.filter(m => m.status === 'open').length;
-  const progress = all.filter(m => m.status === 'in-progress').length;
-  const done     = all.filter(m => m.status === 'done').length;
-  const totalCost = all.reduce((s, m) => s + (+m.cost || 0), 0);
+  const repairs  = all.filter(m => !isBuy(m));
+  const open     = repairs.filter(m => m.status === 'open').length;
+  const progress = repairs.filter(m => m.status === 'in-progress').length;
+  const done     = repairs.filter(m => m.status === 'done').length;
+  const totalCost = repairs.reduce((s, m) => s + (+m.cost || 0), 0);
   const statsEl = document.getElementById('maint-stats');
   if (statsEl) statsEl.innerHTML = `
     <div class="stat stat-red"><div class="stat-val">${open}</div><div class="stat-label">Open Issues</div></div>
@@ -5263,10 +5444,10 @@ function renderMaintenance() {
   tbody.innerHTML = items.map(m => {
     const r = m.roomId ? getRoom(m.roomId) : null;
     const roomLabel = m.roomId ? (r ? `Room ${esc(r.number)}` : 'Room (deleted)') : 'Common Area';
-    const st = MAINT_STATUS[m.status] || MAINT_STATUS.open;
+    const st = maintStatus(m);
     const overdue = m.status !== 'done' && m.date && (Date.now() - new Date(m.date + 'T00:00:00')) > 7 * 86400000;
-    return `<tr${overdue ? ' style="background:#fff7ed"' : ''}>
-      <td style="white-space:nowrap">${m.date || '—'}</td>
+    return `<tr data-id="${escAttr(m.id)}"${overdue ? ' style="background:#fff7ed"' : ''}>
+      <td style="white-space:nowrap">${esc(m.date || '—')}</td>
       <td><strong>${roomLabel}</strong>${m.roomId && r ? `<div style="font-size:.75rem;color:var(--g500)">${esc(r.tenant)}</div>` : ''}</td>
       <td><span class="badge b-gray">${esc(m.category)}</span></td>
       <td>
@@ -5276,20 +5457,19 @@ function renderMaintenance() {
         ${overdue ? `<div style="font-size:.75rem;color:var(--warn);font-weight:600">⚠ Open for ${Math.floor((Date.now() - new Date(m.date + 'T00:00:00')) / 86400000)} days</div>` : ''}
       </td>
       <td style="font-size:.8125rem">${esc(m.reportedBy || '—')}</td>
-      <td><span class="badge ${st.cls}">${st.label}</span>${m.resolvedDate ? `<div style="font-size:.7rem;color:var(--g500)">${m.resolvedDate}</div>` : ''}</td>
+      <td><span class="badge ${st.cls}">${st.label}</span>${m.resolvedDate ? `<div style="font-size:.7rem;color:var(--g500)">${esc(m.resolvedDate)}</div>` : ''}</td>
       <td style="text-align:right;font-weight:${m.cost > 0 ? '700' : 'normal'}">${m.cost > 0 ? fmt(m.cost) : '—'}</td>
       <td style="white-space:nowrap">
-        <button class="btn btn-sec btn-sm" onclick="openMaintenanceModal('${m.id}')">Edit</button>
-        ${m.status !== 'done' ? `<button class="btn btn-ok btn-sm" onclick="quickResolveMaintenance('${m.id}')">✓ Done</button>` : ''}
-        <button class="btn btn-err btn-sm" onclick="deleteMaintenance('${m.id}')">✕</button>
+        <button class="btn btn-sec btn-sm" onclick="openMaintenanceModal(this.closest('tr').dataset.id)">Edit</button>
+        ${m.status !== 'done' ? `<button class="btn btn-ok btn-sm" onclick="quickResolveMaintenance(this.closest('tr').dataset.id)">✓ Done</button>` : ''}
+        <button class="btn btn-err btn-sm" onclick="deleteMaintenance(this.closest('tr').dataset.id)">✕</button>
       </td>
     </tr>`;
   }).join('');
 
-  const shownCost = items.reduce((s, m) => s + (+m.cost || 0), 0);
   document.getElementById('maint-total').textContent = items.length < all.length
-    ? `Showing ${items.length} of ${all.length} records — Cost: ${fmt(shownCost)}`
-    : `${all.length} record(s) — Total Cost: ${fmt(totalCost)}`;
+    ? `Showing ${items.length} of ${all.length} records — ${maintCostText(items)}`
+    : `${all.length} record(s) — ${maintCostText(all)}`;
 
   restoreSort('tbl-maintenance');
 }
@@ -5305,9 +5485,543 @@ function quickResolveMaintenance(id) {
   toast('Marked as resolved ✓');
 }
 
+// ======================== TO-DO, REMINDERS, INVENTORY (TASK-036, D-058) ========================
+// Places are physical room NUMBERS, not room record ids: a rooms row is one tenancy, so a new tenant or a
+// re-added room must keep the same beds and reminders. '' is Building / Common Area.
+// User text and ids reach handlers only through data-* attributes, never inside inline code.
+const DUE_SOON_DAYS = 14;
+const LIST_PREVIEW = 5;       // rows shown before "Show all"
+const MAX_COUNT = 9999;
+const COMMON_JOBS = [['Roof check', 12], ['Gutters and drains', 6], ['Aircon cleaning', 3], ['Septic tank', 36],
+  ['Water tank cleaning', 6], ['Pest control', 3], ['Fire extinguishers', 12], ['Electrical check', 12], ['Repaint / paint check', 24]];
+const COMMON_ITEMS = ['Beds', 'Foams', 'Pillows', 'Linens', 'Fans', 'Keys'];
+
+const remindersReady = () => REMINDER_TABLES.every(t => Array.isArray(db[t]));
+const inventoryReady = () => INVENTORY_TABLES.every(t => Array.isArray(db[t]));
+
+// One small whole row: update memory, then the sanctioned per-row write.
+function saveRow(table, row) {
+  const i = db[table].findIndex(r => r.id === row.id);
+  if (i >= 0) db[table][i] = row; else db[table].push(row);
+  return persistUpsert(table, row);
+}
+function removeRow(table, id) {
+  db[table] = db[table].filter(r => r.id !== id);
+  return persistDelete(table, id);
+}
+
+function shortDate(iso) {
+  if (!validCalendarDate(iso)) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${SHORT_M[m - 1]} ${d}, ${y}`;
+}
+function daysBetween(from, to) { return Math.round((Date.parse(to) - Date.parse(from)) / 86400000); }
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+const roomNo = v => String(v === null || v === undefined ? '' : v).trim();
+// Every physical room once, vacant ones included.
+function physicalRooms() {
+  const rooms = new Map();
+  db.rooms.forEach(r => {
+    const number = roomNo(r.number), m = managementOf(r);
+    if (!number) return;
+    const x = rooms.get(number) || { number, tenant: '', reserved: false };
+    if (billEligible(r)) x.tenant = x.tenant || r.tenant || 'Occupied';
+    else if (m && !m.history && m.occupancy === 'reserved') x.reserved = true;
+    rooms.set(number, x);
+  });
+  return [...rooms.values()].map(x => ({ ...x, status: x.tenant || (x.reserved ? 'Reserved' : 'Vacant') }))
+    .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+}
+// The tenancy record a repair for this physical room belongs to: current occupant, else the latest record.
+function roomRecordFor(number) {
+  const rank = r => (billEligible(r) ? 2 : isCurrentRoom(r) ? 1 : 0);
+  return db.rooms.filter(r => number && roomNo(r.number) === number)
+    .sort((a, b) => rank(b) - rank(a) || (b.moveOut || b.moveIn || '').localeCompare(a.moveOut || a.moveIn || ''))[0] || null;
+}
+function roomPlaceLabel(number) {
+  return !number ? 'Building / Common Area' : `Room ${number}${roomRecordFor(number) ? '' : ' (no longer in Rooms)'}`;
+}
+function roomPlaceOptions(selected = '') {
+  const numbers = physicalRooms().map(r => r.number);
+  if (selected && !numbers.includes(selected)) numbers.push(selected);
+  return ['', ...numbers].map(n => `<option value="${escAttr(n)}" ${n === selected ? 'selected' : ''}>${esc(roomPlaceLabel(n))}</option>`).join('');
+}
+function notSetUpHTML(what, rest) {
+  return `<div class="setup-note"><p><strong>${what} not set up yet.</strong> One database step is still needed before anything can be shown or saved here. ${rest}</p>
+    <button type="button" class="btn btn-out" onclick="checkSetup()">Check again</button></div>`;
+}
+async function checkSetup() {
+  _lastRefresh = 0;
+  await refreshFromCloud();
+  if (!remindersReady() || !inventoryReady()) toast('Still not set up');
+}
+function sheetHeader(title) {
+  return `<div class="modal-hdr"><h2 class="modal-title">${title}</h2><button type="button" class="modal-close" aria-label="Close" onclick="closeModal()">✕</button></div>`;
+}
+function formError(message) {
+  const el = document.getElementById('sheet-err');
+  if (el) el.textContent = message;
+}
+const SHEET_ERR = '<p id="sheet-err" class="sheet-err" role="alert"></p>';
+
+// ---- To-do: the open maintenance records, nothing stored twice ----
+let _todoAll = false, _remindersAll = false;
+let _todoDone = null;         // { id, status, resolvedDate } of the item just marked done, for cost and Undo
+const openTodos = () => db.maintenance.filter(m => m.status !== 'done')
+  .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (+b.createdAt || 0) - (+a.createdAt || 0));
+
+function maintPlaceLabel(m) {
+  if (!m.roomId) return 'Building / Common Area';
+  const r = getRoom(m.roomId);
+  return r ? `Room ${r.number}` : 'Room (deleted)';
+}
+function showAllButton(total, expanded, handler) {
+  return total > LIST_PREVIEW ? `<button type="button" class="btn btn-out list-more" aria-expanded="${expanded}" onclick="${handler}">${expanded ? 'Show fewer' : `Show all ${total}`}</button>` : '';
+}
+function renderTodos() {
+  const place = document.getElementById('todo-place'), keep = place.value;
+  place.innerHTML = roomPlaceOptions();
+  place.value = keep;
+  if (place.selectedIndex < 0) place.value = '';
+
+  if (_todoDone && !db.maintenance.some(m => m.id === _todoDone.id)) renderTodoDone();
+  const all = openTodos(), today = manilaToday();
+  document.getElementById('todo-count').textContent = all.length ? `(${all.length})` : '';
+  document.getElementById('todo-list').innerHTML = !all.length ? '<p class="list-empty">Nothing to do right now.</p>'
+    : `<ul class="row-list">${(_todoAll ? all : all.slice(0, LIST_PREVIEW)).map(m => {
+      const days = validCalendarDate(m.date) ? daysBetween(m.date, today) : 0;
+      return `<li class="row-item" data-id="${escAttr(m.id)}">
+        <button type="button" class="row-main" aria-label="Edit ${escAttr(m.description)}" onclick="openMaintenanceModal(this.closest('[data-id]').dataset.id)">
+          <span class="row-title"><span class="badge ${isBuy(m) ? 'b-blue' : 'b-partial'}">${isBuy(m) ? 'Buy' : 'Fix'}</span> ${esc(m.description)}</span>
+          <span class="row-sub">${esc(maintPlaceLabel(m))}${m.status === 'in-progress' ? ' · In progress' : ''}${days > 0 ? ` · ${plural(days, 'day')} ago` : ''}</span>
+        </button>
+        <button type="button" class="btn btn-out" aria-label="Mark done: ${escAttr(m.description)}" onclick="finishTodo(this.closest('[data-id]').dataset.id)">✓ Done</button></li>`;
+    }).join('')}</ul>${showAllButton(all.length, _todoAll, '_todoAll = !_todoAll; renderTodos()')}`;
+}
+function addTodo(event) {
+  event.preventDefault();
+  const what = document.getElementById('todo-what'), place = document.getElementById('todo-place');
+  const description = what.value.trim();
+  const err = document.getElementById('todo-err');
+  err.textContent = description ? '' : 'Write what needs doing first.';
+  if (!description) { what.focus(); return; }
+  const room = roomRecordFor(place.value);
+  saveMaintenance({
+    date: manilaToday(), roomId: room ? room.id : '',
+    category: document.getElementById('todo-buy').checked ? MAINT_BUY : 'Other',
+    description, reportedBy: '', assignedTo: '', status: 'open', resolvedDate: '', cost: 0, notes: '',
+  });
+  what.value = ''; place.value = '';
+  renderMaintenance();
+  what.focus();
+}
+function finishTodo(id) {
+  const m = db.maintenance.find(x => x.id === id);
+  if (!m || m.status === 'done') return;
+  _todoDone = { id, status: m.status, resolvedDate: m.resolvedDate || '' };
+  quickResolveMaintenance(id);
+  renderTodoDone();
+  document.getElementById('todo-cost').focus({ preventScroll: true });
+}
+function renderTodoDone() {
+  const box = document.getElementById('todo-done');
+  const m = _todoDone && db.maintenance.find(x => x.id === _todoDone.id);
+  if (!m) { _todoDone = null; box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="done-strip">
+    <p role="status"><strong>✓ ${isBuy(m) ? 'Bought' : 'Done'}:</strong> ${esc(m.description)}</p>
+    <label for="todo-cost">Cost in ₱ (optional)</label>
+    <div class="done-actions"><input id="todo-cost" type="number" inputmode="decimal" min="0" step="any" placeholder="0.00">
+      <button type="button" class="btn btn-p" onclick="saveTodoCost()">Save cost</button>
+      <button type="button" class="btn btn-sec" onclick="undoTodo()">Undo</button>
+      <button type="button" class="btn btn-sec" aria-label="Close" onclick="_todoDone = null; renderTodoDone()">✕</button></div>
+    ${isBuy(m) && inventoryReady() ? `<p class="row-sub">Inventory does not change by itself. <button type="button" class="link-btn" onclick="showTab('inventory', navBtn('inventory'))">Update the counts</button></p>` : ''}</div>`;
+}
+function saveTodoCost() {
+  const cost = Number(document.getElementById('todo-cost').value);
+  if (!moneyValue(cost)) { toast('Enter a cost of 0 or more', 't-err'); return; }
+  if (_todoDone && cost > 0) saveMaintenance({ cost }, _todoDone.id);
+  _todoDone = null;
+  renderTodoDone(); renderMaintenance();
+}
+function undoTodo() {
+  if (!_todoDone) return;
+  const { id, status, resolvedDate } = _todoDone;
+  _todoDone = null;
+  if (db.maintenance.some(m => m.id === id)) saveMaintenance({ status, resolvedDate }, id);
+  renderTodoDone(); renderMaintenance();
+}
+
+// ---- Reminders: last done is read from the linked history, never stored on the reminder ----
+function reminderHistory(rem) {
+  const doneOn = m => (validCalendarDate(m.resolvedDate) ? m.resolvedDate : m.date);
+  return db.maintenance.filter(m => m.reminderId === rem.id && m.status === 'done' && validCalendarDate(doneOn(m)))
+    .map(m => ({ m, date: doneOn(m) })).sort((a, b) => b.date.localeCompare(a.date) || (+b.m.createdAt || 0) - (+a.m.createdAt || 0));
+}
+const validMonths = n => Number.isInteger(n) && n >= 1 && n <= 240;
+// A mistyped future date never counts as "last done": it would silence the reminder.
+function reminderState(rem, today = manilaToday()) {
+  const last = (reminderHistory(rem).find(h => h.date <= today) || {}).date || null;
+  const due = last && validMonths(+rem.everyMonths) ? calendarDate(last.slice(0, 7), +last.slice(8), +rem.everyMonths) : null;
+  return { rem, last, due, days: due ? daysBetween(today, due) : null };
+}
+function reminderStates() {
+  const today = manilaToday();
+  return db.maintenance_reminders.map(r => reminderState(r, today))
+    .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.rem.job.localeCompare(b.rem.job));
+}
+function reminderBadge({ due, days }) {
+  const [cls, text] = !due ? ['b-gray', 'No date yet'] : days < 0 ? ['b-unpaid', `Overdue by ${plural(-days, 'day')}`]
+    : days === 0 ? ['b-partial', 'Due today'] : days <= DUE_SOON_DAYS ? ['b-partial', `Due in ${plural(days, 'day')}`] : ['b-gray', `Next: ${shortDate(due)}`];
+  return `<span class="badge ${cls}">${text}</span>`;
+}
+function reminderRow(s) {
+  const n = +s.rem.everyMonths;
+  return `<li class="row-item" data-id="${escAttr(s.rem.id)}">
+    <button type="button" class="row-main" onclick="openReminderHistory(this.closest('[data-id]').dataset.id)">
+      <span class="row-title">${esc(s.rem.job)}</span>
+      <span class="row-sub">${esc(roomPlaceLabel(s.rem.roomNumber))} · every ${n === 1 ? 'month' : `${esc(s.rem.everyMonths)} months`}</span>
+      <span class="row-sub">${reminderBadge(s)}</span>
+    </button>
+    <button type="button" class="btn btn-out" aria-label="Mark done: ${escAttr(s.rem.job)}" onclick="openReminderDone(this.closest('[data-id]').dataset.id)">✓ Done</button></li>`;
+}
+function renderReminders() {
+  const body = document.getElementById('reminders-body'), ready = remindersReady();
+  document.getElementById('reminder-add').hidden = !ready;
+  if (!ready) { body.innerHTML = notSetUpHTML('Reminders are', 'Your to-do list and repair log work as usual.'); return; }
+  const all = reminderStates();
+  body.innerHTML = !all.length
+    ? `<p class="list-empty">Get reminded about jobs that come back, like checking the roof or cleaning the aircon.</p><button type="button" class="btn btn-p" onclick="openStarterList('jobs')">Add common jobs</button>`
+    : `<ul class="row-list">${(_remindersAll ? all : all.slice(0, LIST_PREVIEW)).map(reminderRow).join('')}</ul>${showAllButton(all.length, _remindersAll, '_remindersAll = !_remindersAll; renderReminders()')}`;
+}
+const getReminder = id => (remindersReady() ? db.maintenance_reminders.find(r => r.id === id) : null);
+
+function openReminderModal(id = '') {
+  if (!remindersReady()) return;
+  const rem = getReminder(id);
+  openModal(`<form class="management-form" data-id="${escAttr(id)}" onsubmit="saveReminder(event)">${sheetHeader(rem ? 'Edit reminder' : 'Add reminder')}
+    <div class="fgrp"><label for="rem-job">Job</label><input id="rem-job" maxlength="200" value="${escAttr(rem ? rem.job : '')}" placeholder="e.g. Clean water tank"></div>
+    <div class="fgrp"><label for="rem-place">Where</label><select id="rem-place">${roomPlaceOptions(rem ? rem.roomNumber : '')}</select></div>
+    <div class="fgrp"><label for="rem-months">Repeat every how many months?</label><input id="rem-months" type="number" inputmode="numeric" min="1" max="240" step="1" value="${escAttr(rem ? rem.everyMonths : 6)}"></div>
+    ${rem ? '<p class="row-sub">The last done date comes from the history. To add one, use ✓ Done and pick the date.</p>'
+      : `<div class="fgrp"><label for="rem-last">Last done (leave empty if you do not know)</label><input id="rem-last" type="date" max="${manilaToday()}"></div>`}
+    ${SHEET_ERR}<div class="modal-ftr"><button type="button" class="btn btn-sec" onclick="closeModal()">Cancel</button><button class="btn btn-p">Save</button></div></form>`);
+}
+function saveReminder(event) {
+  event.preventDefault();
+  const old = getReminder(event.target.dataset.id);
+  const job = document.getElementById('rem-job').value.trim(), everyMonths = Number(document.getElementById('rem-months').value);
+  const lastEl = document.getElementById('rem-last'), last = lastEl ? lastEl.value : '';
+  if (!job) return formError('Write the name of the job.');
+  if (!validMonths(everyMonths)) return formError('Repeat must be a whole number of months, from 1 to 240.');
+  if (last && !(validCalendarDate(last) && last <= manilaToday())) return formError('Last done cannot be in the future.');
+  const rem = { ...(old || { id: uid(), createdAt: Date.now() }), job, roomNumber: document.getElementById('rem-place').value, everyMonths };
+  saveRow('maintenance_reminders', rem);
+  if (last) addReminderDone(rem, last, 0, '');
+  closeModal(); renderAll();
+  toast(old ? 'Reminder updated' : 'Reminder added');
+}
+// One write: the done history entry IS the new last-done date.
+function addReminderDone(rem, date, cost, who) {
+  const room = roomRecordFor(rem.roomNumber);
+  saveMaintenance({ date, roomId: room ? room.id : '', category: 'Other', description: rem.job, reportedBy: '', assignedTo: who,
+    status: 'done', resolvedDate: date, cost, notes: rem.roomNumber && !room ? `Room ${rem.roomNumber}` : '', reminderId: rem.id });
+}
+function openReminderDone(id) {
+  const rem = getReminder(id);
+  if (!rem) return;
+  openModal(`<form class="management-form" data-id="${escAttr(id)}" onsubmit="saveReminderDone(event)">${sheetHeader(`Done: ${esc(rem.job)}`)}
+    <div class="fgrp"><label for="done-date">Date done</label><input id="done-date" type="date" max="${manilaToday()}" value="${manilaToday()}"></div>
+    <div class="fgrp"><label for="done-cost">Cost in ₱ (optional)</label><input id="done-cost" type="number" inputmode="decimal" min="0" step="any" placeholder="0.00"></div>
+    <div class="fgrp"><label for="done-who">Who did it (optional)</label><input id="done-who" maxlength="200"></div>
+    <p class="row-sub">If you paid for it, also add the cost to Expenses so it shows in your monthly reports.</p>
+    ${SHEET_ERR}<div class="modal-ftr"><button type="button" class="btn btn-sec" onclick="closeModal()">Cancel</button><button class="btn btn-p">Save</button></div></form>`);
+}
+function saveReminderDone(event) {
+  event.preventDefault();
+  const rem = getReminder(event.target.dataset.id);
+  const date = document.getElementById('done-date').value, cost = Number(document.getElementById('done-cost').value);
+  if (!rem) return closeModal();
+  if (!validCalendarDate(date) || date > manilaToday()) return formError('Pick the date it was done, today or earlier.');
+  if (!moneyValue(cost)) return formError('Cost must be 0 or more.');
+  if (reminderHistory(rem).some(h => h.date === date) && !confirm(`${rem.job} is already marked done on ${shortDate(date)}. Add it again?`)) return;
+  addReminderDone(rem, date, cost, document.getElementById('done-who').value.trim());
+  closeModal(); renderAll();
+  const { due } = reminderState(rem);
+  toast(due ? `Done. Next: ${shortDate(due)}` : 'Done');
+}
+function openReminderHistory(id) {
+  const rem = getReminder(id);
+  if (!rem) return;
+  const history = reminderHistory(rem), s = reminderState(rem);
+  openModal(`<div class="management-form" data-id="${escAttr(id)}">${sheetHeader(esc(rem.job))}
+    <p class="row-sub">${esc(roomPlaceLabel(rem.roomNumber))}</p>
+    <p><strong>Last done: ${s.last ? shortDate(s.last) : 'No date yet'}</strong><br>${reminderBadge(s)}</p>
+    ${history.length ? `<ul class="row-list">${history.map(({ m, date }) => `<li class="row-item" data-id="${escAttr(m.id)}"><div class="row-main">
+        <span class="row-title">${shortDate(date)}${+m.cost > 0 ? ` · ${fmt(m.cost)}` : ''}</span>
+        ${m.assignedTo ? `<span class="row-sub">Done by ${esc(m.assignedTo)}</span>` : ''}${m.notes ? `<span class="row-sub">${esc(m.notes)}</span>` : ''}</div>
+        <button type="button" class="btn btn-sec" aria-label="Edit the entry for ${shortDate(date)}" onclick="openMaintenanceModal(this.closest('[data-id]').dataset.id)">Edit</button></li>`).join('')}</ul>`
+      : '<p>Nothing recorded yet. Tap ✓ Done and pick the date of the last time, if you know it.</p>'}
+    <div class="modal-ftr"><button type="button" class="btn btn-sec" onclick="deleteReminder(this.closest('.management-form').dataset.id)">Remove</button>
+      <button type="button" class="btn btn-sec" onclick="openReminderModal(this.closest('.management-form').dataset.id)">Edit</button>
+      <button type="button" class="btn btn-p" onclick="openReminderDone(this.closest('.management-form').dataset.id)">✓ Done</button></div></div>`);
+}
+function deleteReminder(id) {
+  const rem = getReminder(id);
+  if (!rem) return;
+  removeRow('maintenance_reminders', id);
+  closeModal(); renderAll();
+  offerUndo(`Reminder "${esc(rem.job)}" removed. Its history is kept.`, () => { if (remindersReady()) saveRow('maintenance_reminders', rem); renderAll(); });
+}
+
+// ---- Starter lists: nothing is written until Add is pressed ----
+function openStarterList(kind) {
+  const jobs = kind === 'jobs';
+  if (!(jobs ? remindersReady() : inventoryReady())) return;
+  openModal(`<form class="management-form" data-kind="${kind}" onsubmit="saveStarterList(event)">${sheetHeader(jobs ? 'Add common jobs' : 'Add common items')}
+    <p>Untick what you do not need. You can change or remove any of them later.</p>
+    ${(jobs ? COMMON_JOBS : COMMON_ITEMS).map((x, i) => `<div class="fcheck"><input type="checkbox" id="start-${i}" value="${i}" checked><label for="start-${i}">${jobs ? `${x[0]}, every ${x[1]} months` : x}</label></div>`).join('')}
+    ${SHEET_ERR}<div class="modal-ftr"><button type="button" class="btn btn-sec" onclick="closeModal()">Cancel</button><button class="btn btn-p">Add</button></div></form>`);
+}
+function saveStarterList(event) {
+  event.preventDefault();
+  const jobs = event.target.dataset.kind === 'jobs', now = Date.now();
+  if (!(jobs ? remindersReady() : inventoryReady())) return closeModal();
+  const picked = [...event.target.querySelectorAll('input:checked')].map(i => +i.value);
+  if (!picked.length) return formError('Tick at least one.');
+  picked.forEach((n, i) => (jobs
+    ? saveRow('maintenance_reminders', { id: uid(), job: COMMON_JOBS[n][0], roomNumber: '', everyMonths: COMMON_JOBS[n][1], createdAt: now + i })
+    : saveRow('inventory_items', { id: uid(), name: COMMON_ITEMS[n], createdAt: now + i })));
+  closeModal(); renderAll();
+  toast(`Added ${plural(picked.length, jobs ? 'job' : 'item')}`);
+}
+
+// ---- Dashboard: one "Needs attention" card for repairs, things to buy and due reminders ----
+function attentionHTML() {
+  const open = openTodos(), repairs = open.filter(m => !isBuy(m)), buys = open.length - repairs.length, today = manilaToday();
+  const late = repairs.filter(m => validCalendarDate(m.date) && daysBetween(m.date, today) > 7).length;
+  const due = remindersReady() ? reminderStates().filter(s => s.due && s.days <= DUE_SOON_DAYS) : [];
+  if (!open.length && !due.length) return '';
+  const counts = [repairs.length ? `<strong>${plural(repairs.length, 'open repair issue')}</strong>${late ? `, <span class="attn-late">${late} open more than 7 days</span>` : ''}` : '',
+    buys ? `<strong>${plural(buys, 'thing')} to buy</strong>` : ''].filter(Boolean);
+  return `<div class="attn-card" id="dash-attention"><h2 class="card-title">🔧 Needs attention</h2>
+    ${counts.map(c => `<p>${c}</p>`).join('')}
+    ${due.length ? `<ul class="row-list">${due.slice(0, LIST_PREVIEW).map(reminderRow).join('')}</ul>${due.length > LIST_PREVIEW ? `<p>and ${due.length - LIST_PREVIEW} more due</p>` : ''}` : ''}
+    <button type="button" class="btn btn-out" onclick="showTab('maintenance', navBtn('maintenance'))">View Maintenance</button></div>`;
+}
+
+// ---- Inventory: each thing is in exactly one place, so total = rooms + storage + damaged ----
+let _invView = 'item';
+const roomPlace = number => 'room:' + number;
+function placeName(place) {
+  return place === 'storage' ? 'Storage' : place === 'damaged' ? 'Damaged' : roomPlaceLabel(place.slice(5));
+}
+function countRow(itemId, place) { return db.inventory_counts.find(c => c.itemId === itemId && c.place === place); }
+function countAt(itemId, place) {
+  const row = countRow(itemId, place);
+  return row ? Math.max(0, Math.trunc(+row.count) || 0) : 0;
+}
+function setCount(itemId, place, n) {
+  const row = countRow(itemId, place);
+  if (row ? row.count === n : n === 0) return;
+  // The id is fixed by item and place, so two devices adding the first count update one row, not two.
+  saveRow('inventory_counts', { ...(row || { id: `${itemId}|${place}`, itemId, place }), count: n });
+}
+function itemTotals(itemId) {
+  const places = [...new Set(db.inventory_counts.filter(c => c.itemId === itemId).map(c => c.place))];
+  const storage = countAt(itemId, 'storage'), damaged = countAt(itemId, 'damaged');
+  const rooms = places.filter(p => p.startsWith('room:')).reduce((s, p) => s + countAt(itemId, p), 0);
+  return { rooms, storage, damaged, total: rooms + storage + damaged, counted: places.length > 0 };
+}
+function totalsText(t) { return `${t.rooms} in rooms + ${t.storage} in storage + ${t.damaged} damaged`; }
+// Physical rooms, plus any number that still holds items although no room record has it any more.
+function inventoryRooms() {
+  const rooms = physicalRooms(), known = new Set(rooms.map(r => r.number)), items = new Set(db.inventory_items.map(i => i.id));
+  const gone = new Set(db.inventory_counts.filter(c => items.has(c.itemId) && c.place.startsWith('room:') && countAt(c.itemId, c.place) > 0)
+    .map(c => c.place.slice(5)).filter(n => !known.has(n)));
+  return [...rooms, ...[...gone].sort().map(number => ({ number, status: 'No longer in Rooms', gone: true }))];
+}
+function roomCount(number) {
+  return inventoryReady() ? db.inventory_items.reduce((s, i) => s + countAt(i.id, roomPlace(number)), 0) : 0;
+}
+function lastChecked(number) {
+  return db.room_checks.filter(c => c.roomNumber === number && validCalendarDate(c.checkedOn)).map(c => c.checkedOn).sort().pop() || '';
+}
+function setInventoryView(view) { _invView = view; renderInventory(); }
+function renderInventory() {
+  const body = document.getElementById('inv-body'), ready = inventoryReady();
+  document.getElementById('inv-add').hidden = !ready;
+  document.getElementById('inv-views').hidden = !ready || !db.inventory_items.length;
+  if (!ready) { body.innerHTML = `<div class="card">${notSetUpHTML('Inventory is', 'This is not an empty list.')}</div>`; return; }
+  ['item', 'room'].forEach(v => document.getElementById('inv-by-' + v).setAttribute('aria-pressed', String(_invView === v)));
+  if (!db.inventory_items.length) {
+    body.innerHTML = `<div class="card"><p class="list-empty">Keep track of how many beds, pillows and other things you have, and which room they are in.</p><button type="button" class="btn btn-p" onclick="openStarterList('items')">Add common items</button></div>`;
+    return;
+  }
+  const row = (key, handler, title, subs, side = '') => `<li class="row-item" data-key="${escAttr(key)}"><button type="button" class="row-main row-split" onclick="${handler}(this.closest('[data-key]').dataset.key)">
+      <span><span class="row-title">${title}</span>${subs.map(s => `<span class="row-sub">${s}</span>`).join('')}</span>${side}</button></li>`;
+  body.innerHTML = _invView === 'item'
+    ? `<p class="row-sub inv-hint">Total = in rooms + in storage + damaged. Tap an item to see which rooms have it.</p><ul class="row-list">${db.inventory_items.map(i => {
+      const t = itemTotals(i.id);
+      return row(i.id, 'openItemSheet', esc(i.name), [t.counted ? totalsText(t) : 'Not counted yet'], `<span class="row-total">${t.counted ? t.total : '–'}</span>`);
+    }).join('')}</ul>`
+    : `<p class="row-sub inv-hint">Tap a room to see or change what is in it.</p><ul class="row-list">${inventoryRooms().map(r => {
+      const here = db.inventory_items.map(i => [countAt(i.id, roomPlace(r.number)), i.name]).filter(x => x[0]), checked = lastChecked(r.number);
+      return row(r.number, 'openRoomSheet', `Room ${esc(r.number)} <span class="row-sub">· ${esc(r.status)}</span>`,
+        [here.map(([n, name]) => `${esc(name)} ${n}`).join(', ') || 'Nothing listed', checked ? `Last checked ${shortDate(checked)}` : 'Not checked yet']);
+    }).join('') || '<li class="list-empty">No rooms yet. Add rooms first.</li>'}</ul>`;
+}
+function stepperHTML(itemId, place, label, sub = '') {
+  const a = escAttr(label);
+  return `<div class="step" data-item="${escAttr(itemId)}" data-place="${escAttr(place)}"><span class="step-label">${esc(label)}${sub ? ` <span class="row-sub">${esc(sub)}</span>` : ''}</span>
+    <span class="step-ctl"><button type="button" class="btn btn-sec" aria-label="One less: ${a}" onclick="stepCount(this, -1)">−</button>
+    <input type="number" inputmode="numeric" min="0" max="${MAX_COUNT}" step="1" aria-label="Count: ${a}" value="${countAt(itemId, place)}" onchange="typeCount(this)">
+    <button type="button" class="btn btn-sec" aria-label="One more: ${a}" onclick="stepCount(this, 1)">+</button></span></div>`;
+}
+function changeCount(el, n) {
+  const { item, place } = el.closest('.step').dataset, input = el.closest('.step').querySelector('input');
+  if (inventoryReady() && db.inventory_items.some(i => i.id === item) && Number.isInteger(n) && n >= 0 && n <= MAX_COUNT) setCount(item, place, n);
+  input.value = countAt(item, place);
+  paintSheetTotal();
+  renderInventory();
+}
+function stepCount(btn, by) { const { item, place } = btn.closest('.step').dataset; changeCount(btn, Math.max(0, countAt(item, place) + by)); }
+function typeCount(input) {
+  const n = input.value.trim() === '' ? NaN : Number(input.value);
+  if (!Number.isInteger(n) || n < 0 || n > MAX_COUNT) toast(`Enter a whole number from 0 to ${MAX_COUNT}`, 't-err');
+  changeCount(input, n);
+}
+function paintSheetTotal() {
+  const el = document.getElementById('inv-total');
+  if (!el) return;
+  const t = itemTotals(el.dataset.item);
+  el.innerHTML = t.counted ? `<strong>Total ${t.total}</strong> = ${totalsText(t)}` : '<strong>Not counted yet</strong>';
+}
+function openItemSheet(id) {
+  const item = inventoryReady() && db.inventory_items.find(i => i.id === id);
+  if (!item) return;
+  openModal(`<div class="management-form" data-id="${escAttr(id)}">${sheetHeader(esc(item.name))}
+    <p id="inv-total" data-item="${escAttr(id)}" role="status"></p>
+    <p class="row-sub">+ and − correct a count. To take some from one place to another, use Move.</p>
+    ${stepperHTML(id, 'storage', 'Storage')}${stepperHTML(id, 'damaged', 'Damaged')}
+    ${inventoryRooms().map(r => stepperHTML(id, roomPlace(r.number), `Room ${r.number}`, r.status)).join('')}
+    <div class="modal-ftr"><button type="button" class="btn btn-sec" onclick="deleteItem(this.closest('.management-form').dataset.id)">Remove</button>
+      <button type="button" class="btn btn-sec" onclick="openItemForm(this.closest('.management-form').dataset.id)">Rename</button>
+      <button type="button" class="btn btn-sec" onclick="openMove(this.closest('.management-form').dataset.id, 'storage', '', 'item')">Move…</button>
+      <button type="button" class="btn btn-p" onclick="closeModal()">Close</button></div></div>`);
+  paintSheetTotal();
+}
+function openRoomSheet(number) {
+  const room = inventoryReady() && (inventoryRooms().find(r => r.number === number) || { number, status: 'No longer in Rooms', gone: true });
+  if (!room) return;
+  const checked = lastChecked(number);
+  openModal(`<div class="management-form" id="room-sheet" data-room="${escAttr(number)}">${sheetHeader(`Room ${esc(number)}`)}
+    <p class="row-sub">${esc(room.status)}</p>
+    <div class="check-line"><span>${checked ? `Last checked ${shortDate(checked)}` : 'Not checked yet'}</span>
+      ${room.gone ? '' : `<button type="button" class="btn btn-out" onclick="checkRoom(this.closest('[data-room]').dataset.room)">✓ Checked today</button>`}</div>
+    ${db.inventory_items.map(i => stepperHTML(i.id, roomPlace(number), i.name)).join('')}
+    ${room.gone ? `<div class="fgrp"><label for="clear-to">This room is no longer in Rooms. Move everything to</label><select id="clear-to">${placeOptions('storage', roomPlace(number))}</select></div>
+      <button type="button" class="btn btn-out" onclick="clearRoom(this.closest('[data-room]').dataset.room)">Move everything</button>` : ''}
+    <div class="modal-ftr"><button type="button" class="btn btn-sec" onclick="openMove('', 'storage', this.closest('[data-room]').dataset.room, 'room')">Move…</button>
+      <button type="button" class="btn btn-p" onclick="closeModal()">Close</button></div></div>`);
+}
+function checkRoom(number) {
+  const old = db.room_checks.find(c => c.roomNumber === number), today = manilaToday();
+  // The id is fixed by account and room, so two devices share one row.
+  const row = { ...(old || { id: `${_session.user.id}|${number}`, roomNumber: number }), checkedOn: today };
+  if (!old || old.checkedOn !== today) {
+    saveRow('room_checks', row);
+    offerUndo(`Room ${esc(number)} checked today`, () => {
+      if (!inventoryReady()) return;
+      if (old) saveRow('room_checks', old); else removeRow('room_checks', row.id);
+      const sheet = document.getElementById('room-sheet');
+      if (sheet && sheet.dataset.room === number && document.getElementById('overlay').classList.contains('open')) openRoomSheet(number);
+      renderInventory();
+    });
+  }
+  openRoomSheet(number); renderInventory();
+}
+function openItemForm(id = '') {
+  if (!inventoryReady()) return;
+  const item = db.inventory_items.find(i => i.id === id);
+  openModal(`<form class="management-form" data-id="${escAttr(id)}" onsubmit="saveItem(event)">${sheetHeader(item ? 'Rename item' : 'Add item')}
+    <div class="fgrp"><label for="item-name">Name</label><input id="item-name" maxlength="100" value="${escAttr(item ? item.name : '')}" placeholder="e.g. Blankets"></div>
+    ${SHEET_ERR}<div class="modal-ftr"><button type="button" class="btn btn-sec" onclick="closeModal()">Cancel</button><button class="btn btn-p">Save</button></div></form>`);
+}
+function saveItem(event) {
+  event.preventDefault();
+  if (!inventoryReady()) return closeModal();
+  const name = document.getElementById('item-name').value.trim(), old = db.inventory_items.find(i => i.id === event.target.dataset.id);
+  if (!name) return formError('Write a name.');
+  if (db.inventory_items.some(i => i !== old && i.name.toLowerCase() === name.toLowerCase())) return formError('That item is already on the list.');
+  const item = { ...(old || { id: uid(), createdAt: Date.now() }), name };
+  saveRow('inventory_items', item);
+  renderInventory(); openItemSheet(item.id);
+}
+function deleteItem(id) {
+  const item = db.inventory_items.find(i => i.id === id), counts = db.inventory_counts.filter(c => c.itemId === id);
+  if (!item || !confirm(`Remove ${item.name} and all its counts?`)) return;
+  counts.forEach(c => removeRow('inventory_counts', c.id));
+  removeRow('inventory_items', id);
+  closeModal(); renderInventory();
+  offerUndo(`"${esc(item.name)}" removed`, () => {
+    if (!inventoryReady()) return;
+    saveRow('inventory_items', item); counts.forEach(c => saveRow('inventory_counts', c));
+    renderInventory();
+  });
+}
+function placeOptions(selected, except = '') {
+  return ['storage', 'damaged', ...inventoryRooms().map(r => roomPlace(r.number))].filter(p => p !== except)
+    .map(p => `<option value="${escAttr(p)}" ${p === selected ? 'selected' : ''}>${esc(placeName(p))}</option>`).join('');
+}
+function openMove(itemId, from, toRoom, back) {
+  if (!inventoryReady() || !db.inventory_items.length) return;
+  openModal(`<form class="management-form" data-back="${back}" data-item="${escAttr(itemId)}" data-room="${escAttr(toRoom)}" onsubmit="saveMove(event)">${sheetHeader('Move items')}
+    <div class="fgrp"><label for="mv-item">Item</label><select id="mv-item" onchange="paintMove()">${db.inventory_items.map(i => `<option value="${escAttr(i.id)}" ${i.id === itemId ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></div>
+    <div class="fgrp"><label for="mv-from">From</label><select id="mv-from" onchange="paintMove()">${placeOptions(from)}</select><span id="mv-have" class="row-sub" role="status"></span></div>
+    <div class="fgrp"><label for="mv-to">To</label><select id="mv-to"><option value="">Choose a place</option>${placeOptions(toRoom ? roomPlace(toRoom) : '')}</select></div>
+    <div class="fgrp"><label for="mv-n">How many</label><input id="mv-n" type="number" inputmode="numeric" min="1" step="1" value="1"></div>
+    ${SHEET_ERR}<div class="modal-ftr"><button type="button" class="btn btn-sec" onclick="closeMove()">Cancel</button><button class="btn btn-p">Move</button></div></form>`);
+  paintMove();
+}
+function paintMove() {
+  document.getElementById('mv-have').textContent = `${countAt(document.getElementById('mv-item').value, document.getElementById('mv-from').value)} there now`;
+}
+function closeMove() {
+  const { back, item, room } = document.querySelector('#modal-box form').dataset;
+  if (back === 'room') openRoomSheet(room); else openItemSheet(item);
+}
+function moveCount(itemId, from, to, n) {
+  // Both new counts are in this device's queue before anything is sent, and they are absolute numbers, so an
+  // offline or refused half stays visible as unsaved and a repeated send never adds or removes twice.
+  const left = countAt(itemId, from) - n, there = countAt(itemId, to) + n;
+  setCount(itemId, from, left); setCount(itemId, to, there);
+}
+function saveMove(event) {
+  event.preventDefault();
+  if (!inventoryReady()) return closeModal();
+  const [item, from, to, n] = ['mv-item', 'mv-from', 'mv-to', 'mv-n'].map(id => document.getElementById(id).value);
+  const have = countAt(item, from), many = Number(n);
+  if (!to) return formError('Choose where to move it.');
+  if (from === to) return formError('From and To are the same place.');
+  if (!Number.isInteger(many) || many < 1) return formError('Enter a whole number, 1 or more.');
+  if (many > have) return formError(`Only ${have} in ${placeName(from)}.`);
+  if (countAt(item, to) + many > MAX_COUNT) return formError(`A place can hold at most ${MAX_COUNT}.`);
+  moveCount(item, from, to, many);
+  renderInventory(); closeMove();
+  toast(`Moved ${many} to ${placeName(to)}`);
+}
+function clearRoom(number) {
+  const to = document.getElementById('clear-to').value, from = roomPlace(number);
+  db.inventory_items.forEach(i => { const n = countAt(i.id, from); if (n) moveCount(i.id, from, to, n); });
+  closeModal(); renderInventory();
+  toast(`Everything moved to ${placeName(to)}`);
+}
+
 // ======================== BACKUP & RESTORE ========================
 function showBackupModal() {
-  const counts = `${db.rooms.length} rooms · ${db.bills.length} bills · ${db.payments.length} payments · ${db.expenses.length} expenses`;
+  const counts = `${db.rooms.length} rooms · ${db.bills.length} bills · ${db.payments.length} payments · ${db.expenses.length} expenses` +
+    (remindersReady() ? ` · ${db.maintenance_reminders.length} reminders` : '') + (inventoryReady() ? ` · ${db.inventory_items.length} inventory items` : '');
   openModal(`
     <div class="modal-hdr">
       <span class="modal-title">💾 Export Data</span>
@@ -5356,6 +6070,9 @@ function restoreBackup() {
     if (!data || !Array.isArray(data.rooms) || !Array.isArray(data.bills) || !Array.isArray(data.payments)) {
       toast('That file is not a valid backup', 't-err'); return;
     }
+    if (ADDED_TABLES.some(t => Array.isArray(data[t]) && !data[t].every(r => r && ADDED_REQUIRED[t].every(k => typeof r[k] === 'string' && r[k])))) {
+      toast('That file is not a valid backup', 't-err'); return;
+    }
     // Initialize missing arrays and sanitize obvious date typos
     data.rooms = Array.isArray(data.rooms) ? data.rooms : [];
     data.bills = Array.isArray(data.bills) ? data.bills : [];
@@ -5365,8 +6082,26 @@ function restoreBackup() {
     data.mortgages = Array.isArray(data.mortgages) ? data.mortgages : [];
     data.settings = data.settings || newDB().settings;
 
+    // Reminders and inventory (TASK-036): a file without them, or an app where they are not set up, leaves them alone.
+    const skip = [], notes = [];
+    for (const [label, tables] of [['Reminders', REMINDER_TABLES], ['Inventory', INVENTORY_TABLES]]) {
+      const inFile = tables.every(t => Array.isArray(data[t])), ready = tables.every(t => Array.isArray(db[t]));
+      if (inFile && ready) { notes.push(`${label}: ${data[tables[0]].length} in this file.`); continue; }
+      skip.push(...tables);
+      if (ready) notes.push(`${label}: not in this file, so what you have now is kept.`);
+      else if (inFile) notes.push(`${label}: skipped, because it is not set up yet.`);
+    }
     const summary = `${data.rooms.length} rooms, ${data.bills.length} bills, ${data.payments.length} payments, ${data.expenses.length} expenses, ${data.mortgages.length} mortgages`;
-    if (!confirm(`Restore backup with ${summary}?\n\nThis will REPLACE everything currently in the app.`)) return;
+    if (!confirm(`Restore backup with ${summary}?\n\nThis will REPLACE everything currently in the app.${notes.length ? '\n\n' + notes.join('\n') : ''}`)) return;
+    if (!remindersReady()) data.maintenance.forEach(m => { delete m.reminderId; }); // the column may not exist
+    else if (skip.includes(REMINDER_TABLES[0])) {
+      // Kept reminders need their done history, which lives in the maintenance table this restore replaces.
+      const now = await selectAllOwned('maintenance', _session.user.id);
+      if (now.error) { toast('Restore not started: could not read the current maintenance history. Try again.', 't-err'); return; }
+      const inFile = new Set(data.maintenance.map(m => m.id));
+      data.maintenance.push(...now.data.filter(m => m.reminderId && !inFile.has(m.id)));
+    }
+    skip.forEach(t => { data[t] = db[t]; });
 
     // Fix obvious date typos like a 5-digit year (e.g. "42026-02-13" -> "2026-02-13")
     const fixDate = s => {
@@ -5382,7 +6117,7 @@ function restoreBackup() {
     db = data;
     toast('Uploading to cloud…');
     try {
-      await replaceCloudWithDb();
+      await replaceCloudWithDb(skip);
     } catch(e) {
       toast('Upload error: ' + e.message, 't-err');
       console.error('Restore failed:', e);
@@ -6899,7 +7634,7 @@ document.addEventListener('click', e => {
 // every time was wasted work.
 function renderAll() {
   document.querySelector('header h1').textContent = '🏠 ' + (db.settings.name || 'Apartment Manager');
-  const renders = { dashboard: renderDashboard, rooms: renderRooms, tenants: renderTenants, billing: renderBilling, payments: renderPayments, expenses: renderExpenses, mortgage: renderMortgage, maintenance: renderMaintenance, billsheet: renderBillSheet, reports: renderReports };
+  const renders = { dashboard: renderDashboard, rooms: renderRooms, tenants: renderTenants, billing: renderBilling, payments: renderPayments, expenses: renderExpenses, mortgage: renderMortgage, maintenance: renderMaintenance, inventory: renderInventory, billsheet: renderBillSheet, reports: renderReports };
   const activeSection = document.querySelector('main section.active');
   const name = activeSection ? activeSection.id.replace('tab-', '') : 'dashboard';
   (renders[name] || renderDashboard)();
@@ -6931,7 +7666,7 @@ async function refreshFromCloud() {
   if (Date.now() - _lastRefresh < 8000) return;
   _refreshing = true;
   try {
-    await loadDB();
+    if (await loadDB({ refresh: true }) === false) return;
     renderAll();
     _lastRefresh = Date.now();
   } catch (e) {

@@ -97,6 +97,18 @@ money. Legacy moved-out profiles default to History when opting in, preventing a
 | Cost tracking | `cost`, `#maint-total` | shipped |
 | Filter by room / category / status | `#maint-room-filter`, `#maint-cat-filter`, `#maint-status-filter` | shipped |
 | Search | `#maint-search` | shipped |
+| To-do list: quick add Fix or Buy, one-tap done, optional cost, Undo | `renderTodos()`, `addTodo()`, `finishTodo()`, `#todo-card` | task-036; held for review |
+| Reminders every N months, last done and history, common jobs | `renderReminders()`, `addReminderDone()`, `openStarterList()`, `#reminders-card` | task-036; held for review and SQL |
+| Needs attention card on the Dashboard | `attentionHTML()`, `#dash-attention` | task-036; held for review |
+
+## Inventory
+
+| Feature | Entry point | Status |
+|---|---|---|
+| Counts per room, storage and damaged, with a calculated total | `renderInventory()`, `openItemSheet()`, `#tab-inventory` | task-036; held for review and SQL |
+| By room, vacant rooms included, and Checked today | `openRoomSheet()`, `checkRoom()` | task-036; held for review and SQL |
+| Move between any two places | `openMove()`, `moveCount()` | task-036; held for review and SQL |
+| Starter items with no counts | `openStarterList()` | task-036; held for review and SQL |
 
 ## Mortgage
 
