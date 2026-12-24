@@ -3890,3 +3890,67 @@ Bill Sheet width test repeated 30 times: 8 failures on main, 0 on this branch, s
 Twelve deliberate breaks in the protected code were each caught by the new specs. No drift from Check-DocsConsistency.
 Not verified: real Supabase/PostgREST, real phones, two real devices, screen readers; two tabs were simulated in one page.
 Verdict: **REWORK** → status: codex. Gate after fixes: **approved** (red zone, held for the owner), never done.
+
+## 2026-12-24 — TASK-036 recheck (dbe41da) — REWORK
+Reviewer: independent, fresh context (claude1), not the builder or the first reviewer. Diff c3bb463..dbe41da read closely,
+the full diff against main 5641819 for context. The five earlier must-fixes work in their reported cases. The new save
+engine adds two small must-fixes.
+
+Earlier must-fixes:
+1. Stuck save: confirmed. Other records, bills and expenses save meanwhile, the badge shows, it is retried. See
+   should-fix 1 and 2 for two gaps in the retry.
+2. Restore flood: confirmed. One request per row with writes offline or refused; an online restore sends each row once.
+3. Check again: confirmed. Missing, unreadable, blocked by an unsaved change and ready each say so.
+4. Reopened entries: confirmed for linked and unlinked entries, through the to-do, the log and the Edit form.
+5. SQL verify query: confirmed. Each of the four privileges removed from authenticated gives signed_in_can_write = false;
+   each one granted to anon gives anon_has_access = true.
+
+Must-fix (both new in dbe41da):
+1. With browser storage blocked, maintenance, reminder and inventory saves are never sent and look saved. Repro: make
+   window.localStorage throw SecurityError (what a browser does when site data is blocked), Log Repair, Save: toast "Repair
+   logged", listed on screen, no badge, no request, nothing on the server; persistUpsert() resolves true. Bills still save.
+   main and c3bb463 both send it. Cause: loadOutbox() returns [] from its catch, before adding _unstored, so sendOrdered()
+   finds no op and persistOrdered() reads "not queued" as "saved". The first build returned null and sent directly.
+   Expected: send it, and never treat a missing op as accepted (Hard Rule 6). Add a test.
+2. An older save that lands late and whose reply is then lost silently wins. Repro: first count (8) gets no reply for 8 s;
+   the second (9) is sent and accepted; the first then reaches the server and its reply is lost (TypeError). Server 8, screen
+   9, queue empty, badge "All changes saved". The same sequence with a delete brings the deleted entry back. Cause:
+   settleOrdered() re-sends the newest value only when the late answer is a success. Expected: also when a late answer is a
+   connection failure, because then nobody knows whether it was applied. Rare, but silent. Add a test for each.
+
+Should-fix, new:
+1. Endless re-send on a very slow link. If every reply takes longer than 8 s, two quick taps on one record repeat for
+   ever: each late success replaces the waiting copy of the SAME value with a new one (18 requests in 7 s of 20x compressed
+   time, about one per 8 s real). The badge stays "pending" although the value is on the server. It stops when replies get
+   faster than 8 s or after a reload; no data is lost. Do not re-send when the waiting copy was itself created as that
+   re-send or is already on its way. Best fixed together with must-fix 2, which touches the same branch.
+2. A change can be left without a retry. If its retry timer fires while a long flushOrdered() pass that started earlier is
+   still running, that pass does not include it and no new timer is set. It stays pending, badge visible, until the next
+   save, focus or reload.
+3. No test covers reopening an UNLINKED entry: removing the clearing line in submitMaintenance() leaves the suite green.
+
+Known limits, judged for one household: acceptable. Two tabs saving one count at the same instant: last one wins, needs two
+open tabs in the same second, visible and easy to correct. Full storage while offline: the app says so plainly and keeps the
+badge. Unlinked repairs reopened before this version keep their old date: they move no reminder, and the date can be edited.
+
+Checked and sound (own probes, 8 s compressed to 0.4 s):
+- Hung then late success, late failure, reply lost at once, reply very late, all hanging (retries back off, no storm), five
+  taps on a slow link, edit + delete + undo with two hung, new entry deleted while its save hangs, move with one half hung
+  followed by another move, offline/online flips beside a refused row, reload mid-save (one row, no duplicate).
+- Sign-out and sign-in as another account with saves in flight: nothing written or shown under the second account; the
+  held change is delivered when its owner signs in again. Expired session: red badge, saved after signing in.
+- Full storage with a hung save, bill saved meanwhile. Two real tabs sharing one queue and one server.
+- Bills, payments, expenses, rooms, mortgages, settings against main: 132 compared steps (accepted, offline, refused,
+  outdated; save and delete; second save; recovery). Return value, message, badge, queue, requests and rows identical.
+- The changed inventory test is not weaker: it now refuses the same half every time instead of only the second request,
+  passes on c3bb463 too, and fails when a refused op is dropped.
+- Thirteen deliberate breaks on served copies: twelve caught by the specs, one not (should-fix 3).
+- SQL on a throwaway local Postgres 17 without network: main schema, task file twice, both clean; existing row unchanged.
+  Owner insert, update and read work; another user sees 0 rows, deletes 0, cannot take over; anon refused.
+- Rendered at 360, 390 and 1280 px: no sideways scroll, new controls at least 44 px, no page errors.
+
+Tests: 374/374 (125 + 125 + 124, three parallel shards). A first run gave 371/374: two ECONNREFUSED from Python's test
+server and one closed browser while my probes ran beside it; no app assertion failed and all three passed in the clean run.
+Not verified: real Supabase/PostgREST and the real supabase-js client, real phones and networks, screen readers. Blocked
+storage was simulated by making the browser API throw.
+Verdict: **REWORK** → status: codex. Gate after fixes: **approved** (red zone, held for the owner), never done.
