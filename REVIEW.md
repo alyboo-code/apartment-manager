@@ -3944,7 +3944,7 @@ Checked and sound (own probes, 8 s compressed to 0.4 s):
   outdated; save and delete; second save; recovery). Return value, message, badge, queue, requests and rows identical.
 - The changed inventory test is not weaker: it now refuses the same half every time instead of only the second request,
   passes on c3bb463 too, and fails when a refused op is dropped.
-- Thirteen deliberate breaks on served copies: twelve caught by the specs, one not (should-fix 3).
+- Twelve deliberate breaks on served copies: eleven caught by the specs, one not (should-fix 3).
 - SQL on a throwaway local Postgres 17 without network: main schema, task file twice, both clean; existing row unchanged.
   Owner insert, update and read work; another user sees 0 rows, deletes 0, cannot take over; anon refused.
 - Rendered at 360, 390 and 1280 px: no sideways scroll, new controls at least 44 px, no page errors.
