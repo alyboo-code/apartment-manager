@@ -1791,7 +1791,7 @@ updatePaymentInfo(), pre-existing); Billing TOTAL DUE rare "₱-"; Dashboard Out
 
 ### TASK-036 — To-do list, maintenance reminders and a simple inventory
 owner: builder (claude1)
-status: approved
+status: done
 Risk: High
 Execution: Solo
 Source: owner requests 2026-12-25 (maintenance reminders and inventory; addition: to-do list, moving items between rooms).
@@ -1845,3 +1845,17 @@ Acceptance, safety:
 Constraints: no billing or payment change; no photos, prices, suppliers, bookings, notifications, due dates or
 priorities for to-dos; no push, merge, deploy or SQL run. Verification: npm test, docs checks, rendered checks,
 fresh-context independent review. Gate: red zone, lands `approved` (held for human merge).
+
+Release evidence 2026-12-25: owner go-ahead "yes 1 and 2". Backup with proven restore minutes before the SQL. The
+committed SQL ran once in one transaction; its verify query returned the expected 4 rows; all 16 existing tables in the
+shared database kept their row count and checksum. Main fast-forwarded 5641819 → 9701778 (no force); Pages run success;
+live index.html, sw.js and manifest.webmanifest SHA-256 = commit. Smoke, to-do, reminders, inventory, new-tables-safety,
+ordered-saves and payment-prefill specs (stubbed backend) against the live URL: 108/108 pass. Data health check: same
+findings as on 2026-12-24, none new.
+Tests on the release commit: the last full run is clean, 391/391. Three earlier full runs on a busy PC had 1, 4 and 1
+failures: closed browsers or sessions, refused connections to the test server, and one real assertion, the first
+follow-up below. That test also fails on main 5641819 (4 of 15 repeats; 3 of 15 here).
+Rollback: revert the TASK-036 commits on main and push; keep the four tables and `reminderId`.
+Follow-ups: (1) openQuickEntry() focuses the first empty reading 100 ms after opening, so a reading typed in another
+room within that moment lands in the first room (pre-existing; seen in quick-entry-total.spec.js, unlikely by hand);
+(2) the should-fix list in the TASK-036 second recheck in REVIEW.md; (3) phone checks listed in STATUS.md.

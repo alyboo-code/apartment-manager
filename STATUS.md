@@ -5,13 +5,17 @@
 **Milestone:** Fix the billing-correctness defects the code audit surfaced (BQ-002…BQ-006)
 **Active task:** owner-approved stability fixes from the 2026-12-22 audit. Released: Manila dates (1, TASK-026),
 payment prefill (3, TASK-028), paged loading past 1,000 rows (2, TASK-027), error banner (5, TASK-029), compact phone
-dashboard (4, TASK-030). All five approved audit fixes are live.
-**In review:** TASK-036 to-do list, maintenance reminders and inventory (branch t3/maintenance-inventory-features).
-Not merged, SQL not run. Next: independent review, then the owner's go-ahead for backup, SQL and merge.
+dashboard (4, TASK-030). All five approved audit fixes are live. TASK-036 is live; no active task.
 **Owner:** Builder / independent reviewer
 **Blockers:** none. Updated 2026-12-25.
 
 ## Last shipped
+
+**TASK-036 — To-do list, maintenance reminders and a simple inventory — released 2026-12-25** (main 9701778, red zone,
+owner go-ahead "yes 1 and 2"). Quick to-dos (Fix or Buy) on the Maintenance tab, repeating reminders with the last done
+date read from history, an Inventory tab by item and by room, and one "Needs attention" card on the Dashboard. The SQL
+added four tables and `maintenance."reminderId"`; every existing table kept its row count and checksum. Live files match
+9701778; 108 checks pass on the live page. Phone checks are still open, see the end of this file.
 
 **TASK-035 — Credits read as credit on the payment form and the Bill Sheet summary — released 2026-12-23** (main
 6850b83, UI only, gate done). Edit Payment on an overpaid bill reads "Bal: ₱500.00 credit" instead of "₱-500.00";
@@ -381,4 +385,4 @@ existing connection and project-authorized access; no automatic new secret promp
 
 ## TASK-036 — Needs human verification (2026-12-25)
 On a real phone (iOS Safari and Android Chrome): quick add and one-tap Done, the − number + controls, Move, and wording.
-After the approved SQL run: its verify query, then one reminder and one count saved and re-read on a second device.
+SQL verify query passed at release. Still open: one reminder and one count saved and re-read on a second device.
