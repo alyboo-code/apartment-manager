@@ -74,8 +74,12 @@ Collapsing these two is a Hard Rule 6 violation. The code comment records why: a
 once stayed invisible behind a cheerful "Saved offline".
 
 Maintenance, reminders and inventory (`ORDERED_TABLES`, D-058) go through `persistOrdered()` inside those two
-functions: the op is queued first, replacing this record's older queued copy, then sent by `flushOutbox()`. Quick
-taps therefore reach the server in order and survive a closed tab.
+functions: the op is queued first, replacing this record's older queued copy, then sent by `sendOrdered()`, one
+request at a time per record. Quick taps reach the server in order and survive a closed tab. After
+`ORDERED_WAIT.reply` without an answer the op stays queued and `retryOrderedLater()` tries again; `settleOrdered()`
+handles late answers by `opId` and re-sends the newest value when an older one arrived last. If storage is full,
+`writeOutbox()` keeps the newest ordered ops in memory (`_unstored`) and drops the older stored copy.
+Restore writes with `bulk`, so failed ordered rows are tried once, not once per following row.
 
 ### Offline queue — `apt_outbox`
 
@@ -83,8 +87,8 @@ taps therefore reach the server in order and survive a closed tab.
 `OUTBOX_KEY = 'apt_outbox'`. Each op is `{type: 'upsert'|'delete', table, payload|id, opId, gen?,
 queuedAt?, hardError?, outdated?}` (see docs/DATA_MODEL.md).
 
-`flushOutbox()` replays ops in order, keeps failures for next time, and is guarded by a `_flushing`
-re-entrancy flag. Each op replays under its own client generation (`tagForGen()`). Ops marked
+`flushOutbox()` runs `flushOrdered()` for the ordered tables and `flushDirect()` for the rest. `flushDirect()`
+replays ops in order, keeps failures for next time, and is guarded by a `_flushing` re-entrancy flag. Each op replays under its own client generation (`tagForGen()`). Ops marked
 `outdated` (refused by the stale-client guard) are skipped, never retried. The final write merges by
 `opId` into the queue as it is then, so ops queued or discarded during a flush are respected. It is
 called opportunistically after every successful write, and by `syncLocalBackup()` at startup.

@@ -87,3 +87,9 @@ every write uses persistUpsert()/persistDelete(). User text is escaped and reach
 Reviewer should look hardest at: persistOrdered()/flushOutbox() (also changes how existing maintenance writes travel),
 the Restore skip rules, and the SQL, which has only been parsed. Would ship after independent review, a backup and the
 approved SQL run; ship-pending-human-review for real-phone feel.
+
+## TASK-036 rework self-check — 2026-12-25
+Each fix checked on its symmetric paths: create/edit/delete, done/reopen/undo, online/offline/refused/no reply, first
+save/reload, old/new backup, bulk/single. Bill, payment and expense writes keep their request code, order and queue
+rules; only the function around them was split. Reviewer should look hardest at sendOrdered(), settleOrdered() (late
+replies) and writeOutbox() when storage is full. Known limits are in D-058. Ship-pending-human-review for real phones.

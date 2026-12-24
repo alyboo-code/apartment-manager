@@ -1370,3 +1370,20 @@ not-set-up states. Automated at 360, 390, 1280 px and 360 px with 200% text: new
 its controls are at least 44 px. Changed after viewing: the desktop quick add is one row; room lines read "Beds 2".
 Known, not changed: at 200% text the existing page header is wider than a 360 px phone (same as TASK-035 noted).
 Untested: real phones, real Supabase, two real devices at once.
+
+## 2026-12-25 — TASK-036 rework
+Full suite, three parallel shards: 374/374 (31 + 211 + 132); 24 new tests in tests/ordered-saves.spec.js. Run against the
+c3bb463 app, 23 of them fail; the other guards dates that must not change.
+Reviewer's probes rerun: restore of 284 rows offline 284 requests (was 10,744); 60 refused maintenance rows 60 requests
+(was 2,491); hung save: the second repair and the bill reach the server; full storage: server 9 as wanted, and an
+offline save says it is not saved.
+Two-tab probe (C): still ends at 4. There the old value is already being sent when the other tab saves, and the
+simulated server applies it last. The case where the old copy is only waiting in the queue is fixed and tested.
+Examples: storage 8 gets no reply, then 9 is saved, then 8 arrives late: server ends at 9. Roof check done 2025-12-20,
+reopened, Done on 2026-12-25: last done 2026-12-25, next 2027-12-25 (to-do Done, log Done and Edit form).
+SQL executed on a throwaway local Postgres 17 (Supabase image, no network, removed afterwards): main's schema, the task
+file twice, the full schema. Removing SELECT, INSERT, UPDATE or DELETE from signed-in users one at a time gives
+signed_in_can_write = false each time; giving anon any one of the four gives anon_has_access = true each time.
+UI: Edit hint, room number dialog and done strip viewed at 390 px and at 360 px with 200% text; no sideways overflow in
+the dialogs; new buttons at least 44 px.
+Untested: real phone keyboard, real Supabase, two real tabs or devices, a real stalled mobile connection.

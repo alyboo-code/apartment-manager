@@ -64,12 +64,14 @@ notify pgrst, 'reload schema';
 commit;
 
 -- ---------- VERIFY (read-only) ----------
--- Expect 4 rows, each: rls_on = true, policies = 1, signed_in_can_write = true, anon_can_read = false,
--- reminder_link_column = true.
+-- Expect 4 rows, each: rls_on = true, policies = 1, signed_in_can_write = true, anon_has_access = false,
+-- reminder_link_column = true. Each privilege is tested by itself: a list in one call means "any of these".
 select c.relname as table_name, c.relrowsecurity as rls_on,
   (select count(*) from pg_policy p where p.polrelid = c.oid) as policies,
-  has_table_privilege('authenticated', c.oid, 'select, insert, update, delete') as signed_in_can_write,
-  has_table_privilege('anon', c.oid, 'select') as anon_can_read,
+  has_table_privilege('authenticated', c.oid, 'select') and has_table_privilege('authenticated', c.oid, 'insert')
+    and has_table_privilege('authenticated', c.oid, 'update') and has_table_privilege('authenticated', c.oid, 'delete') as signed_in_can_write,
+  has_table_privilege('anon', c.oid, 'select') or has_table_privilege('anon', c.oid, 'insert')
+    or has_table_privilege('anon', c.oid, 'update') or has_table_privilege('anon', c.oid, 'delete') as anon_has_access,
   exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'maintenance'
     and column_name = 'reminderId') as reminder_link_column
 from pg_class c

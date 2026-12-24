@@ -785,3 +785,17 @@ numbers are escaped in the maintenance table and the "No bill yet" notice.
 SQL (not run): docs/sql/task-036-reminders-inventory.sql, mirrored in supabase-schema.sql.
 Tests: reminders, todo, inventory and new-tables-safety specs; the Supabase stub accepts an error code.
 Why: owner request; D-058 records the design.
+
+## 2026-12-25 — TASK-036 rework (review of c3bb463)
+index.html, saves: persistOrdered() no longer waits for other saves. sendOrdered()/settleOrdered() give each record its
+own turn, an 8 s reply limit, the pending badge after 2 s, automatic retry, and protection from late replies.
+flushOutbox() split into flushOrdered() and flushDirect(); postOp() holds the unchanged request code. Restore tries each
+row once. writeOutbox() keeps the newest ordered change in memory when storage is full. Very old device data no longer
+replaces a newer waiting repair edit.
+Check again: checkSetup() tells missing, unreadable, blocked by unsaved changes and ready apart.
+Reopening a done entry clears its resolved date (submitMaintenance()); resolvedOn() ignores the stale date of a linked
+entry reopened by an older app version. The Edit form says which date a linked reminder counts from.
+To-do Done focuses the strip, not the cost box. An old backup restored while a done entry waits keeps its date. Changing
+a room number says what stays under the old number (tellLeftBehind()).
+SQL: the verify query tests each privilege separately; anon_can_read is now anon_has_access (all four privileges).
+Tests: new tests/ordered-saves.spec.js; the half-failed move test now refuses that place until released.

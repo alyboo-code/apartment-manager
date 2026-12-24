@@ -1263,10 +1263,21 @@ function loadOutbox() {
   let q;
   try { q = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch { return []; }
   if (!Array.isArray(q)) return [];
+  if (_unstored.length) q = [...q, ..._unstored];
   if (q.some(op => op && !op.opId)) { q = q.map(op => (op && !op.opId ? { ...op, opId: uid() } : op)); writeOutbox(q); }
   return q;
 }
-function writeOutbox(q) { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(q)); } catch (e) {} }
+// Ordered-table changes that did not fit in full storage. They are kept in memory, still counted and retried, and
+// the older stored copy they replace is dropped so it can never be sent over them.
+let _unstored = [];
+function writeOutbox(q) {
+  try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(q)); _unstored = []; return; } catch (e) {}
+  let stored = [];
+  try { stored = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch (e) {}
+  const had = new Set((Array.isArray(stored) ? stored : []).map(op => op && op.opId));
+  _unstored = q.filter(op => op && ORDERED_TABLES.has(op.table) && !had.has(op.opId));
+  if (_unstored.length) try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(q.filter(op => !_unstored.includes(op)))); } catch (e) {}
+}
 // Ops record the client generation that queued them (none = pre-TASK-015 identity); see flushOutbox().
 function enqueue(op, gen = APT_CLIENT_GENERATION) {
   const q = loadOutbox();
@@ -1314,45 +1325,123 @@ function reportWriteRejection(table, message, quiet) {
 // Counts change by quick taps and a repair is marked done, then given a cost: several full-row writes of one
 // record within seconds. Sent side by side they can land out of order, and an older queued copy could replay over a
 // newer one. For these tables the change is put in the queue first, replacing any older queued copy of the same
-// record, then sent through flushOutbox(), one at a time. A closed tab or dropped connection cannot lose it.
+// record, then sent. A closed tab or dropped connection cannot lose it. Each record has its own turn: one request at a
+// time per record, and a record that gets no reply never holds back other records, bills or payments.
 const ORDERED_TABLES = new Set(['maintenance', ...ADDED_TABLES]);
+// Milliseconds: show "pending" after badge, stop waiting for a reply after reply, first retry after retry (then doubling).
+const ORDERED_WAIT = { badge: 2000, reply: 8000, retry: 15000, retryMax: 300000 };
 let _orderedWrites = 0;
-const _freshOps = new Set(); // being sent for the first time: no "all saved" badge flash on every tap
+const _freshOps = new Set(); // sent less than ORDERED_WAIT.badge ago: ordinary quick saves never flash the badge
 function opRowId(op) { return op.type === 'delete' ? op.id : op.payload && op.payload.id; }
-// Resolves true (saved, or replaced by a newer change), false (kept unsaved) or null (no local storage: send directly).
-async function persistOrdered(op, gen, quiet) {
+const recordKey = op => op.table + '|' + opRowId(op);
+const waitMs = ms => new Promise(resolve => setTimeout(resolve, ms));
+const queuedOp = opId => loadOutbox().find(o => o.opId === opId);
+const newerWaiting = key => loadOutbox().filter(o => ORDERED_TABLES.has(o.table) && recordKey(o) === key && isOwnOutboxOp(o) && !o.outdated).pop();
+
+const _sending = new Map();  // record -> the request it is waiting for
+const _accepted = new Map(); // record -> the newest change the server accepted from this page
+let _sendSeq = 0;
+// Send one queued change. Resolves when it is answered, or after ORDERED_WAIT.reply with the change still queued.
+async function sendOrdered(opId) {
+  for (;;) {
+    // Read the queue again every time: a newer tap or another tab may have replaced this change meanwhile.
+    const op = queuedOp(opId);
+    if (!op || op.outdated || !isOwnOutboxOp(op)) return;
+    const key = recordKey(op), busy = _sending.get(key);
+    if (busy) { await busy.done; if (busy.opId === opId) return; continue; }
+    const turn = { opId, seq: ++_sendSeq, answered: false, late: false };
+    const answer = postOp(op).then(() => null, e => e || {}).then(err => { turn.answered = true; settleOrdered(op, err, turn); });
+    turn.done = Promise.race([answer, waitMs(ORDERED_WAIT.reply)]).then(() => {
+      _sending.delete(key);
+      if (!turn.answered) { turn.late = true; updateSyncStatus(); retryOrderedLater(); }
+    });
+    _sending.set(key, turn);
+    return turn.done;
+  }
+}
+// Every removal or mark is by opId, so an old answer never touches a newer queued change.
+function settleOrdered(op, err, turn) {
+  const key = recordKey(op), q = loadOutbox();
+  if (err) {
+    const cls = classifyWriteError(err);
+    writeOutbox(q.map(o => {
+      if (o.opId !== op.opId) return o;
+      const { hardError, ...next } = o;
+      return cls.offline ? next : { ...next, hardError: cls.message, ...(cls.outdated ? { outdated: true } : {}) };
+    }));
+  } else {
+    _retryDelay = 0;
+    // Older queued copies of the same record (left by an earlier app version) are replaced by this one.
+    const at = q.findIndex(o => o.opId === op.opId);
+    let next = q.filter((o, i) => i !== at && !(i < at && !o.outdated && isOwnOutboxOp(o) && recordKey(o) === key));
+    const accepted = _accepted.get(key);
+    // We stopped waiting for this one and it arrived after all, perhaps on top of a newer change: send the newest again.
+    const newest = turn.late ? newerWaiting(key) || (accepted && accepted.seq > turn.seq ? accepted.op : null) : null;
+    if (newest && newest.opId !== op.opId) {
+      const again = { ...newest, opId: uid() };
+      _orderedWrites++;
+      next = [...next.filter(o => o.opId !== newest.opId), again];
+      writeOutbox(next);
+      sendOrdered(again.opId);
+    } else writeOutbox(next);
+    if (!accepted || accepted.seq < turn.seq) _accepted.set(key, { seq: turn.seq, op });
+    if (!next.length && !_freshOps.has(op.opId)) _allSavedAt = Date.now();
+  }
+  updateSyncStatus();
+}
+let _retryTimer = null, _retryDelay = 0;
+function retryOrderedLater() {
+  if (_retryTimer) return;
+  _retryDelay = Math.min(_retryDelay ? _retryDelay * 2 : ORDERED_WAIT.retry, ORDERED_WAIT.retryMax);
+  _retryTimer = setTimeout(() => { _retryTimer = null; flushOrdered(); }, _retryDelay);
+}
+let _orderedFlush = null;
+function flushOrdered() {
+  if (!_orderedFlush) _orderedFlush = (async () => {
+    try { for (const op of loadOutbox()) if (ORDERED_TABLES.has(op.table)) await sendOrdered(op.opId); }
+    finally { _orderedFlush = null; }
+  })();
+  return _orderedFlush;
+}
+
+// Resolves true (saved, or replaced by a newer change) or false (kept unsaved).
+// opts.bulk: one of many rows (Restore), so other queued changes are not retried after every row.
+async function persistOrdered(op, gen, opts = {}) {
+  const key = recordKey(op);
+  if (gen === 0 && newerWaiting(key)) return true; // very old device data never replaces a waiting edit
   _orderedWrites++;
   const entry = { ...op, opId: uid(), queuedAt: Date.now(), ...(gen >= 1 ? { gen } : {}) };
   const older = o => o.table === op.table && opRowId(o) === opRowId(op) && isOwnOutboxOp(o) && !o.outdated;
   writeOutbox([...loadOutbox().filter(o => !older(o)), entry]);
-  const queued = () => loadOutbox().find(o => o.opId === entry.opId);
-  if (!queued()) return null;
   _freshOps.add(entry.opId);
-  while (_flushing) await new Promise(resolve => setTimeout(resolve, 25));
-  if (queued()) await flushOutbox();
+  const badgeTimer = setTimeout(() => { _freshOps.delete(entry.opId); updateSyncStatus(); }, ORDERED_WAIT.badge);
+  await sendOrdered(entry.opId);
+  clearTimeout(badgeTimer);
   _freshOps.delete(entry.opId);
-  const left = queued();
-  if (!left) return true;
-  if (left.hardError) reportWriteRejection(op.table, left.hardError, quiet);
-  else if (!quiet) toast('Saved offline — will sync when back online', 't-err');
+  updateSyncStatus();
+  const left = queuedOp(entry.opId);
+  if (!left) {
+    if (!opts.bulk) flushOutbox();
+    return true;
+  }
+  if (left.hardError) reportWriteRejection(op.table, left.hardError, opts.quiet);
+  else if (_unstored.some(o => o.opId === entry.opId)) toast('⚠ NOT saved yet, and this device\'s storage is full. Keep the app open until the badge clears.', 't-err');
+  else if (!opts.quiet) toast('Saved offline — will sync when back online', 't-err');
   return false;
 }
 
 // Upsert a single row now. On failure: queue + gentle notice if offline; queue
 // + loud warning if the server rejected it (so it can never look like success).
-// opts.gen: write under another client generation (0 = legacy identity), used only for data
+// opts.bulk: see persistOrdered(). opts.gen: write under another client generation (0 = legacy identity), used only for data
 // that originated in an older app version; opts.quiet: the caller reports one summary instead.
 async function persistUpsert(table, row, opts = {}) {
   const payload = rowPayload(table, row);
   const gen = opts.gen === undefined ? APT_CLIENT_GENERATION : opts.gen;
-  if (ORDERED_TABLES.has(table)) {
-    const saved = await persistOrdered({ type: 'upsert', table, payload }, gen, opts.quiet);
-    if (saved !== null) return saved;
-  }
+  if (ORDERED_TABLES.has(table)) return persistOrdered({ type: 'upsert', table, payload }, gen, opts);
   try {
     const { error } = await tagForGen(_sb.from(table).upsert(payload, { onConflict: _conflictCol(table) }), gen);
     if (error) throw error;
-    flushOutbox();
+    flushOutbox({ ordered: !opts.bulk });
     updateSyncStatus();
     return true; // Explicit server acknowledgement; existing callers may ignore it.
   } catch (e) {
@@ -1371,8 +1460,7 @@ async function persistUpsert(table, row, opts = {}) {
 
 // Delete a single row now; same offline-vs-rejected handling as persistUpsert.
 async function persistDelete(table, id) {
-  if (ORDERED_TABLES.has(table) &&
-    await persistOrdered({ type: 'delete', table, id, owner: _session.user.id }, APT_CLIENT_GENERATION) !== null) return;
+  if (ORDERED_TABLES.has(table)) { await persistOrdered({ type: 'delete', table, id, owner: _session.user.id }, APT_CLIENT_GENERATION); return; }
   try {
     const { error } = await _sb.from(table).delete().eq('id', id).eq('user_id', _session.user.id);
     if (error) throw error;
@@ -1390,14 +1478,44 @@ async function persistDelete(table, id) {
   }
 }
 
-// Replay queued operations in order; keep any that still fail for next time.
+// The request for one queued op. Throws what the server or the connection answered when it was not applied.
+async function postOp(op) {
+  // An op queued by an older app version keeps that version's identity, so the server's
+  // stale-client guard still judges it; upgrading never launders an old queued write.
+  if (op.type === 'upsert') {
+    const { error } = await tagForGen(_sb.from(op.table).upsert(op.payload, { onConflict: _conflictCol(op.table) }), op.gen);
+    if (error) throw error;
+  } else if (op.type === 'delete' && op.owner) {
+    const { error } = await tagForGen(_sb.from(op.table).delete().eq('id', op.id).eq('user_id', _session.user.id), op.gen);
+    if (error) throw error;
+  } else if (op.type === 'delete') {
+    // Queued before deletes recorded their owner: done only if it removed a row of THIS
+    // account. A zero-row match may be another account's delete, so it is kept, not dropped.
+    const { data, error } = await tagForGen(_sb.from(op.table).delete().eq('id', op.id).eq('user_id', _session.user.id).select('id'), op.gen);
+    if (error) throw error;
+    if (!data || !data.length) throw { message: 'Not applied: no matching record in this account (it may belong to another account, or was already removed).' };
+  }
+}
+
+// Replay queued operations; keep any that still fail for next time. Returns true when nothing is left.
+// Ordered tables take their own turns (sendOrdered) and are waited for only as long as one reply may take.
+async function flushOutbox({ ordered = true } = {}) {
+  if (!loadOutbox().length) return true;
+  const turns = ordered ? flushOrdered() : null;
+  await flushDirect();
+  if (turns) await Promise.race([turns, waitMs(ORDERED_WAIT.reply)]);
+  updateSyncStatus();
+  return loadOutbox().length === 0;
+}
+
+// Every other table, in queue order.
 // Ops the server refused as an outdated app version are NOT retried: the same op would be refused
 // identically forever. They stay queued, shown in red, until the owner reviews and discards them.
 let _flushing = false;
-async function flushOutbox() {
-  if (_flushing) return true;
-  const q = loadOutbox();
-  if (!q.length) return true;
+async function flushDirect() {
+  if (_flushing) return;
+  const q = loadOutbox().filter(op => !ORDERED_TABLES.has(op.table));
+  if (!q.length) return;
   _flushing = true;
   const done = new Set(), updated = new Map();
   let remaining = q;
@@ -1406,21 +1524,7 @@ async function flushOutbox() {
       // Outdated ops never replay; another account's ops wait for that account (TASK-017).
       if (op.outdated || !isOwnOutboxOp(op)) continue;
       try {
-        // An op queued by an older app version keeps that version's identity, so the server's
-        // stale-client guard still judges it; upgrading never launders an old queued write.
-        if (op.type === 'upsert') {
-          const { error } = await tagForGen(_sb.from(op.table).upsert(op.payload, { onConflict: _conflictCol(op.table) }), op.gen);
-          if (error) throw error;
-        } else if (op.type === 'delete' && op.owner) {
-          const { error } = await tagForGen(_sb.from(op.table).delete().eq('id', op.id).eq('user_id', _session.user.id), op.gen);
-          if (error) throw error;
-        } else if (op.type === 'delete') {
-          // Queued before deletes recorded their owner: done only if it removed a row of THIS
-          // account. A zero-row match may be another account's delete, so it is kept, not dropped.
-          const { data, error } = await tagForGen(_sb.from(op.table).delete().eq('id', op.id).eq('user_id', _session.user.id).select('id'), op.gen);
-          if (error) throw error;
-          if (!data || !data.length) throw { message: 'Not applied: no matching record in this account (it may belong to another account, or was already removed).' };
-        }
+        await postOp(op);
         done.add(op.opId);
       } catch (e) {
         const cls = classifyWriteError(e);
@@ -1437,24 +1541,26 @@ async function flushOutbox() {
     writeOutbox(remaining);
     _flushing = false;
   }
-  if (!remaining.length && [...done].some(id => !_freshOps.has(id))) _allSavedAt = Date.now();
+  if (!remaining.length && done.size) _allSavedAt = Date.now();
   updateSyncStatus();
-  return remaining.length === 0;
 }
 
 // Push the whole in-memory db to the cloud as individual upserts.
 // Used by Restore and the one-time legacy-backup migration.
 // opts is passed through to persistUpsert (the legacy-backup upload writes as gen 0).
 async function bulkReplaceCloud(opts) {
+  opts = { ...opts, bulk: true };
+  const waiting = loadOutbox().filter(op => ORDERED_TABLES.has(op.table)).map(op => op.opId);
   const groups = [
     ['rooms', db.rooms], ['bills', db.bills], ['payments', db.payments],
     ['expenses', db.expenses], ['maintenance', db.maintenance], ['mortgages', db.mortgages || []],
-    ...ADDED_TABLES.filter(t => Array.isArray(db[t]) && !(opts && opts.skip || []).includes(t)).map(t => [t, db[t]]),
+    ...ADDED_TABLES.filter(t => Array.isArray(db[t]) && !(opts.skip || []).includes(t)).map(t => [t, db[t]]),
   ];
   for (const [table, rows] of groups) {
     for (const row of rows || []) await persistUpsert(table, row, opts);
   }
   await persistUpsert('settings', db.settings, opts);
+  for (const opId of waiting) await sendOrdered(opId); // what was already waiting and is not part of this upload
 }
 
 // Replace ALL cloud rows with the current in-memory db: first delete any
@@ -1509,7 +1615,7 @@ function updateSyncStatus() {
   if (!el) return;
   // Counts only the signed-in account's ops; another account's queued ops are mentioned, never counted
   // as this account's unsaved work (TASK-017).
-  const all = loadOutbox(), q = all.filter(isOwnOutboxOp), foreign = all.length - q.length;
+  const all = loadOutbox().filter(op => !_freshOps.has(op.opId)), q = all.filter(isOwnOutboxOp), foreign = all.length - q.length;
   const hard = q.filter(op => op.hardError), pending = q.length - hard.length;
   el.style.background = ''; el.style.color = ''; el.style.borderColor = '';
   el.style.cursor = ''; el.title = '';
@@ -1635,8 +1741,8 @@ async function copyOutboxOp(opId) {
 // delete is ever issued, so saved records are untouched. The record is then re-read from the
 // server and this device's other still-valid queued edits to it are re-applied on top.
 async function discardOutboxOp(opId) {
-  if (_flushing) { toast('Sync in progress — try again in a moment', 't-err'); return; }
-  const op = loadOutbox().find(o => o.opId === opId);
+  const op = queuedOp(opId);
+  if (_flushing || (op && _sending.has(recordKey(op)))) { toast('Sync in progress — try again in a moment', 't-err'); return; }
   if (!op || !op.hardError || !isOwnOutboxOp(op)) return;
   if (!confirm(`Discard this unsaved change?\n\n${describeOutboxOp(op).what}\n\nIt was NOT saved to the cloud. Only this change is removed from this device; nothing already saved is deleted. Copy the details first if you need them.`)) return;
   writeOutbox(loadOutbox().filter(o => o.opId !== opId));
@@ -4411,6 +4517,7 @@ function submitRoom(id) {
   const tenant = document.getElementById('rm-tenant').value.trim();
   if (!num || !tenant) { toast('Room number and tenant name are required', 't-err'); return; }
   const status = document.getElementById('rm-status').value;
+  const oldNumber = id && getRoom(id) ? roomNo(getRoom(id).number) : '';
   saveRoom({
     number:       num,
     tenant,
@@ -4438,6 +4545,7 @@ function submitRoom(id) {
   renderRooms();
   if (document.getElementById('tab-tenants').classList.contains('active')) renderTenants();
   toast(id ? 'Tenant updated' : 'Tenant added');
+  if (oldNumber && oldNumber !== num) tellLeftBehind(oldNumber);
 }
 
 // MOVE-OUT SETTLEMENT MODAL
@@ -5264,6 +5372,9 @@ function maintCostText(items) {
   return `Repair cost: ${sum(items.filter(m => !isBuy(m)))}${buys.length ? ` · Bought: ${sum(buys)}` : ''}`;
 }
 
+// The date an entry was finished. A linked entry that is open again was reopened, so its old date no longer counts.
+function resolvedOn(m) { return m.reminderId && m.status !== 'done' ? '' : m.resolvedDate || ''; }
+
 function saveMaintenance(data, id = null) {
   let row;
   if (id) {
@@ -5293,6 +5404,7 @@ function openMaintenanceModal(id = null) {
   const rec = id ? db.maintenance.find(m => m.id === id) : null;
   const v = (f, fb = '') => rec ? (rec[f] !== undefined ? rec[f] : fb) : fb;
   const today = manilaToday();
+  const linked = rec && rec.reminderId ? getReminder(rec.reminderId) : null;
   const roomOpts = [
     `<option value="">— Building / Common Area —</option>`,
     // The record's own room stays selectable when vacant or deleted, so saving an edit never moves it to Building.
@@ -5348,7 +5460,8 @@ function openMaintenanceModal(id = null) {
     <div class="frow">
       <div class="fgrp">
         <label>Date Resolved</label>
-        <input type="date" id="mt-resolved" value="${escAttr(v('resolvedDate'))}">
+        <input type="date" id="mt-resolved" value="${escAttr(rec ? resolvedOn(rec) : '')}"${linked ? ' aria-describedby="mt-resolved-hint"' : ''}>
+        ${linked ? `<p id="mt-resolved-hint" class="row-sub">The “${esc(linked.job)}” reminder counts from this date.</p>` : ''}
       </div>
       <div class="fgrp">
         <label>Cost (₱)</label>
@@ -5373,7 +5486,9 @@ function submitMaintenance(id) {
   const desc = document.getElementById('mt-desc').value.trim();
   if (!desc) { toast('Description is required', 't-err'); return; }
   const status = document.getElementById('mt-status').value;
-  const resolvedDate = document.getElementById('mt-resolved').value;
+  const old = id ? db.maintenance.find(m => m.id === id) : null;
+  // Reopening clears the finished date, so Done later records the new one instead of the old.
+  const resolvedDate = old && old.status === 'done' && status !== 'done' ? '' : document.getElementById('mt-resolved').value;
   saveMaintenance({
     date:         document.getElementById('mt-date').value,
     roomId:       document.getElementById('mt-room').value,
@@ -5477,8 +5592,8 @@ function renderMaintenance() {
 function quickResolveMaintenance(id) {
   const m = db.maintenance.find(x => x.id === id);
   if (!m) return;
+  m.resolvedDate = resolvedOn(m) || manilaToday();
   m.status = 'done';
-  m.resolvedDate = m.resolvedDate || manilaToday();
   persistUpsert('maintenance', m);
   renderMaintenance();
   renderDashboard();
@@ -5548,13 +5663,21 @@ function roomPlaceOptions(selected = '') {
   return ['', ...numbers].map(n => `<option value="${escAttr(n)}" ${n === selected ? 'selected' : ''}>${esc(roomPlaceLabel(n))}</option>`).join('');
 }
 function notSetUpHTML(what, rest) {
-  return `<div class="setup-note"><p><strong>${what} not set up yet.</strong> One database step is still needed before anything can be shown or saved here. ${rest}</p>
-    <button type="button" class="btn btn-out" onclick="checkSetup()">Check again</button></div>`;
+  return `<div class="setup-note"><p><strong>${what} ${what === 'Inventory' ? 'is' : 'are'} not set up yet.</strong> One database step is still needed before anything can be shown or saved here. ${rest}</p>
+    <button type="button" class="btn btn-out" onclick="checkSetup('${what}')">Check again</button></div>`;
 }
-async function checkSetup() {
+// Says what really happened: a failed or skipped check is never reported as "not set up" (Hard Rule 4).
+async function checkSetup(what) {
+  // Unsaved changes hold every refresh, so save them first.
+  if (ownOutbox().some(op => !op.outdated)) await flushOutbox();
   _lastRefresh = 0;
-  await refreshFromCloud();
-  if (!remindersReady() || !inventoryReady()) toast('Still not set up');
+  const result = await refreshFromCloud();
+  if (result === 'failed') return; // refreshFromCloud() has said why
+  const waiting = ownOutbox().filter(op => !op.outdated).length;
+  if (result === 'pending') toast(`Not checked: ${plural(waiting, 'change')} on this device ${waiting === 1 ? 'is' : 'are'} not saved yet. Tap the badge to see why.`, 't-err');
+  else if (result !== 'loaded') toast('Not checked just now. Try again in a moment.', 't-err');
+  else if (what === 'Inventory' ? inventoryReady() : remindersReady()) toast(`${what} ${what === 'Inventory' ? 'is' : 'are'} ready`);
+  else toast('Still not set up');
 }
 function sheetHeader(title) {
   return `<div class="modal-hdr"><h2 class="modal-title">${title}</h2><button type="button" class="modal-close" aria-label="Close" onclick="closeModal()">✕</button></div>`;
@@ -5622,13 +5745,14 @@ function finishTodo(id) {
   _todoDone = { id, status: m.status, resolvedDate: m.resolvedDate || '' };
   quickResolveMaintenance(id);
   renderTodoDone();
-  document.getElementById('todo-cost').focus({ preventScroll: true });
+  // The tapped button is gone. Focus the strip, not the cost box: that would open the phone keyboard on every tap.
+  document.querySelector('.done-strip').focus({ preventScroll: true });
 }
 function renderTodoDone() {
   const box = document.getElementById('todo-done');
   const m = _todoDone && db.maintenance.find(x => x.id === _todoDone.id);
   if (!m) { _todoDone = null; box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="done-strip">
+  box.innerHTML = `<div class="done-strip" tabindex="-1">
     <p role="status"><strong>✓ ${isBuy(m) ? 'Bought' : 'Done'}:</strong> ${esc(m.description)}</p>
     <label for="todo-cost">Cost in ₱ (optional)</label>
     <div class="done-actions"><input id="todo-cost" type="number" inputmode="decimal" min="0" step="any" placeholder="0.00">
@@ -5688,7 +5812,7 @@ function reminderRow(s) {
 function renderReminders() {
   const body = document.getElementById('reminders-body'), ready = remindersReady();
   document.getElementById('reminder-add').hidden = !ready;
-  if (!ready) { body.innerHTML = notSetUpHTML('Reminders are', 'Your to-do list and repair log work as usual.'); return; }
+  if (!ready) { body.innerHTML = notSetUpHTML('Reminders', 'Your to-do list and repair log work as usual.'); return; }
   const all = reminderStates();
   body.innerHTML = !all.length
     ? `<p class="list-empty">Get reminded about jobs that come back, like checking the roof or cleaning the aircon.</p><button type="button" class="btn btn-p" onclick="openStarterList('jobs')">Add common jobs</button>`
@@ -5852,7 +5976,7 @@ function renderInventory() {
   const body = document.getElementById('inv-body'), ready = inventoryReady();
   document.getElementById('inv-add').hidden = !ready;
   document.getElementById('inv-views').hidden = !ready || !db.inventory_items.length;
-  if (!ready) { body.innerHTML = `<div class="card">${notSetUpHTML('Inventory is', 'This is not an empty list.')}</div>`; return; }
+  if (!ready) { body.innerHTML = `<div class="card">${notSetUpHTML('Inventory', 'This is not an empty list.')}</div>`; return; }
   ['item', 'room'].forEach(v => document.getElementById('inv-by-' + v).setAttribute('aria-pressed', String(_invView === v)));
   if (!db.inventory_items.length) {
     body.innerHTML = `<div class="card"><p class="list-empty">Keep track of how many beds, pillows and other things you have, and which room they are in.</p><button type="button" class="btn btn-p" onclick="openStarterList('items')">Add common items</button></div>`;
@@ -5924,6 +6048,24 @@ function openRoomSheet(number) {
       <button type="button" class="btn btn-out" onclick="clearRoom(this.closest('[data-room]').dataset.room)">Move everything</button>` : ''}
     <div class="modal-ftr"><button type="button" class="btn btn-sec" onclick="openMove('', 'storage', this.closest('[data-room]').dataset.room, 'room')">Move…</button>
       <button type="button" class="btn btn-p" onclick="closeModal()">Close</button></div></div>`);
+}
+// Items and reminders belong to the room number, so changing a number leaves them behind: say so and lead to them.
+function tellLeftBehind(number) {
+  const things = roomCount(number), jobs = remindersReady() ? db.maintenance_reminders.filter(r => r.roomNumber === number).length : 0;
+  if (!things && !jobs) return;
+  const what = [things && plural(things, 'thing'), jobs && plural(jobs, 'reminder')].filter(Boolean).join(' and ');
+  openModal(`<div class="management-form" data-room="${escAttr(number)}">${sheetHeader('Room number changed')}
+    <p><strong>${what} ${things + jobs === 1 ? 'is' : 'are'} still listed under Room ${esc(number)}.</strong> They do not move by themselves.</p>
+    ${things ? `<p>To move the things, open Room ${esc(number)} in Inventory.</p>` : ''}
+    ${jobs ? '<p>To change a reminder, tap it in Maintenance, then Edit.</p>' : ''}
+    <div class="modal-ftr"><button type="button" class="btn btn-sec" onclick="closeModal()">${things ? 'Later' : 'OK'}</button>
+      ${things ? `<button type="button" class="btn btn-p" onclick="showLeftBehind(this.closest('[data-room]').dataset.room)">Show Room ${esc(number)}</button>` : ''}</div></div>`);
+}
+function showLeftBehind(number) {
+  closeModal();
+  showTab('inventory', navBtn('inventory'));
+  setInventoryView('room');
+  openRoomSheet(number);
 }
 function checkRoom(number) {
   const old = db.room_checks.find(c => c.roomNumber === number), today = manilaToday();
@@ -6099,7 +6241,8 @@ function restoreBackup() {
       const now = await selectAllOwned('maintenance', _session.user.id);
       if (now.error) { toast('Restore not started: could not read the current maintenance history. Try again.', 't-err'); return; }
       const inFile = new Set(data.maintenance.map(m => m.id));
-      data.maintenance.push(...now.data.filter(m => m.reminderId && !inFile.has(m.id)));
+      // withQueuedOps: a done entry still waiting to sync counts too.
+      data.maintenance.push(...withQueuedOps('maintenance', now.data).filter(m => m.reminderId && !inFile.has(m.id)));
     }
     skip.forEach(t => { data[t] = db[t]; });
 
@@ -7654,13 +7797,14 @@ function billingGridDirty() {
   if (!tab || !tab.classList.contains('active')) return false;
   return [...tab.querySelectorAll('#billing-content input')].some(billingInputChanged);
 }
+// Resolves 'loaded', 'failed' (already told), 'pending' (unsaved changes come first) or undefined (not now).
 async function refreshFromCloud() {
   if (_refreshing || _legacyUploading || !_session) return;
   const overlay = document.getElementById('overlay');
   if (overlay && overlay.classList.contains('open')) return;
   // Ops refused as outdated never replay, so they must not freeze refresh forever; anything that
   // can still save is flushed first so a stale refresh cannot clobber it.
-  if (ownOutbox().some(op => !op.outdated)) { await flushOutbox(); return; }
+  if (ownOutbox().some(op => !op.outdated)) { await flushOutbox(); return 'pending'; }
   // After the flush (which never re-renders): unsaved Billing-grid input holds the reload itself.
   if (billingGridDirty()) return;
   if (Date.now() - _lastRefresh < 8000) return;
@@ -7669,6 +7813,7 @@ async function refreshFromCloud() {
     if (await loadDB({ refresh: true }) === false) return;
     renderAll();
     _lastRefresh = Date.now();
+    return 'loaded';
   } catch (e) {
     // loadDB() now throws instead of swapping in empty arrays, so this catch can
     // finally fire. Deliberately NOT the blocking screen: this runs on focus and
@@ -7682,6 +7827,7 @@ async function refreshFromCloud() {
     // Throttle failures like successes, or every window focus re-fires all seven
     // queries and another toast.
     _lastRefresh = Date.now();
+    return 'failed';
   } finally {
     _refreshing = false;
   }
